@@ -339,6 +339,28 @@ describe("the committed secret files", () => {
       unencryptedKeys(readFileSync(resolve(webRoot, "secrets", file), "utf8")),
     ).toEqual([]);
   });
+
+  // The rule only decides who a file is encrypted to when sops writes it;
+  // the file's own metadata is what decides who can read it. An extra or
+  // foreign recipient would let another stage's key decrypt this one.
+  it.each(files.map((file) => [file]))(
+    "%s is encrypted to its stage's recipient alone",
+    (file) => {
+      const { creation_rules: rules } = readYaml(".sops.yaml") as {
+        creation_rules: CreationRule[];
+      };
+      const [rule, ...others] = rules.filter((candidate) =>
+        new RegExp(candidate.path_regex).test(`apps/web/secrets/${file}`),
+      );
+      expect(others).toEqual([]);
+      const { sops } = JSON.parse(
+        readFileSync(resolve(webRoot, "secrets", file), "utf8"),
+      ) as { sops?: { age?: ReadonlyArray<{ recipient?: unknown }> } };
+      expect((sops?.age ?? []).map(({ recipient }) => recipient)).toEqual([
+        rule?.age,
+      ]);
+    },
+  );
 });
 
 describe("secretsReferencedBy", () => {

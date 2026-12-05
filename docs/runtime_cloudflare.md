@@ -331,7 +331,7 @@ Step 4 is **mandatory, not an adjustment**. `wrangler queues create/update` omit
 
 ### 4.2 Steps that only mean something after the deploy
 
-**Reality: Available.** **The upload itself has never been observed from this repository** — no stage has a stack or credentials (4.1), and the Deploy workflow has never completed a run (4.6). What is observed, by `pnpm test:deploy` in CI, is every step short of it: the stage build, and `wrangler deploy --dry-run` for both Workers, which resolves the config, bundles, and reads the assets.
+**Reality: Available.** **The upload itself has never been observed from this repository** — the stacks exist but none has been `up`ed (4.1), and the Deploy workflow has never completed a run (4.6). What is observed, by `pnpm test:deploy` in CI, is every step short of it: the stage build, and `wrangler deploy --dry-run` for both Workers, which resolves the config, bundles, and reads the assets.
 
 ```bash
 # from the repo root (all three are root scripts that delegate to @repo/web)
@@ -398,7 +398,7 @@ Section 8.6 refers back to this paragraph rather than restating it.
 
 ### 4.6 The Deploy workflow
 
-**Reality: Available.** **No run has completed**: until a stage is bootstrapped (4.7), every run stops at its first step — there is no secret file to decrypt — with nothing touched.
+**Reality: Available.** **No run has completed.** Both stages are bootstrapped (4.7): their secret files, stack configs and stacks are in place, and whether a run gets past its first step depends on the GitHub environment's secrets, which the repository cannot show. A run that cannot decrypt the secret files stops at that first step with nothing touched.
 
 | Workflow | Runs on | GitHub environment |
 | -------- | ------- | ------------------ |
@@ -491,7 +491,7 @@ Three settings govern production behaviour and **none of them can be read back f
 
 Each DO carries `_meta.schema_version`. On the first RPC of a wake-up the migration gate compares it to the target the code understands and applies the missing steps **inside one `transactionSync`, together with the version update** — "applied but the version did not move" is not representable. Steps are re-runnable (`CREATE TABLE IF NOT EXISTS`), but re-runnable is not bounded: a `CREATE INDEX` on a large table is idempotent and still may not finish in one input.
 
-**Until the first production deployment there is no v2.** Every slice extends v1 in place and `schema_version` stays at 1. Without that rule, one slice would add a v2 while another extended v1 and the fail-closed gate's expected maximum would diverge between them. **The only shape a schema change may take today is therefore: edit v1's DDL, add no migration step, and leave `schema_version` where it is.** **The premise is that no DO instance exists remotely** — no stack has been `up`ed and no stage deployed (4.1), so none has been created. That premise cannot be checked today (no credentials, no deployed stack), so it is recorded as an assumption rather than a verified fact. **If a v1 DO does turn out to exist, an edit to v1's DDL never reaches it: the gate skips every step whose `version` is at or below the stored `schema_version`, so the statement is not executed at all.** (`CREATE INDEX IF NOT EXISTS` is there to make the first application re-runnable, not to carry a changed definition to an object that already ran it.) The fix at that point is a v2 step and an advanced `targetVersion`, not an edit.
+**Until the first production deployment there is no v2.** Every slice extends v1 in place and `schema_version` stays at 1. Without that rule, one slice would add a v2 while another extended v1 and the fail-closed gate's expected maximum would diverge between them. **The only shape a schema change may take today is therefore: edit v1's DDL, add no migration step, and leave `schema_version` where it is.** **The premise is that no DO instance exists remotely** — no stack has been `up`ed and no stage deployed (4.1), so none has been created. That premise cannot be checked from this repository — whether anything was deployed lives in Cloudflare and Pulumi Cloud, not here — so it is recorded as an assumption rather than a verified fact. **If a v1 DO does turn out to exist, an edit to v1's DDL never reaches it: the gate skips every step whose `version` is at or below the stored `schema_version`, so the statement is not executed at all.** (`CREATE INDEX IF NOT EXISTS` is there to make the first application re-runnable, not to carry a changed definition to an object that already ran it.) The fix at that point is a v2 step and an advanced `targetVersion`, not an edit.
 
 ### Fail-closed
 

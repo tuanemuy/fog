@@ -52,7 +52,11 @@
 
 ## 観測の限界
 
-Cloudflare アカウント・Pulumi backend・age 鍵・GitHub environment の設定がこのリポジトリに無い（`Pulumi.<stage>.yaml` は placeholder）。したがって workflow の実行そのもの（Pulumi up、実アップロード、`secret bulk`、`queues update`）は観測できない。AC-1 は構造（actionlint とテスト）までを観測し、実デプロイは bootstrap 後の最初の実行が観測になる。bootstrap が済むまで、`main` への push ごとに deploy-staging は赤で落ちる（ユーザー合意済み。未設定を黙らせるスイッチは置かない）。
+workflow の実行そのもの（Pulumi up、実アップロード、`secret bulk`、`queues update`、hostname の割り当て）は、merge 前には観測できない。`workflow_dispatch` も既定のブランチにある workflow しか起動しないためである。bootstrap（GitHub の environment と secret、Pulumi の stack、暗号化ファイル）は済んでいて、`main` への merge で走る最初の deploy-staging が AC-1 の観測になる。merge 前に確かめたのは、次のものに限る。
+
+- actionlint とテスト（構造）
+- 手元での `pnpm secrets:check`（両 stage が通る）
+- Resend と Google の資格情報の疎通（副作用の無い呼び出し）
 
 ## スコープ
 
@@ -65,9 +69,11 @@ Cloudflare アカウント・Pulumi backend・age 鍵・GitHub environment の�
 - `docs/runtime_cloudflare.md` 第 3・4 章、README の該当段落、template header の手順コメント、`docs/test.md` の該当箇所
 - `resources` stack が zone を作らず名前で引く変更（両 stage が `maku-ja.com` を共有するため。ADR-008）
 
+- bootstrap のうちリポジトリに入るもの: 両 stage の `.sops.yaml` の recipient、`Pulumi.<stage>.yaml` の実値、暗号化した secret ファイル 4 つ（値はユーザーが入れ、エージェントは値を見ない）。それに伴う docs 第 4 章・`spec/database/index.md` の前提の書き換え
+
 ### 含まれないもの
 
-- 実 secret・age 鍵・暗号化ファイルの作成、GitHub の secret / environment の設定、Pulumi stack config の記入（bootstrap。ユーザーが行う）
+- リポジトリの外の bootstrap: GitHub の environment / secret / variable、Pulumi Cloud の stack 作成、age 鍵ファイル、外部サービス（Cloudflare・Resend・Google）での発行。手順は `.thread/28/setup.md`（一時ファイル）
 - release-please
 - Cloudflare Access / WAF / queue retry period などの out-of-band 設定、`[observability]`（#5）
 - `ci.yml` の変更（AC-5 は既存 job が満たす）
