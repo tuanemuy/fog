@@ -22,7 +22,7 @@ const LONG_PRESS_MS = 500;
 const COUNT_CLASS = "text-xs font-medium text-neutral-400";
 
 /**
- * One row of P-06 (`spec/design/pages/topics.html`, `.topic-row`): the topic
+ * One row of P-06: the topic
  * as a link to P-07 with its document count and description, and its own
  * menu (編集 / 削除) — so it is a `Row`, whose only hover surface is the
  * menu. The menu also opens from a right click and a long press on the row

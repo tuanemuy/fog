@@ -28,7 +28,7 @@ export const NO_SELECTION: RevisionSelection = { base: null, target: null };
 export const HISTORY_SECTION_CLASS = SHEET_SECTION_CLASS;
 
 // A version row is neither of `RowLink` / `Row`: the whole row is one toggle
-// button (`.revision-row` in `spec/design/pages/memo-history.html`). Its hover
+// button. Its hover
 // and focus surface bleeds `--space-md` past the text column like `RowLink`'s,
 // and the `<li>` is a column flexbox so the bled row stretches across it.
 // The hairline between rows is `RowList`'s, on the `<li>`, so it does not

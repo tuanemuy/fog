@@ -55,8 +55,8 @@ const RADIO_CLASS =
 
 /**
  * ADR-001: the document's topic is gone, so the user picks where it goes —
- * an existing live topic (archived ones included) or a new one
- * (`spec/design/pages/trash.html`, 復元先選択). The candidates are fetched
+ * an existing live topic (archived ones included) or a new one.
+ * The candidates are fetched
  * when the dialog opens (decision △-5), and read again on request when the
  * chosen one turned out to be unavailable. The frame is `Dialog`'s, the same
  * one a confirmation is drawn in; only the body is a form.

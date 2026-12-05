@@ -45,9 +45,9 @@ export type SearchPillProps = Readonly<{
 }>;
 
 /**
- * The keyword pill every screen searches from (`.search-box` /
- * `.filter-bar` / `.picker-search` in `spec/design/pages/*.html`, one form
- * for all three): the search glyph and a borderless input on a filled pill,
+ * The keyword pill every screen searches from (the search screen, the
+ * timeline's filter and the source picker, one form for all three): the
+ * search glyph and a borderless input on a filled pill,
  * ringed while the input has the focus — a trailing control keeps its own
  * ring and does not ring the pill. Where the pill sits and what space it
  * carries is the screen's; the look is the pill's alone.

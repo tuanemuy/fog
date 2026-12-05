@@ -27,8 +27,7 @@ export type RollbackControlProps = Readonly<{
 export const UNCHANGED_NOTICE = "現在の内容は既にこのリビジョンと同じです";
 
 /**
- * 「この内容に戻す」 for the base (`.action-row` in
- * `spec/design/pages/memo-history.html`): what it acts on, the button, and
+ * 「この内容に戻す」 for the base: what it acts on, the button, and
  * the confirmation before anything is written. The outcome is a toast — it
  * outlives this screen, which a successful rollback leaves — and a failure
  * stays under the button. Key it by the base so a new base starts clean.

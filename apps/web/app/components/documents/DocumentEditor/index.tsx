@@ -50,7 +50,7 @@ export type DocumentEditorProps =
 type EditorState = Readonly<{ error: string | null }>;
 
 /**
- * P-09 in both modes (`spec/design/pages/document-edit.html`). The form owns
+ * P-09 in both modes. The form owns
  * the save, and survives it; its submit button sits in the header
  * (`HeaderActions`), outside the form's DOM and tied to it by `form`. Title
  * and body run on as one seamless editor under the topic. Create posts no

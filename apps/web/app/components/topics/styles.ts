@@ -4,7 +4,7 @@ import { SHEET_TITLE_CLASS } from "@/components/ui/SheetTitle";
 // the skeleton lays `Sk` over the same elements, so both read their line
 // heights from one definition.
 
-/** A topic row's name line (`spec/design/pages/topics.html`, `.t-name`). */
+/** A topic row's name line. */
 export const TOPIC_NAME_CLASS = "flex items-center gap-sm font-medium";
 
 /** An archived row's name: neutral and regular (`.archived .t-name`). */

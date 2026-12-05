@@ -26,8 +26,7 @@ export const RULE_MESSAGE = "1以上の日数を入力してください";
 export const CEILING_MESSAGE = `${RETENTION_DAYS_TRANSPORT_MAX.toLocaleString("ja-JP")}日以下で入力してください`;
 export const RETENTION_SAVED_MESSAGE = "保持期限を保存しました";
 
-// `.input-number` in `spec/design/pages/settings.html`: the form's field box
-// at the number's width, digits in tabular figures.
+// The form's field box at the number's width, digits in tabular figures.
 const NUMBER_INPUT_CLASS =
   "w-input-number rounded-md bg-bg-card p-(--pad-input) font-base text-base leading-tight tabular-nums text-neutral-900 [border:var(--border-input)] transition-colors focus:not-aria-invalid:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-invalid:border-error read-only:text-neutral-600";
 

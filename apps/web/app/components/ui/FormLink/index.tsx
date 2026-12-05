@@ -18,8 +18,7 @@ function FormAnchor(props: FormAnchorProps) {
 }
 
 /**
- * A text link beside or inside a form (`.form-link` in
- * `spec/design/pages/login.html` and `settings.html`): the entries under the
+ * A text link beside or inside a form: the entries under the
  * auth sheet's form (アカウント登録, パスワードを忘れた), the one link inside a
  * form error that resolves it (ログイン, パスワードリセット), and the way to a
  * reset beside the password change. It takes the size of the sentence or the

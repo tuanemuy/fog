@@ -24,8 +24,7 @@ export type DialogProps = Readonly<{
   children: ReactNode;
 }>;
 
-// The dialog's own controls (`.dialog-confirm` / `.dialog-cancel` in
-// `spec/design/pages/trash.html`). A non-destructive confirmation is the
+// The dialog's own controls. A non-destructive confirmation is the
 // `fill-sm` step as it is; these two exist only here, so they are not steps
 // of `Button`.
 const DIALOG_BUTTON =
@@ -64,8 +63,8 @@ export function DialogActions({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 /**
- * A native modal `<dialog>` in the shape of `.dialog-box`
- * (`spec/design/pages/trash.html`): the card, its title and one sentence,
+ * A native modal `<dialog>` in the shape of `.dialog-box`:
+ * the card, its title and one sentence,
  * then whatever the caller puts under them — the two buttons of a
  * confirmation (`ConfirmDialog`), or a form (the trash's restore
  * destination). `showModal()` runs on mount, so the caller mounts it only

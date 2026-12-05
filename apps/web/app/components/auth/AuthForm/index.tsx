@@ -71,8 +71,7 @@ export function classifyAuthError(
 }
 
 /**
- * P-01 / P-02 on the auth sheet (`spec/design/pages/login.html` /
- * `signup.html`): the title, the form with its failure at the head, the SSO
+ * P-01 / P-02 on the auth sheet: the title, the form with its failure at the head, the SSO
  * providers under 「または」, and the entries to the other screens.
  */
 export function AuthForm({

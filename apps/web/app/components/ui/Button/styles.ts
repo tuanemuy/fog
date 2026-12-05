@@ -1,5 +1,5 @@
 /**
- * The button steps of the base forms (`spec/design/index.md`). The icon-only
+ * The button steps of the base forms. The icon-only
  * step is `IconButton`.
  *
  * - `fill` — the form's main action and the one action of an empty state

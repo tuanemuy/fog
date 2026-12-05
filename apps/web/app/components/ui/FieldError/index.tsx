@@ -5,8 +5,7 @@ export type FieldErrorProps = Readonly<{
 }>;
 
 /**
- * The failure of one field, right under it (`spec/design/pages/signup.html`,
- * `.field-error`). `FormGroup` draws it for its own control; a field laid out
+ * The failure of one field, right under it. `FormGroup` draws it for its own control; a field laid out
  * some other way (a number input in a settings row, the document title) puts
  * it under the control itself and points `aria-describedby` / `aria-invalid`
  * at it. `role="alert"` announces it when a submit turns it up.

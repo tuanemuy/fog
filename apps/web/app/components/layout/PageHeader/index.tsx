@@ -8,7 +8,7 @@ import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import type { FileRouteTypes } from "@/routeTree.gen";
 
 /**
- * The noun a back-header names (`spec/design/icons/logo.md`): the thing being
+ * The noun a back-header names: the thing being
  * looked at, never an operation or a view — editing and history inherit the
  * heading of what they edit.
  */
@@ -53,7 +53,7 @@ const TITLE_CLASS =
   "flex min-w-[0] items-center gap-sm font-base text-lg font-semibold leading-tight text-neutral-900";
 
 /**
- * The header over the sheet (`spec/design/pages/*.html`, `header.top`): the
+ * The header over the sheet: the
  * title on the left, then the screen's controls and the nav menu on the
  * right. It rides the sheet's horizontal frame, so the title's left edge is
  * the text column's. Below `lg` the menu opens the nav sheet; from `lg` the

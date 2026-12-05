@@ -1,5 +1,4 @@
-// The field box both text controls share (`.form-input` in
-// `spec/design/pages/login.html`): the input border, the card surface, the
+// The field box both text controls share: the input border, the card surface, the
 // primary border and ring on focus, the error border while invalid. The
 // focus border steps aside for an invalid field so the red stays.
 const FIELD_BOX =

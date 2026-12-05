@@ -1,8 +1,7 @@
 import { SHEET_SECTION_CLASS } from "@/components/ui/SheetSection";
 
 /**
- * One block of the done page under the description (`.section-head` in
- * `spec/design/pages/password-reset.html`, 完了): a section's space above it
+ * One block of the done page under the description: a section's space above it
  * and the hairline that separates it from what came before. Shared by the
  * feed and its skeleton so the swap does not move the blocks.
  */

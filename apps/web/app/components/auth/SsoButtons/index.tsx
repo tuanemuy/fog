@@ -4,7 +4,7 @@ import type { SsoErrorCode } from "../schema";
 
 type Provider = Readonly<{ name: string; icon: IconName }>;
 
-/** The providers the mocks draw; a name the list carries but this table lacks is shown as itself, without a glyph. */
+/** The providers with a glyph; a name the list carries but this table lacks is shown as itself, without a glyph. */
 const PROVIDERS: Readonly<Record<string, Provider>> = {
   google: { name: "Google", icon: "google" },
   apple: { name: "Apple", icon: "apple" },

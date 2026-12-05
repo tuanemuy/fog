@@ -11,7 +11,7 @@ export const TRASH_NOTE =
   "ここにある項目は保持期限を過ぎると完全に削除されます。";
 
 /**
- * The head of the trash (`spec/design/pages/trash.html`, `.trash-header`):
+ * The head of the trash:
  * the retention sentence and the one list-wide control, 「空にする」, above
  * a hairline.
  */

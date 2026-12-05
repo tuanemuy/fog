@@ -12,7 +12,7 @@ const ROWS = [
 ] as const;
 
 /**
- * P-06 while it loads (`spec/design/pages/topics.html`, 状態の例): three
+ * P-06 while it loads: three
  * topic rows built from `TopicList`'s own list, rows and text classes, with
  * the text laid over by `Sk` and the menus left as empty boxes.
  */

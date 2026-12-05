@@ -62,8 +62,8 @@ type Typesetting = Readonly<{
 }>;
 
 // Each element carries its own space above it (`not-first:`), never below —
-// except a document heading, whose `em` space below is the one tokens.md
-// allows to stay (「余白の向き」の例外). `em` resolves against the element
+// except a document heading, whose `em` space below is the one exception.
+// `em` resolves against the element
 // that holds the margin, which is why these stay in `em`.
 const TYPESETTING = {
   memo: {

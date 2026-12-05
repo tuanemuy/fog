@@ -11,7 +11,7 @@ export type RowListProps = Readonly<{
 
 // The hairline sits on the `<li>`, which spans the text column; a `RowLink`
 // inside it bleeds its hover surface past the column, and the line does not
-// follow (`spec/design/pages/document.html`: 区切り線は張り出しに追従させない).
+// follow.
 const LIST_CLASS = "*:border-neutral-100 *:not-first:border-t";
 
 /**

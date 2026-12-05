@@ -70,8 +70,7 @@ export function HeaderActions({ children }: Readonly<{ children: ReactNode }>) {
 
 /**
  * Puts something into the floating dock at the bottom of the shell, under
- * the toasts and on the same centre axis (`spec/design/pages/timeline.html`:
- * a toast stands right above the composer, and at the same bottom edge on a
+ * the toasts and on the same centre axis (a toast stands right above the composer, and at the same bottom edge on a
  * screen without one). The dock takes no pointer events; whatever is put in
  * it takes them back itself. Mounted after hydration and throwing outside the
  * shell, as `HeaderActions`.

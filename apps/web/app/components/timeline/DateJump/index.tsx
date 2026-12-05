@@ -18,14 +18,13 @@ export type DateJumpProps = Readonly<{
   onJump: (date: string) => void;
 }>;
 
-// `.date-input` in `spec/design/pages/timeline.html`; the box is tokens.md's
-// `--pad-input`, the ring the form fields' outer one.
+// The date field: the box is `--pad-input`, the ring the form fields' outer one.
 const DATE_INPUT_CLASS =
   "min-w-[0] rounded-md bg-bg-card p-(--pad-input) font-base text-base leading-tight tabular-nums text-neutral-900 [border:var(--border-input)] transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /**
- * The header's calendar and the card it opens under itself
- * (`spec/design/pages/timeline.html`, `.date-pop`): a date and 「移動」.
+ * The header's calendar and the card it opens under itself:
+ * a date and 「移動」.
  * Opening moves focus to the date; Escape closes and returns focus to the
  * calendar, and a press outside closes it.
  */

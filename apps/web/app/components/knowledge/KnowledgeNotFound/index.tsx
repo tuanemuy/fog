@@ -3,8 +3,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 
 /**
  * The 「見つからない」 state of P-07 / P-08 / P-09 / P-10: a wrong or
- * deleted id, as one sentence with the way back to the topic list
- * (`spec/design/pages/topic-detail.html`, 状態の例「トピック不在」).
+ * deleted id, as one sentence with the way back to the topic list.
  *
  * On a screen whose route leaves the `h1` to a title this state stands in
  * for (`h1: "sheet"`), the sentence is that heading. It is told so rather

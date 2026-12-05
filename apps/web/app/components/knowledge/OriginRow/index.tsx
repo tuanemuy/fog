@@ -7,7 +7,6 @@ import { RowList } from "@/components/ui/RowList";
 import { SheetSection } from "@/components/ui/SheetSection";
 import { formatDateTime } from "@/presentation/time";
 
-// `spec/design/pages/document.html`, `.time-label` / `.o-text`.
 const TIME_CLASS =
   "block text-xs font-medium leading-tight tracking-label text-neutral-400 tabular-nums next-sibling:mt-xs";
 const TEXT_CLASS = "line-clamp-2 leading-normal";

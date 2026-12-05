@@ -79,7 +79,7 @@ function DecisionButtons() {
 }
 
 /**
- * P-14 (`spec/design/pages/ai-client-authorize.html`). The two decisions run
+ * P-14. The two decisions run
  * as actions; either ends in a full navigation to the client's own redirect
  * URI, so no route context survives. An invalid or expired request draws the
  * error in place of the lists and the buttons, and no 「許可する」 at all.

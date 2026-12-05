@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { usePageHeadingOwner } from "@/components/ui/PageHeading";
 
 /**
- * The 404 (`spec/design/pages/timeline.html` / `login.html`, 状態の例):
+ * The 404:
  * 「ページが見つかりません」 and the way back to the timeline. The router's
  * default not-found component — in the app shell's
  * sheet for a screen under `_app` that answers not found, on the auth sheet

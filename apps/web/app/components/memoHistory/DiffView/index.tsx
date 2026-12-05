@@ -56,8 +56,7 @@ function LineText({ line }: Readonly<{ line: DiffLine }>) {
 }
 
 /**
- * The line-level unified rendering of `spec/design/pages/memo-history.html`
- * (`.diff-view`): a bordered box that scrolls sideways on its own, one line
+ * The line-level unified rendering of a memo's history: a bordered box that scrolls sideways on its own, one line
  * per row, removed and added lines tinted and marked. The changed text is an
  * `<del>` / `<ins>`, and the sign is spoken as a word, since the mark is
  * hidden and the tint is not read.

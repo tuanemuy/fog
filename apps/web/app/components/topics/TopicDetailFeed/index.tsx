@@ -19,8 +19,8 @@ const loadTopic = serverData(
 );
 
 /**
- * The documents of P-07, `updatedAt` descending as the usecase promises
- * (`spec/design/pages/topic-detail.html`): each a `RowLink` to P-08, and
+ * The documents of P-07, `updatedAt` descending as the usecase promises:
+ * each a `RowLink` to P-08, and
  * 「新しいドキュメント」 last. With no document the add row is all there is.
  */
 export function TopicDocuments({

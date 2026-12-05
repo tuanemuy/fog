@@ -40,8 +40,7 @@ const loadTopicName = serverData(
 );
 
 /**
- * The streamed leaf of `/documents/:id` (P-08,
- * `spec/design/pages/document.html`): the topic, the title as the page's
+ * The streamed leaf of `/documents/:id` (P-08): the topic, the title as the page's
  * `h1` (the route declares `h1: "sheet"`), the update time, the body in the
  * document typesetting and the memos it came from. The operations go into
  * the header. Absence and the trash are a screen state, not an error page.

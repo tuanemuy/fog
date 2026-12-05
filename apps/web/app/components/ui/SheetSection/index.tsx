@@ -3,8 +3,7 @@ import { SectionLabel } from "@/components/ui/SectionLabel";
 
 /**
  * The frame of a block inside the sheet: the section gap above it and one
- * hairline across it (`spec/design/pages/document.html`, `.origin`;
- * `topic-detail.html`, `.section-label`). Exported for the blocks that build
+ * hairline across it. Exported for the blocks that build
  * their own element — a settings group, the auth sheet's blocks, a block
  * opened by a control rather than a label — so that the one definition
  * reaches all of them; a block that is a labelled region uses `SheetSection`.

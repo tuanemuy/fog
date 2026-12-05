@@ -61,7 +61,7 @@ export type MemoEntryProps = Readonly<{
 }>;
 
 /**
- * One memo on the timeline (`spec/design/pages/timeline.html`, `.entry`):
+ * One memo on the timeline:
  * the time and the `…` menu (edit / history / delete) over the body, or the
  * inline editor in its place. Editing is an in-item change, so the leaf owns
  * the server function and an item-local `useOptimistic`; deleting changes

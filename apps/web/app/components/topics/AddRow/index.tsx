@@ -4,8 +4,7 @@ import { createLink } from "@tanstack/react-router";
 import type { ComponentPropsWithRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 
-// `spec/design/pages/topics.html` / `topic-detail.html`, `.add-item`: the row
-// that ends a list and creates the next item. Like `RowLink` it is an
+// The row that ends a list and creates the next item. Like `RowLink` it is an
 // interactive row, so its hover and focus surface bleeds `--space-md` past
 // the text column and the padding brings the text back onto it. It sits in
 // the list's last `<li>`, so the hairline above it is `RowList`'s — and there

@@ -40,14 +40,13 @@ type ListAction =
 
 type DeleteFailure = Readonly<{ topic: DisplayTopic; message: string }>;
 
-// `spec/design/pages/topics.html`, `.section-toggle`: a section label that
-// opens and closes what follows. The hairline and the section gap above it
+// A section label that opens and closes what follows. The hairline and the section gap above it
 // are the section's, as with `SheetSection`.
 const SECTION_TOGGLE_CLASS =
   "mt-section flex w-full cursor-pointer items-center gap-sm border-t border-neutral-100 pt-lg pb-md text-left font-base text-xs font-semibold leading-tight tracking-label text-neutral-600 transition-colors hover:text-neutral-900 focus-visible:rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
 
 /**
- * The list owner of P-06 (`spec/design/pages/topics.html`): creating (an
+ * The list owner of P-06: creating (an
  * optimistic row dispatched from the form) and deleting (an optimistic
  * removal behind a confirmation) are membership changes, so both run here.
  * The list ends in 「新しいトピック」, which turns into the create form in

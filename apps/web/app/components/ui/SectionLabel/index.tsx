@@ -6,8 +6,7 @@ export type SectionLabelProps = Readonly<{
   id?: string;
 }>;
 
-// The label carries the gap to what follows it (tokens.md「余白の向き」の
-// `.ラベル + *`), so reused alone it brings no margin along.
+// The label carries the gap to what follows it (`.ラベル + *`), so reused alone it brings no margin along.
 const LABEL_CLASS =
   "font-base text-xs font-semibold uppercase leading-tight tracking-label text-neutral-600 next-sibling:mt-md";
 

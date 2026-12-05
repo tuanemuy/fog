@@ -29,7 +29,7 @@ const TOAST_CLASS =
 export type ToastProps = Readonly<{ message: string }>;
 
 /**
- * One toast (`spec/design/pages/settings.html`, `.toast`): a dark pill with
+ * One toast: a dark pill with
  * one sentence and nothing else. It holds no control — it leaves on its own
  * after a few seconds, and anything that has to be acted on stays on the
  * screen instead. Drawn by `ToastRegion`; a screen

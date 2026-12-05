@@ -2,8 +2,7 @@ import type { ReactNode } from "react";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 
 /**
- * One section of the settings sheet (`spec/design/pages/settings.html`,
- * `.section-head`): its label, then its rows. Every section but the first
+ * One section of the settings sheet: its label, then its rows. Every section but the first
  * opens with the section gap and a hairline above the label — the line is the
  * section's, not the label's.
  */

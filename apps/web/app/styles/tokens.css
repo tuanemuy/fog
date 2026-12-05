@@ -1,6 +1,5 @@
-/* spec/design/tokens.md のコードブロックの写し。名前と値は tokens.md と一致させる
-   （lint/designTokens.test.ts が検査する）。役割の説明は tokens.md が持つ。
-   生の値はこのファイルにだけ書く。 */
+/* デザイントークンの唯一の定義。生の値はこのファイルにだけ書く
+   （lint/designTokens.test.ts が検査する）。 */
 :root {
   /* Primary — 操作・リンク・フォーカスの紫
      コントラスト規約（WCAG AA）:

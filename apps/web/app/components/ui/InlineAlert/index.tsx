@@ -27,8 +27,8 @@ type ToneLook = Readonly<{
   role: "status" | "alert";
 }>;
 
-// Text on a tinted surface is always the `-dark` / `-darker` step
-// (tokens.md のコントラスト規約); the glyph takes the plain step.
+// Text on a tinted surface is always the `-dark` / `-darker` step for
+// contrast; the glyph takes the plain step.
 const TONE = {
   info: {
     box: "items-start bg-info-bg text-primary-darker",
@@ -48,9 +48,7 @@ const TONE = {
 } as const satisfies Record<InlineAlertTone, ToneLook>;
 
 /**
- * A notice that stays on the screen, attached to what it is about
- * (`spec/design/pages/timeline.html` / `document-edit.html`,
- * `.inline-alert`). The glyph sits in a one-line box so it lines up with the
+ * A notice that stays on the screen, attached to what it is about. The glyph sits in a one-line box so it lines up with the
  * first line of a wrapped sentence. Only the error tone takes a retry — the
  * union makes a retry on the other two unwritable.
  *

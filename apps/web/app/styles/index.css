@@ -7,11 +7,10 @@
    switched off rather than left to appear in the CSS. */
 @source not inline("container");
 
-/* spec/design/tokens.md「余白の向き」の `.ラベル + * { margin-top }`. The
-   label carries it (`next-sibling:mt-md`), so the gap travels with the label
-   and a label reused elsewhere does not drag it along. It is the only
-   sibling-targeting variant, and only `mt-*` may ride it
-   (`lint/designTokens.test.ts`). */
+/* `.ラベル + * { margin-top }`: the label carries it (`next-sibling:mt-md`),
+   so the gap travels with the label and a label reused elsewhere does not
+   drag it along. It is the only sibling-targeting variant, and only `mt-*`
+   may ride it (`lint/designTokens.test.ts`). */
 @custom-variant next-sibling (& + *);
 
 @layer base {
@@ -28,8 +27,8 @@
     color: var(--color-neutral-900);
   }
 
-  /* spec/design/index.md「タッチを第一級に」: タップで既定のハイライトの
-     四角が出ると、操作面の形がプリミティブの定義から外れる */
+  /* タップで既定のハイライトの四角が出ると、操作面の形がプリミティブの
+     定義から外れる */
   button,
   a,
   input,
@@ -44,8 +43,7 @@
     scroll-padding-top: var(--space-lg);
   }
 
-  /* spec/design/tokens.md: `prefers-reduced-motion: reduce` では
-     transition を無効化する（全画面共通） */
+  /* `prefers-reduced-motion: reduce` では transition を無効化する（全画面共通） */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

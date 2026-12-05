@@ -1,5 +1,4 @@
-// The topic chips of `spec/design/pages/search.html` (`.filter-chips` /
-// `.chip`), shared by `SearchPanel` and the skeleton that stands in for it.
+// The search screen's topic chips, shared by `SearchPanel` and the skeleton that stands in for it.
 
 export const CHIP_LIST_CLASS = "flex flex-wrap gap-sm";
 

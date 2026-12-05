@@ -3,9 +3,9 @@
  *
  * - `header` — on the page background: a padded box with a hover surface. At
  *   `lg` and up the box shrinks to the glyph so the ink sits on the column's
- *   edge (`spec/design/pages/document.html`, `.h-actions`).
+ *   edge.
  * - `row` — inside the sheet: the glyph plus `--space-xs`, no hover surface —
- *   only the color reacts (`spec/design/pages/trash.html`, `.row-actions`).
+ *   only the color reacts.
  */
 export type IconButtonPlacement = "header" | "row";
 

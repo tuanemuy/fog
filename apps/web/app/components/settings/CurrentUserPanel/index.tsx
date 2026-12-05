@@ -17,7 +17,7 @@ export function hasPasswordCredential(user: CurrentUserView): boolean {
 }
 
 /**
- * The display half of P-13 (`spec/design/pages/settings.html`): the AI
+ * The display half of P-13: the AI
  * connections, the login methods with their unlink and link actions, the
  * trash retention, the export, and the account — the password change and
  * the reset link where the account has a password, then logout. Never shows

@@ -8,9 +8,8 @@ const stroke = {
   strokeLinejoin: "round",
 } as const;
 
-// The line art of `spec/design/pages/*.html`, one entry per drawing. The
-// mocks draw the same glyph at several sizes; here each glyph is drawn once
-// and sized by `IconSize`.
+// The line art, one entry per drawing. Each glyph is drawn once and sized
+// by `IconSize`.
 const ICONS = {
   back: {
     viewBox: "0 0 20 20",
@@ -191,7 +190,7 @@ export type IconName = keyof typeof ICONS;
 
 export const ICON_NAMES = Object.keys(ICONS) as readonly IconName[];
 
-/** tokens.md's four icon steps — there is no fifth. */
+/** The four icon steps — there is no fifth. */
 export type IconSize = "lg" | "md" | "sm" | "xs";
 
 const SIZE_CLASS = {
@@ -205,7 +204,7 @@ export type IconProps = Readonly<{ name: IconName; size: IconSize }>;
 
 /**
  * A stroke-line glyph from the closed set above, drawn in `currentColor` at
- * one of tokens.md's four icon sizes.
+ * one of the four icon sizes.
  *
  * Always decorative (`aria-hidden`): the meaning is carried by the text next
  * to it or by the accessible name of the control around it (`IconButton`'s

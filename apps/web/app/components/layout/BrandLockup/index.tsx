@@ -1,5 +1,5 @@
 /**
- * The adopted lockup (`spec/design/icons/lockup.svg`): the Dot & Mist icon
+ * The adopted lockup: the Dot & Mist icon
  * and the outlined Avenir Next wordmark, drawn at logo.md's UI size of
  * 64.7×26 — the SVG's attributes carry that size, not a token. The strokes
  * and the wordmark are the ink of `lockup.svg` (`--color-neutral-900`), set on

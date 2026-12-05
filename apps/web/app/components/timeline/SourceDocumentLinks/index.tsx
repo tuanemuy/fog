@@ -4,8 +4,7 @@ import type { SourceDocumentView } from "@repo/core/application/memo/view";
 import { Link } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/Icon";
 
-// `.doc-link` in `spec/design/pages/timeline.html`: a pill with the input
-// border. The trashed entry is the same pill, dashed and grayed. The dash
+// A link to a source document: a pill with the input border. The trashed entry is the same pill, dashed and grayed. The dash
 // rides `aria-disabled:` because the border shorthand is generated after a
 // plain `border-dashed` and would win over it.
 const CHIP_BASE =
