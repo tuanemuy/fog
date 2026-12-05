@@ -39,13 +39,13 @@ spec/                 # requirements, scenarios, pages, domains, usecases, datab
                       # recovery, test cases and manual tests — the authority the code implements
 ```
 
-For the deeper rationale, see [`CLAUDE.md`](CLAUDE.md), [`docs/backend_implementation_example.md`](docs/backend_implementation_example.md), and [`docs/frontend_implementation_example.md`](docs/frontend_implementation_example.md).
+For the deeper rationale, see [`AGENTS.md`](AGENTS.md), [`docs/backend_implementation_example.md`](docs/backend_implementation_example.md), and [`docs/frontend_implementation_example.md`](docs/frontend_implementation_example.md).
 
 ## Reference runtime
 
 The app targets **Cloudflare Workers + per-user SQLite-backed Durable Objects + Queues**. Two Workers ship: a **request Worker** that serves HTTP, does the CPU-bound work, and hosts the queue consumers and the DLQ handler in its `queue()` handler, and a **state Worker** that owns the Durable Object classes. Outbox rows live in the Durable Object that emitted them, and the relay runs inside that DO's `alarm()` — it has no Worker of its own. Every piece of user data lives in that user's Durable Object; credentials live in bucketed Identity Directory Durable Objects. The application binds no D1 database.
 
-To target a different runtime (Bun, Fly Machines, etc.), add a new adapter group under `packages/core/src/adapters/{provider}/` and a paired entry point — and budget for revisiting the synchronous port contracts, as `CLAUDE.md` explains.
+To target a different runtime (Bun, Fly Machines, etc.), add a new adapter group under `packages/core/src/adapters/{provider}/` and a paired entry point — and budget for revisiting the synchronous port contracts, as `AGENTS.md` explains.
 
 Operational guidance — deployment, secrets, schema migration, the Alarm, the operator surface, key rotation, PITR and the tuning values — is in [`docs/runtime_cloudflare.md`](docs/runtime_cloudflare.md). The per-stage checklist also lives in the header of `apps/web/wrangler.<stage>.toml.tpl`, and the secret-ownership table in [`apps/web/.dev.vars.example`](apps/web/.dev.vars.example).
 

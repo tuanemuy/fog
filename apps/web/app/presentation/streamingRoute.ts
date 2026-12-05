@@ -13,7 +13,7 @@
  * the SSR streaming path; verify that on the preview build.
  *
  * `pendingComponent: () => null` leaves the fragment skeleton as the only
- * fallback (CLAUDE.md, "Loading fallbacks").
+ * fallback (AGENTS.md, "Loading fallbacks").
  */
 export const streamingRouteOptions = {
   ssr: !import.meta.env.DEV,

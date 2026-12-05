@@ -239,7 +239,7 @@ const REBUILT_KEYS = {
  * {@link UNVERIFIED_SERIALIZED_ERROR} or on `serializeError`, both `unknown`.
  *
  * Exported because the serialization adapter needs it on the **inbound** leg;
- * see `appServerErrorAdapter`. Under CLAUDE.md's "validate at exactly two
+ * see `appServerErrorAdapter`. Under AGENTS.md's "validate at exactly two
  * points" this is the transport boundary, not a third point.
  */
 export function asSerializedError(value: unknown): SerializedError | null {

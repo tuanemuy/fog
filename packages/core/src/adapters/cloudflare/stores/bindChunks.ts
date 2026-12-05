@@ -1,6 +1,6 @@
 /**
  * The Durable Object's SQLite accepts at most 100 bind parameters per
- * statement (CLAUDE.md「Storage limits」), so a read keyed on a list of ids
+ * statement (AGENTS.md「Storage limits」), so a read keyed on a list of ids
  * is issued once per chunk of that size rather than once.
  *
  * **This is not the N+1 the bulk reads exist to avoid.** The number of

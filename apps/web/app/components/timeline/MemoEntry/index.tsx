@@ -65,7 +65,7 @@ export type MemoEntryProps = Readonly<{
  * the time and the `…` menu (edit / history / delete) over the body, or the
  * inline editor in its place. Editing is an in-item change, so the leaf owns
  * the server function and an item-local `useOptimistic`; deleting changes
- * the list's membership, so it is handed up to the owner (CLAUDE.md,
+ * the list's membership, so it is handed up to the owner (AGENTS.md,
  * Frontend).
  */
 export function MemoEntry({

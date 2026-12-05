@@ -341,7 +341,7 @@ cross-DO saga の前進ジョブが前進不能に達したときの**終端の�
 
 | 適用先 | 本ファイルの何が届いていなければならないか |
 |---|---|
-| `CLAUDE.md` | 前進の上限到達が即 `poison` ではないこと（終端モードが1段挟まること）と、`poison` を prune しないこと。**識別子（`kind`）は1つも列挙しない**（開発規約の正本であって台帳ではない、という既存の役割分担をそのまま守る） |
+| `AGENTS.md` | 前進の上限到達が即 `poison` ではないこと（終端モードが1段挟まること）と、`poison` を prune しないこと。**識別子（`kind`）は1つも列挙しない**（開発規約の正本であって台帳ではない、という既存の役割分担をそのまま守る） |
 | `spec/database/index.md` | 終端モードで書く列 / `poison` を prune しないこと / operator エントリ2本 / 前方互換点3本の寿命（消える段）/ migration ゲートの初期化分岐と例外2群 / **`account` 表の `caller_token` と `status` の書き手** / `credential_mappings` の `operation_id` が可変であることと `locators` の要素の形 / **`operations.kind` の値域トークン**（後始末の L1 と退会側への要求がその値で行を選ぶため） |
 | `spec/async/index.md` | `finalize-withdrawal` の第2の投入点（放棄）の手順が本ファイルにあること |
 | `spec/domains/identity.md` | 終端の手順の所在 / `cancelReservation` の対象の名指しと**束縛の2条件** / 起点別の扱い / **`AccountStore` の `initializeCallerBinding` と `beginDeletion`** / **`promoteVerifier` の条件2つ**（`changeState` と手続き ID の一致）/ **`deleteMapping` の束縛**（`userId` の一致と不透明値。後始末が `cancel-reservation` を選ぶ理由がこれに依存する） |

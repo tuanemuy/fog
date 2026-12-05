@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// CLAUDE.md "Unit of Work": the context's stores and registration points
+// AGENTS.md "Unit of Work": the context's stores and registration points
 // are the complete set of write paths a usecase has. That holds only while
 // no code outside the adapters writes storage by statement, so the scan
 // pins every `INSERT` / `UPDATE` / `DELETE` / `REPLACE` naming a table to
