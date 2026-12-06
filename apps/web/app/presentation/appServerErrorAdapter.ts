@@ -17,7 +17,7 @@ import {
 // `handleServerAction` parses the request body with this plugin, so a
 // client-posted node tagged `$TSR/t/AppServerError` reaches `fromSerializable`
 // before `inputValidator` runs. `asSerializedError` is what keeps that node
-// from choosing its own payload — the transport boundary CLAUDE.md names, not
+// from choosing its own payload — the transport boundary AGENTS.md names, not
 // a third validation point.
 //
 // Both legs rebuild. Inbound there is no `test`, so the check sits in

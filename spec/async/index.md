@@ -77,7 +77,7 @@
 
 consumer は event payload から送信内容を組み立てず、**発行元 DO へ RPC して送信材料を取得してから provider を呼ぶ。**
 
-`send` が持つのは**宛先・生リセットトークン・`providerIdempotencyKey`** の3つである。**URL の組み立てとメール本文のレンダリングは `MailSender` アダプター（request Worker）の責務**であり、DO はテンプレートも base URL も持たない。DO の中に閉じるのは**復号と HMAC 導出**であって、レンダリングではない（`CLAUDE.md` の「CPU-bound work は request Worker」。レンダリングを DO へ寄せると、バケット共有 DO の直列化キューをその分だけ余計に占有する）。
+`send` が持つのは**宛先・生リセットトークン・`providerIdempotencyKey`** の3つである。**URL の組み立てとメール本文のレンダリングは `MailSender` アダプター（request Worker）の責務**であり、DO はテンプレートも base URL も持たない。DO の中に閉じるのは**復号と HMAC 導出**であって、レンダリングではない（`AGENTS.md` の「CPU-bound work は request Worker」。レンダリングを DO へ寄せると、バケット共有 DO の直列化キューをその分だけ余計に占有する）。
 
 ### 応答の全数
 
@@ -177,10 +177,10 @@ consumer は event payload から送信内容を組み立てず、**発行元 DO
 - **DO 側**: fail-closed で止まっている DO は relay もしない（migration ゲートで戻るので relay パスに到達しない）。outbox 行は滞留するが、**失われた配送ではない** — 行は残り、コードが揃った次の起床で流れる。
 - **Queue 側**: fail-closed になる**前に** publish 済みのメッセージは Queue に残っている。consumer がそれを処理しようとすると、送信材料 RPC が migration ゲート（database/index.md により全 RPC エントリの先頭に掛かる。例外は診断2本だけ）で `SystemError` を返し、**retry を焼き切って DLQ へ落ちる。** デプロイのスキュー期間に限られる。**復旧は DLQ の再駆動である。**
 
-## `CLAUDE.md` / `spec/database/index.md` との役割分担
+## `AGENTS.md` / `spec/database/index.md` との役割分担
 
 - **全数表を持つのは本ファイルだけである。** `kind` / `event.type` を足すときに直すのは、本ファイルの表1つである。
-- **`CLAUDE.md` は判定規則と本ファイルへの参照だけを持ち、識別子（`event.type` / `jobs.kind`）を1つも列挙しない。** 開発規約の正本であって台帳ではない。
+- **`AGENTS.md` は判定規則と本ファイルへの参照だけを持ち、識別子（`event.type` / `jobs.kind`）を1つも列挙しない。** 開発規約の正本であって台帳ではない。
 - **`spec/database/index.md` は物理形だけを持つ** — `jobs` / `outbox_events` / `reset_request_windows` の列と索引、CAS と収束規則、backoff、lease、prune、Alarm の多重化。同ファイルに残る `kind` の言及は再武装する5種と収束規則の例示であって、全数ではない。
 - **`spec/recovery/index.md` は終端と回収の規則を持つ** — 前進不能が確定したあとの終端モード・後始末の段・材料の寿命・operator 経路への受け渡しである。**本ファイルの類型欄「local job（cross-DO saga の前進）」の行と、あちらの回収の全数表の行は1対1で対応する**（対応の検査はあちらが持つ）。**あちらは新しい `kind` も `event.type` も足さない**ので、全数表の正本が本ファイルであることは動かない。
 
