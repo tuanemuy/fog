@@ -104,6 +104,54 @@ const CALLERS: ReadonlyArray<readonly [DeployStage, string]> = [
   ["production", ".github/workflows/deploy-production.yml"],
 ];
 
+const SETUP_ACTION = "./.github/actions/setup";
+
+/** `[tools]` of mise.toml: each tool's pinned version. */
+const miseTools = (): Map<string, string> => {
+  const text = readFileSync(resolve(repoRoot, "mise.toml"), "utf8");
+  const [, afterHeader = ""] = text.split(/^\[tools\]$/m);
+  const [section = ""] = afterHeader.split(/^\[/m);
+  return new Map(
+    [...section.matchAll(/^([\w-]+)\s*=\s*"([^"]+)"/gm)].map(
+      ([, name = "", version = ""]) => [name, version],
+    ),
+  );
+};
+
+/** Each `[[tools.<name>]]` entry of mise.lock with its platform tables. */
+const miseLockEntries = (): Map<
+  string,
+  { version?: string; checksums: Map<string, string> }
+> => {
+  const text = readFileSync(resolve(repoRoot, "mise.lock"), "utf8");
+  const entries = new Map<
+    string,
+    { version?: string; checksums: Map<string, string> }
+  >();
+  let current: { version?: string; checksums: Map<string, string> } | null =
+    null;
+  let platform: string | null = null;
+  for (const line of text.split("\n")) {
+    const tool = /^\[\[tools\.([\w-]+)\]\]$/.exec(line);
+    const table = /^\[tools\.([\w-]+)\."platforms\.([\w-]+)"\]$/.exec(line);
+    const value = /^(\w+) = "([^"]*)"$/.exec(line);
+    if (tool) {
+      current = { checksums: new Map() };
+      entries.set(tool[1] as string, current);
+      platform = null;
+    } else if (table) {
+      current = entries.get(table[1] as string) ?? null;
+      platform = table[2] as string;
+    } else if (value && current) {
+      const [, key, text] = value;
+      if (platform === null && key === "version") current.version = text;
+      if (platform !== null && key === "checksum")
+        current.checksums.set(platform, text as string);
+    }
+  }
+  return entries;
+};
+
 describe("the deploy workflow of each stage", () => {
   it("covers every stage", () => {
     expect(CALLERS.map(([stage]) => stage).sort()).toEqual(
@@ -222,27 +270,26 @@ describe("the shared deploy", () => {
     );
   });
 
-  it("pins the Pulumi CLI and the sops release, and checks sops against its digest", () => {
+  it("sets its tools up through the shared action alone, before the check", () => {
+    const setup = indexOf("setup", (step) => step.uses === SETUP_ACTION);
+    expect(setup).toBeLessThan(order[0] as number);
+    for (const step of steps) {
+      expect(step.uses ?? "", step.name).not.toMatch(
+        /^(actions\/setup-node|pnpm\/action-setup|jdx\/mise-action)@/,
+      );
+      expect(step.run ?? "", step.name).not.toMatch(/\b(curl|wget)\b/);
+    }
+  });
+
+  // pulumi/actions skips its own download only when the CLI on the PATH
+  // satisfies `pulumi-version`; any other value fetches a second, unlocked
+  // CLI.
+  it("names mise.toml's Pulumi version in both Pulumi steps", () => {
     for (const dir of ["resources", "routes"]) {
-      expect(steps.find(pulumiUp(dir))?.with?.["pulumi-version"]).toMatch(
-        /^\d+\.\d+\.\d+$/,
+      expect(steps.find(pulumiUp(dir))?.with?.["pulumi-version"]).toBe(
+        miseTools().get("pulumi"),
       );
     }
-    const sops = steps.filter((step) =>
-      step.run?.includes("/usr/local/bin/sops"),
-    );
-    expect(sops).toHaveLength(1);
-    expect(sops[0]?.env?.SOPS_VERSION).toMatch(/^v\d+\.\d+\.\d+$/);
-    expect(sops[0]?.env?.SOPS_SHA256).toMatch(/^[0-9a-f]{64}$/);
-    const lines = (sops[0]?.run ?? "").trim().split("\n");
-    expect(lines.map((line) => line.split(" ")[0])).toEqual([
-      "curl",
-      "echo",
-      "sudo",
-    ]);
-    expect(lines[1]).toBe(
-      'echo "$SOPS_SHA256  $RUNNER_TEMP/sops" | sha256sum --check --strict',
-    );
   });
 
   // The check runs before anything reaches Cloudflare or Pulumi, so a bad
@@ -273,6 +320,42 @@ describe("the shared deploy", () => {
       'pnpm secrets:check "$STAGE"',
       'pnpm secrets:push "$STAGE"',
     ]);
+  });
+});
+
+describe("the shared setup action", () => {
+  const action = readYaml(".github/actions/setup/action.yml") as {
+    runs: { using: string; steps: Step[] };
+  };
+  const mise = action.runs.steps.filter(
+    (step) => step.uses?.startsWith("jdx/mise-action@") === true,
+  );
+
+  it("installs the toolchain through mise, in locked mode", () => {
+    expect(action.runs.using).toBe("composite");
+    expect(mise).toHaveLength(1);
+    // Locked, a tool or platform missing from mise.lock fails the install
+    // instead of resolving a download nobody checked.
+    expect(mise[0]?.env?.MISE_LOCKED).toBe("1");
+  });
+
+  it("refers to no secret", () => {
+    expect(secretsReferencedBy(action)).toEqual([]);
+  });
+
+  // The deploy runs on linux-x64; each tool it uses needs its checksum
+  // there, or the locked install fails mid-deploy.
+  it("finds a pinned version and a linux-x64 checksum for each tool the deploy uses", () => {
+    const tools = miseTools();
+    const lock = miseLockEntries();
+    for (const name of ["node", "sops", "pulumi"]) {
+      const version = tools.get(name);
+      expect(version, name).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(lock.get(name)?.version, name).toBe(version);
+      expect(lock.get(name)?.checksums.get("linux-x64"), name).toMatch(
+        /^sha256:[0-9a-f]{64}$/,
+      );
+    }
   });
 });
 

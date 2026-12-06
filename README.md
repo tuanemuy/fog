@@ -51,7 +51,7 @@ Operational guidance — deployment, secrets, schema migration, the Alarm, the o
 
 ## Requirements
 
-- [mise](https://mise.jdx.dev/) 2026.11.6+. `mise install` brings in the versions `mise.toml` pins — Node.js, `sops` and `age` to read and write a stage's deploy secrets, and the `pulumi` CLI for the Cloudflare stacks — from the downloads and checksums `mise.lock` fixes. pnpm is the version of `package.json`'s `packageManager`, provided by Node's corepack. CI installs the same set through `.github/actions/setup`. The scripts under `apps/web/scripts/` run on Node's type stripping without a build step
+- [mise](https://mise.jdx.dev/) 2026.11.6+. `mise install` brings in the versions `mise.toml` pins — Node.js, `sops` and `age` to read and write a stage's deploy secrets, and the `pulumi` CLI for the Cloudflare stacks — from the downloads and checksums `mise.lock` fixes. pnpm is the version of `package.json`'s `packageManager`, provided by Node's corepack. CI and the Deploy workflow install the same set through `.github/actions/setup`. The scripts under `apps/web/scripts/` run on Node's type stripping without a build step
 - A Cloudflare account and the `wrangler` CLI (bundled as a dev dependency) for deployment
 
 To change a version, edit `mise.toml` and run `mise lock --platform macos-arm64,linux-x64`. Keep `mise.lock` at `lockfile_version = 4`: mise 2026.11.6 (the nixpkgs build) cannot read 5, and newer releases keep a version-4 lockfile at 4.
