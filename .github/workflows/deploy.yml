@@ -26,26 +26,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.1.2
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install sops
-        env:
-          SOPS_VERSION: v3.13.3
-          SOPS_SHA256: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/sops" "https://github.com/getsops/sops/releases/download/$SOPS_VERSION/sops-$SOPS_VERSION.linux.amd64"
-          echo "$SOPS_SHA256  $RUNNER_TEMP/sops" | sha256sum --check --strict
-          sudo install -m 0755 "$RUNNER_TEMP/sops" /usr/local/bin/sops
+      # Node, pnpm, sops and the Pulumi CLI at mise.toml's versions, each
+      # checked against mise.lock's checksum. pulumi/actions finds that CLI
+      # on the PATH and skips its own download while `pulumi-version` names
+      # the same version.
+      - name: Set up the toolchain and install dependencies
+        uses: ./.github/actions/setup
 
       - name: Check the secret files
         env:
