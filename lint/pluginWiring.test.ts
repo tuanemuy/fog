@@ -5,6 +5,10 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import root from "../vitest.config";
+import dom from "../vitest.config.dom";
+import unit from "../vitest.config.unit";
+import wiring from "../vitest.config.wiring";
 
 // `banList.test.ts` checks that the ban list names the right classes. It cannot
 // tell whether the plugin holding that list is wired up at all: with
@@ -31,8 +35,9 @@ const BIOME = createRequire(import.meta.url).resolve(
 // disarms that root silently while a fixture under `lint/**` keeps reporting;
 // one fixture per root means dropping any single root turns this red, not just
 // all three at once. `.tmp.ts` is `.gitignore`d so an abandoned fixture cannot
-// reach a commit, and `banList.test.ts` skips that suffix so a parallel worker
-// cannot read it mid-delete. The pid keeps two vitest runs in one worktree from
+// reach a commit. The repository-wide scans would read a fixture mid-delete
+// if they ran beside this, so this file is a project of its own that runs
+// after theirs (`vitest.config.wiring.ts`). The pid keeps two vitest runs in one worktree from
 // deleting each other's fixture, the run id two workers of the same run.
 const FIXTURE_ROOTS: ReadonlyArray<readonly string[]> = [
   ["packages", "core", "src"],
@@ -135,6 +140,16 @@ describe("no-instanceof-error.grit wiring", () => {
         .filter((root) => root !== "lint" && !fixtureRoots.has(root)),
       "linter.includes points the plugin at roots with no wiring fixture; add an entry to FIXTURE_ROOTS",
     ).toEqual([]);
+  });
+
+  it("runs in a project of its own, after the projects that scan the trees", () => {
+    const order = (config: typeof unit) =>
+      config.test?.sequence?.groupOrder ?? 0;
+    expect(root.test?.projects).toContain("vitest.config.wiring.ts");
+    expect(wiring.test?.include).toEqual(["lint/pluginWiring.test.ts"]);
+    expect(unit.test?.exclude).toContain("lint/pluginWiring.test.ts");
+    expect(order(wiring)).toBeGreaterThan(order(unit));
+    expect(order(wiring)).toBeGreaterThan(order(dom));
   });
 
   // KNOWN LIMITS in no-instanceof-error.grit: the snippet match does not see
