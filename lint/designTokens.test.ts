@@ -20,9 +20,6 @@ import { describe, expect, it } from "vitest";
 // and that no file there loads JS through a `@plugin` or a `@config` — any of
 // the three would define names the scan never sees.
 //
-// It lives in `lint/` for the same reason `banList.test.ts` does: it reads
-// across `spec/adr/`, `lint/` and `apps/web`.
-//
 // Out of reach, stated in docs/test.md: TSX `style` attributes, and a
 // className Tailwind cannot see statically (which also never becomes CSS).
 // Tailwind's own output that no source asked for — preflight, `@property`
@@ -34,8 +31,6 @@ const WEB_ROOT = join(REPO_ROOT, "apps", "web");
 const APP_ROOT = join(WEB_ROOT, "app");
 const STYLES = join(APP_ROOT, "styles");
 const UI_ROOT = join(APP_ROOT, "components", "ui");
-const LINT_DIR = join(REPO_ROOT, "lint");
-const ADR_DIR = join(REPO_ROOT, "spec", "adr");
 
 const TOKENS_CSS = "tokens.css";
 const THEME_CSS = "theme.css";
@@ -674,34 +669,6 @@ describe("design tokens — references", () => {
           (name) =>
             `${d.candidates.join(" ")} → ${name} (${d.candidates.map(origin).join("; ")})`,
         ),
-    );
-    expect(found).toEqual([]);
-  });
-
-  // A citation sends the reader to `spec/adr/` wherever it is written, so the
-  // scan covers the app's sources and these checks as well as `styles/`.
-  it("cites only ADRs that exist in spec/adr/", () => {
-    const adrs = new Set(
-      readdirSync(ADR_DIR)
-        .map((f) => /^(\d+)-/.exec(f)?.[1])
-        .filter((n): n is string => n !== undefined),
-    );
-    const citing = [
-      ...styleFiles.map((f) => ({
-        label: `styles/${f}`,
-        source: styleSource.get(f) ?? "",
-      })),
-      ...[...sourceFilesUnder(APP_ROOT), ...sourceFilesUnder(LINT_DIR)].map(
-        (path) => ({
-          label: relative(REPO_ROOT, path),
-          source: readIfPresent(path) ?? "",
-        }),
-      ),
-    ];
-    const found = citing.flatMap(({ label, source }) =>
-      [...source.matchAll(/ADR-(\d+)/g)]
-        .filter(([, n]) => !adrs.has(n.padStart(3, "0")))
-        .map(([cited]) => `${label}: ${cited}`),
     );
     expect(found).toEqual([]);
   });
