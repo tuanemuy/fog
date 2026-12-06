@@ -8,6 +8,9 @@ import { defineConfig } from "vitest/config";
 // anything that builds and dry-runs a deploy lives in `*.deploy.test.ts` and
 // runs through `vitest.config.deploy.ts`.
 //
+// `lint/pluginWiring.test.ts` is excluded because it runs in its own
+// project after this one (`vitest.config.wiring.ts`).
+//
 // Both suffixes are excluded here rather than only the `.tsx` one: a DOM
 // test with no JSX in it would otherwise be misrouted into this node
 // project and fail with `document is not defined`, which points at
@@ -27,6 +30,7 @@ export default defineConfig({
       "**/*.integration.test.ts",
       "**/*.dom.test.{ts,tsx}",
       "**/*.deploy.test.ts",
+      "lint/pluginWiring.test.ts",
       "spec/**",
     ],
   },
