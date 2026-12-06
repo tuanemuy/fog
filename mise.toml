@@ -1,4 +1,4 @@
-# 開発ツールチェーンの宣言。ローカル・worktree・CI・デプロイが同じ版を使う。
+# ローカル・worktree・CI・デプロイはすべてここの版を使う。
 # pnpm は package.json の packageManager が版を決め、Node 同梱の corepack が用意する。
 #
 # mise.lock は lockfile_version 4 で書く。nixpkgs の mise（2026.11.6）は 5 を読めず、
@@ -7,10 +7,10 @@ min_version = "2026.11.6"
 
 [tools]
 node = "24.23.0"
-# デプロイの secret の読み書き（docs/runtime_cloudflare.md）
+# デプロイの secret の暗号化と復号
 sops = "3.13.3"
 age = "1.4.0"
-# Cloudflare のスタック（infra/cloudflare/pulumi）
+# deploy.yml の pulumi-version も同じ版にする。違うと pulumi/actions が別の CLI をダウンロードする
 pulumi = "3.265.0"
 
 [settings]
