@@ -6,7 +6,6 @@
 
 .env
 .env.*
-.envrc
 .dev.vars
 **/.env
 **/.env.*

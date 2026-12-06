@@ -1,0 +1,17 @@
+# ローカル・worktree・CI・デプロイはすべてここの版を使う。
+# pnpm は package.json の packageManager が版を決め、Node 同梱の corepack が用意する。
+#
+# mise.lock は lockfile_version 4 で書く。nixpkgs の mise（2026.11.6）は 5 を読めず、
+# 新しい mise は 4 のロックファイルを 4 のまま読み書きする。
+min_version = "2026.11.6"
+
+[tools]
+node = "24.23.0"
+# デプロイの secret の暗号化と復号
+sops = "3.13.3"
+age = "1.4.0"
+# deploy.yml の pulumi-version も同じ版にする。違うと pulumi/actions が別の CLI をダウンロードする
+pulumi = "3.265.0"
+
+[settings]
+node.corepack = true

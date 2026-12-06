@@ -1,0 +1,31 @@
+name: Set up the toolchain
+description: >-
+  Installs the tools mise.toml pins, at the downloads and checksums mise.lock
+  fixes, then the workspace's dependencies. pnpm comes from package.json's
+  packageManager through corepack.
+
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@v5
+      with:
+        version: 2026.12.3
+      env:
+        # A tool or platform missing from mise.lock fails the install
+        # rather than resolving a download on its own.
+        MISE_LOCKED: "1"
+
+    - id: pnpm-store
+      shell: bash
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v4
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+
+    - shell: bash
+      run: pnpm install --frozen-lockfile

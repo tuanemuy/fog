@@ -18,17 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.1.2
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up the toolchain and install dependencies
+        uses: ./.github/actions/setup
 
       - name: Lint
         run: pnpm lint
@@ -49,17 +40,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.1.2
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up the toolchain and install dependencies
+        uses: ./.github/actions/setup
 
       # The bare alias (not `:cf` directly) so CI catches a rewired alias.
       - name: Integration tests
@@ -72,17 +54,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.1.2
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up the toolchain and install dependencies
+        uses: ./.github/actions/setup
 
       # The bare alias (not `:cf` directly) so CI catches a rewired alias.
       - name: Build
@@ -95,17 +68,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.1.2
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up the toolchain and install dependencies
+        uses: ./.github/actions/setup
 
       # The suite boots `pnpm start` on these and checks that none of them
       # reaches a dry run's output; it skips both without a `.dev.vars`.
