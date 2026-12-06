@@ -2,9 +2,8 @@ name: Deploy
 
 # The deploy of one stage, called by deploy-staging.yml and
 # deploy-production.yml, which differ only in their trigger and stage name.
-# The steps are docs/runtime_cloudflare.md 4.1 and 4.2, in that order. The
-# secret check comes first so that a bad secret file stops the run before
-# Pulumi or either Worker is touched.
+# The secret check comes first so that a bad secret file stops the run
+# before Pulumi or either Worker is touched.
 on:
   workflow_call:
     inputs:
@@ -26,9 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Node, pnpm, sops and the Pulumi CLI at mise.toml's versions, each
-      # checked against mise.lock's checksum. pulumi/actions finds that CLI
-      # on the PATH and skips its own download while `pulumi-version` names
+      # Puts the Pulumi CLI of mise.toml on the PATH. pulumi/actions uses it,
+      # instead of downloading its own, only while `pulumi-version` names
       # the same version.
       - name: Set up the toolchain and install dependencies
         uses: ./.github/actions/setup
@@ -58,7 +56,7 @@ jobs:
         run: pnpm "cf:render:$STAGE"
 
       # Idempotent; the retention is not a wrangler config key, so nothing
-      # else sets it (docs/runtime_cloudflare.md 4.1, step 4).
+      # else sets it.
       - name: Set the DLQ retention
         env:
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
