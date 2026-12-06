@@ -56,7 +56,7 @@ const CHIP_IDLE_PROPS = {
 } as const;
 
 /**
- * P-11 (`spec/design/pages/search.html`): the keyword box, the topic chips
+ * P-11: the keyword box, the topic chips
  * (「すべて」 + every live topic, archived ones marked), and the result rows
  * with 「もっと読む」. A search is a navigation — the URL carries `q` /
  * `topic` — so the route streams the first page; only the continuation is

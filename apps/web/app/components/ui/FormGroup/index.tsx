@@ -28,7 +28,7 @@ const HELPER_CLASS =
   "font-base text-sm font-regular leading-tight text-neutral-600";
 
 /**
- * One field of a form (`spec/design/pages/login.html`, `.form-group`): label,
+ * One field of a form: label,
  * the requirement under it, the control, and the field's error under the
  * control. The group owns the ids, so the wiring cannot be half done: the
  * control is drawn by `children`, which receives the `id` the label points at

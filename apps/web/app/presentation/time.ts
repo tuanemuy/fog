@@ -19,11 +19,10 @@ const timeFormatter = new Intl.DateTimeFormat("ja-JP", {
   timeZone: DISPLAY_TIME_ZONE,
 });
 
-// The mocks write every date in the Japanese form — 「2025年12月15日」,
-// 「2026年9月10日 14:30」 (`spec/design/pages/settings.html`) — so that is
-// the shape of both of these. The weekday belongs to the timeline's day
+// Every date is written in the Japanese form — 「2025年12月15日」,
+// 「2026年9月10日 14:30」 — and that is the shape of both of these. The weekday belongs to the timeline's day
 // headings alone, and the year is kept everywhere: a screen that drops it
-// (the mocks' 「7月20日 12:30」) would have to read the clock to know which
+// (「7月20日 12:30」) would have to read the clock to know which
 // year it is showing, which SSR and hydration cannot agree on.
 const dateFormatter = new Intl.DateTimeFormat("ja-JP", {
   year: "numeric",

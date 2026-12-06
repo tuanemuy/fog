@@ -13,7 +13,7 @@ type RowAnchorProps = Omit<
     children?: ReactNode;
   }>;
 
-// The only negative margin in the design (tokens.md「スペーシング」): the hover
+// The only negative margin in the design: the hover
 // and focus surface reaches `--space-md` past the text column on both sides,
 // and the padding brings the text back onto it.
 const ROW_LINK_CLASS =
@@ -32,7 +32,7 @@ function RowAnchor({ children, ...rest }: RowAnchorProps) {
 }
 
 /**
- * A row that is one link as a whole (`spec/design/pages/document.html`): the
+ * A row that is one link as a whole: the
  * whole row is the hover surface and the focus ring, and it ends in the jump
  * arrow. Takes `Link`'s typed props; the children are the row's text. Put it
  * in a `RowList` item — the hairline between rows is the list's.

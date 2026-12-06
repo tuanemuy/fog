@@ -1,8 +1,7 @@
 import { SHEET_SECTION_CLASS } from "@/components/ui/SheetSection";
 import { SHEET_TITLE_CLASS } from "@/components/ui/SheetTitle";
 
-// The document screens' own pieces (`spec/design/pages/document.html` /
-// `document-edit.html`). The loaded screens and their skeletons read the same
+// The document screens' own pieces. The loaded screens and their skeletons read the same
 // strings, so a line keeps its height when the skeleton gives way to it.
 
 /** `.doc-context`: the topic the document belongs to, over its title. */

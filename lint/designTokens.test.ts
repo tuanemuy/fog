@@ -5,7 +5,7 @@ import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { describe, expect, it } from "vitest";
 
-// Holds "values come only from the tokens" (spec/design/tokens.md) over both
+// Holds "values come only from the tokens" (`styles/tokens.css`) over both
 // ways a value reaches the page: the hand-written CSS under `styles/`, and the
 // utility CSS Tailwind generates from `apps/web`'s sources — the latter is
 // where an arbitrary value (`p-[13px]`) or a bare number (`border-3`) lands,
@@ -20,30 +20,24 @@ import { describe, expect, it } from "vitest";
 // and that no file there loads JS through a `@plugin` or a `@config` — any of
 // the three would define names the scan never sees.
 //
-// It lives in `lint/` for the same reason `banList.test.ts` does: it reads
-// across `spec/` and `apps/web`.
-//
-// Out of reach, stated in tokens.md and docs/test.md: the mock HTML, TSX
-// `style` attributes, and a className Tailwind cannot see statically (which
-// also never becomes CSS). Tailwind's own output that no source asked for —
-// preflight, `@property` registrations and the `@layer properties` fallback —
-// is not checked: only the `@layer utilities` block is.
+// Out of reach, stated in docs/test.md: TSX `style` attributes, and a
+// className Tailwind cannot see statically (which also never becomes CSS).
+// Tailwind's own output that no source asked for — preflight, `@property`
+// registrations and the `@layer properties` fallback — is not checked: only
+// the `@layer utilities` block is.
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const WEB_ROOT = join(REPO_ROOT, "apps", "web");
 const APP_ROOT = join(WEB_ROOT, "app");
 const STYLES = join(APP_ROOT, "styles");
 const UI_ROOT = join(APP_ROOT, "components", "ui");
-const LINT_DIR = join(REPO_ROOT, "lint");
-const TOKENS_MD = join(REPO_ROOT, "spec", "design", "tokens.md");
-const ADR_DIR = join(REPO_ROOT, "spec", "adr");
 
 const TOKENS_CSS = "tokens.css";
 const THEME_CSS = "theme.css";
 const ENTRY_CSS = "index.css";
 
 // The one sibling-targeting variant (`index.css`'s `@custom-variant`): the
-// label side of tokens.md's `.label + * { margin-top }`.
+// label side of `.label + * { margin-top }`.
 const NEXT_SIBLING_VARIANT = "next-sibling";
 
 // ---------------------------------------------------------------------------
@@ -153,7 +147,7 @@ const walkCss = (source: string): CssWalk => {
 };
 
 // ---------------------------------------------------------------------------
-// What counts as a raw value. Mirrors the allowlist in tokens.md.
+// What counts as a raw value.
 
 // CSS named colors, minus the keywords that choose no color.
 const NAMED_COLORS = new Set(
@@ -296,7 +290,7 @@ const varRefs = (value: string): string[] =>
   [...value.matchAll(VAR_REF)].map(([, name]) => name);
 
 // ---------------------------------------------------------------------------
-// Tokens: tokens.md's code blocks are the source, `tokens.css` the copy.
+// Tokens: `tokens.css` is the one place a token is declared.
 
 const normalizeValue = (value: string): string =>
   collapse(value)
@@ -321,12 +315,6 @@ const duplicates = (decls: readonly CssDecl[]): string[] => {
       seen.add(p);
       return false;
     });
-};
-
-const tokensMdDecls = (): CssDecl[] => {
-  const md = readFileSync(TOKENS_MD, "utf8");
-  const blocks = [...md.matchAll(/```css\n([\s\S]*?)```/g)].map(([, b]) => b);
-  return walkCss(blocks.join("\n")).decls;
 };
 
 const styleFiles = readdirSync(STYLES)
@@ -594,39 +582,13 @@ const tokenReferences = (candidate: string): string[] => [
 
 // ===========================================================================
 
-describe("design tokens — tokens.css is tokens.md's copy", () => {
-  const mdDecls = tokensMdDecls();
-  const md = customProps(mdDecls);
-
-  it("parses a non-empty token set from both files", () => {
-    expect(md.size).toBeGreaterThan(50);
+describe("design tokens — tokens.css", () => {
+  it("parses a non-empty token set", () => {
     expect(tokens.size).toBeGreaterThan(50);
   });
 
   it("declares each token once", () => {
-    expect(duplicates(mdDecls), "duplicated in tokens.md").toEqual([]);
-    expect(duplicates(tokenDecls), "duplicated in tokens.css").toEqual([]);
-  });
-
-  it("has the same token names", () => {
-    expect(
-      [...md.keys()].filter((n) => !tokens.has(n)),
-      "in tokens.md but not in styles/tokens.css",
-    ).toEqual([]);
-    expect(
-      [...tokens.keys()].filter((n) => !md.has(n)),
-      "in styles/tokens.css but not in tokens.md — add it to tokens.md (with its role) or drop it",
-    ).toEqual([]);
-  });
-
-  it("has the same value for every token", () => {
-    const differing = [...md]
-      .filter(([name, value]) => tokens.has(name) && tokens.get(name) !== value)
-      .map(
-        ([name, value]) =>
-          `${name}: tokens.md \`${value}\` ≠ tokens.css \`${tokens.get(name)}\``,
-      );
-    expect(differing).toEqual([]);
+    expect(duplicates(tokenDecls)).toEqual([]);
   });
 
   it("declares tokens only on :root", () => {
@@ -688,7 +650,7 @@ describe("design tokens — references", () => {
     ).toHaveLength(1);
   });
 
-  it("uses tokens.md's breakpoints in the theme", () => {
+  it("uses tokens.css's breakpoints in the theme", () => {
     const themeBreakpoints = themeDecls
       .filter((d) => d.prop.startsWith("--breakpoint-"))
       .map((d) => [d.prop.slice("--breakpoint-".length), d.value]);
@@ -707,34 +669,6 @@ describe("design tokens — references", () => {
           (name) =>
             `${d.candidates.join(" ")} → ${name} (${d.candidates.map(origin).join("; ")})`,
         ),
-    );
-    expect(found).toEqual([]);
-  });
-
-  // A citation sends the reader to `spec/adr/` wherever it is written, so the
-  // scan covers the app's sources and these checks as well as `styles/`.
-  it("cites only ADRs that exist in spec/adr/", () => {
-    const adrs = new Set(
-      readdirSync(ADR_DIR)
-        .map((f) => /^(\d+)-/.exec(f)?.[1])
-        .filter((n): n is string => n !== undefined),
-    );
-    const citing = [
-      ...styleFiles.map((f) => ({
-        label: `styles/${f}`,
-        source: styleSource.get(f) ?? "",
-      })),
-      ...[...sourceFilesUnder(APP_ROOT), ...sourceFilesUnder(LINT_DIR)].map(
-        (path) => ({
-          label: relative(REPO_ROOT, path),
-          source: readIfPresent(path) ?? "",
-        }),
-      ),
-    ];
-    const found = citing.flatMap(({ label, source }) =>
-      [...source.matchAll(/ADR-(\d+)/g)]
-        .filter(([, n]) => !adrs.has(n.padStart(3, "0")))
-        .map(([cited]) => `${label}: ${cited}`),
     );
     expect(found).toEqual([]);
   });

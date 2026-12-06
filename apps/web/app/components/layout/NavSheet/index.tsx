@@ -22,7 +22,7 @@ const ITEM_CLASS =
   "flex w-full items-center gap-sm border-neutral-100 px-xs py-row font-base text-base leading-tight text-neutral-900 not-first:border-t focus-visible:rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
 
 /**
- * The mobile nav (`spec/design/pages/*.html`, `.nav-sheet`): a white card
+ * The mobile nav: a white card
  * with a handle, rising from the bottom edge on the sheet's horizontal frame,
  * listing the five destinations with the current one marked. It is a native
  * modal `<dialog>`, so focus is held inside, the page

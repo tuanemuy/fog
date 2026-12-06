@@ -7,8 +7,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { usePageHeadingOwner } from "@/components/ui/PageHeading";
 
 /**
- * The route error and the failed load of a streamed fragment
- * (`spec/design/pages/timeline.html`, 状態の例): 「読み込めませんでした」 and
+ * The route error and the failed load of a streamed fragment:
+ * 「読み込めませんでした」 and
  * 「再試行」, drawn where the screen was. The router's default error
  * component; the layouts wrap it in the auth sheet.
  *

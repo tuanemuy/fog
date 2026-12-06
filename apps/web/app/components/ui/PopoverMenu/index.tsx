@@ -47,8 +47,7 @@ export type PopoverMenuProps = Readonly<{
 const ITEM_SELECTOR = '[role="menuitem"]';
 
 /**
- * The `…` menu of a memo, a topic or a row (`spec/design/pages/timeline.html`,
- * `.entry-pop`): the three-dot trigger, and the card that floats under its
+ * The `…` menu of a memo, a topic or a row: the three-dot trigger, and the card that floats under its
  * lower edge, aligned to its right. Opening moves focus to the first item;
  * the arrow keys, Home and End walk the items; Escape closes and returns
  * focus to the trigger; a press outside or Tab closes it where focus is.

@@ -40,8 +40,7 @@ export function classifyResetError(failure: unknown): PasswordResetFailure {
 }
 
 /**
- * P-03, the completion half (`spec/design/pages/password-reset.html`,
- * 新パスワード再設定). The token never leaves the URL except in the request
+ * P-03, the completion half (新パスワード再設定). The token never leaves the URL except in the request
  * body; on success the new session exists and a full navigation rebuilds
  * every route context from it.
  */

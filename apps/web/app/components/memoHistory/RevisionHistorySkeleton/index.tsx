@@ -14,7 +14,7 @@ import {
 export type RevisionHistorySkeletonProps = Readonly<{
   /**
    * Which history is loading: the document's opens with its title, the
-   * memo's with the list (`spec/design/pages/*-history.html`, 状態の例).
+   * memo's with the list.
    */
   subject: "memo" | "document";
 }>;

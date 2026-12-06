@@ -16,9 +16,7 @@ export type PageEdgeProps = Readonly<{
 }>;
 
 /**
- * One end of the timeline while there is more behind it
- * (`spec/design/pages/timeline.html`, `.loading-more` and 状態の例「読み込み
- * 失敗 — 過去のメモの追加読み込み」): the sentinel with the spinner while
+ * One end of the timeline while there is more behind it: the sentinel with the spinner while
  * the next page loads, or, when it failed, one sentence and 「再試行」 in its
  * place, the memos already loaded kept above it.
  */

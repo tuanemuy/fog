@@ -19,7 +19,7 @@ const DOCUMENTS = [
 ] as const;
 
 /**
- * P-07 while it loads (`spec/design/pages/topic-detail.html`, 状態の例): the
+ * P-07 while it loads: the
  * head, the status line and two document rows, from `TopicDetailFeed`'s own
  * classes and sections, with the text laid over by `Sk`. The one action is
  * the real outline button, disabled and hidden from assistive technology, so

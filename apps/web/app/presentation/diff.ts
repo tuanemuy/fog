@@ -18,7 +18,7 @@ function splitLines(value: string): string[] {
 /**
  * The two full snapshots as one line-level unified sequence, in document
  * order: removed lines of a hunk before its added ones, unchanged lines
- * as context (`spec/design/pages/memo-history.html`). Revisions are whole
+ * as context. Revisions are whole
  * snapshots and no diff is stored, so this is where the diff is computed
  * (`spec/usecases/memo.md`, diffMemoRevisions).
  */

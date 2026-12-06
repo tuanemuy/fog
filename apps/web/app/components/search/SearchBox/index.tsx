@@ -11,8 +11,7 @@ export type SearchBoxProps = Readonly<{ defaultValue: string }> &
   );
 
 /**
- * The keyword box of the search screen (`.search-box` in
- * `spec/design/pages/search.html`): the shared pill, with no submit button —
+ * The keyword box of the search screen: the shared pill, with no submit button —
  * the input is the form's only field, so Enter submits it. While the screen
  * is loading the box is drawn with its input disabled, so the swap to the
  * loaded screen moves nothing.

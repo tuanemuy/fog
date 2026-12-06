@@ -18,8 +18,7 @@ const SENTENCE_CLASS =
 
 /**
  * An empty list, a missing target, a failed load: one centred sentence and,
- * when there is somewhere to go, one control under it
- * (`spec/design/index.md`: 空状態の一文＋操作1つ).
+ * when there is somewhere to go, one control under it.
  */
 export function EmptyState({
   message,

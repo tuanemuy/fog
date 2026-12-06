@@ -32,7 +32,7 @@ const SIDE_LINK_CLASS =
   "flex items-center gap-sm rounded-md p-(--pad-menu) font-base text-base leading-tight transition-colors hover:bg-bg-hover hover:text-neutral-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
 
 /**
- * The frame of every signed-in screen (`spec/design/index.md`「UI 構造」):
+ * The frame of every signed-in screen:
  * the sidebar from `lg`, and a column of the header over the white sheet,
  * both on one horizontal frame. The sheet is the scroll container — the
  * header stays and the screen scrolls under it. Below `lg` the header's menu

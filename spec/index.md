@@ -14,7 +14,7 @@
 | Phase 2: ページ設計 | 完了 | [pages/index.md](./pages/index.md)（P-01〜P-14 の14画面） |
 | Phase 3: 技術設計 | 完了 | [domains/index.md](./domains/index.md)・spec/usecases/・[database/index.md](./database/index.md)・[async/index.md](./async/index.md)・[rotation/index.md](./rotation/index.md)・[recovery/index.md](./recovery/index.md)・spec/testcases/（55ユースケース + async 1ファイル + rotation 1ファイル + recovery 1ファイル・984ケース） |
 | Phase 4: マニュアルテスト | 完了 | [manual-tests/index.md](./manual-tests/index.md)（7カテゴリ・208ケース） |
-| デザイン（design-flow） | 完了 | [design/index.md](./design/index.md)・[design/tokens.md](./design/tokens.md)・spec/design/pages/（P-01〜P-14 の14画面 HTML） |
+| デザイン | 未着手 | — |
 
 ## 成果物
 
@@ -28,9 +28,6 @@
 - [recovery/index.md](./recovery/index.md) — cross-DO saga の終端と自動回収の設計（終端モード・kind 別の後始末の段・材料の寿命・operator 経路への受け渡し・不変条件の正本）
 - spec/testcases/ — テストケース定義（55ユースケース + async 1ファイル + rotation 1ファイル + recovery 1ファイル・984ケース）
 - [manual-tests/index.md](./manual-tests/index.md) — マニュアルテスト（208ケース）
-- [design/index.md](./design/index.md) — デザイン方針（ソフトミニマリズム。採用ドラフト: [mock.html](./mock.html)）
-- [design/tokens.md](./design/tokens.md) — デザイントークン
-- spec/design/pages/ — 全14画面の HTML デザイン（単体でブラウザ表示可能）
 
 ## ADR
 

@@ -15,8 +15,8 @@ export type FilterBarProps = Readonly<{
 }>;
 
 /**
- * The keyword bar at the top of the sheet, opened from the header's search
- * (`spec/design/pages/timeline.html`, `.filter-bar`): the shared pill (Enter
+ * The keyword bar at the top of the sheet, opened from the header's search:
+ * the shared pill (Enter
  * filters) and, while a keyword is applied, the × that clears it. It carries
  * the space under itself on its own `next-sibling:` side, so the space goes
  * away with the bar.

@@ -16,8 +16,7 @@ export type RevisionDiffProps = Readonly<{
 }>;
 
 /**
- * The difference between the two picked versions, under the list
- * (`.diff-label` + `.diff-view` in `spec/design/pages/memo-history.html`).
+ * The difference between the two picked versions, under the list.
  * While the two snapshots load, the box stands in with `Sk` lines; a failed
  * fetch stays in the region with a retry.
  */

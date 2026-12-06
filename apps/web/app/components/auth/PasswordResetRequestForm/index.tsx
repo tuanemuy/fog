@@ -18,7 +18,7 @@ import { isResetRequestedResult } from "../schema";
 export const RESET_REQUESTED_MESSAGE = "リセットメールの送信を受け付けました";
 
 /**
- * P-03, the request half (`spec/design/pages/password-reset.html`). Every
+ * P-03, the request half. Every
  * outcome ends in the same toast on the same form: the server answers the
  * same for a registered address, an unknown one and an SSO-only account
  * (S-AC-07), and the description above the form already says the mail goes

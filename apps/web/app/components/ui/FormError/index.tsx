@@ -8,7 +8,7 @@ export type FormErrorProps = Readonly<{
 /**
  * The failure of a form as a whole — one that no single field owns (a
  * rejected login, a duplicate address, a lockout). It goes first in the
- * form, above the fields (`spec/design/pages/login.html`, `.error-message`).
+ * form, above the fields.
  * A field's own failure is `FormGroup`'s `error`; a row's is `RowError`.
  */
 export function FormError({ children }: FormErrorProps) {

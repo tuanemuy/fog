@@ -1,4 +1,4 @@
-// The timeline's own shapes (`spec/design/pages/timeline.html`), shared by the
+// The timeline's own shapes, shared by the
 // loaded list and its skeleton so the one swaps in for the other without a
 // shift.
 

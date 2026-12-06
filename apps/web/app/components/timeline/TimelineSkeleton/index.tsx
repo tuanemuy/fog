@@ -23,8 +23,7 @@ const STAND_INS = [
 ] as const;
 
 /**
- * The timeline while its list streams in (`spec/design/pages/timeline.html`,
- * 状態の例「読み込み中」): a day heading and three entries in the list's own
+ * The timeline while its list streams in: a day heading and three entries in the list's own
  * elements and classes, with only the text laid over by `Sk`, so the loaded
  * list swaps in without a shift. The menu trigger's place is kept by an
  * empty box of its size. One polite announcement for the region.

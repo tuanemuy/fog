@@ -8,8 +8,8 @@ export type SourceMemoLineProps = Readonly<{
 }>;
 
 /**
- * A memo as the editor lists it among the sources or the search candidates
- * (`spec/design/pages/document-edit.html`, `.origin-row .row-main`): the
+ * A memo as the editor lists it among the sources or the search candidates:
+ * the
  * posting time over at most two lines of its text. It goes in a `Row`, whose
  * controls (remove, add) sit beside it.
  */

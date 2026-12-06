@@ -7,8 +7,8 @@ import { RouteError } from "@/components/ui/RouteError";
 import { ToastProvider, ToastRegion } from "@/components/ui/Toast";
 
 /**
- * The frame of the screens drawn without the app's navigation
- * (`spec/design/pages/login.html`, `.auth-container` / `.auth-sheet`): one
+ * The frame of the screens drawn without the app's navigation:
+ * one
  * white card in the middle of the page, both ways, with the lockup at its
  * head. The `_sheet` layout draws it around login, signup, the password
  * reset and its done page, and AI client authorization; the screen draws
@@ -16,7 +16,7 @@ import { ToastProvider, ToastRegion } from "@/components/ui/Toast";
  *
  * The card holds its own padding on all four sides and the same on top and
  * bottom: it does not scroll, so the escape room at the foot of the app's
- * sheet would only push its content up (`spec/design/index.md`「余白と区切り」).
+ * sheet would only push its content up.
  * It hosts the toasts, fixed at the bottom centre of the page.
  *
  * The frame draws no heading: the screen's `AuthSheetTitle` is the page's
@@ -62,8 +62,7 @@ export function AuthSheetTitle({
 }
 
 /**
- * The one sentence under an auth sheet's title (`.page-description` in
- * `spec/design/pages/password-reset.html`), for a screen whose title alone
+ * The one sentence under an auth sheet's title, for a screen whose title alone
  * does not say what happens next. Centred, and broken only at punctuation
  * unless a word cannot fit.
  */

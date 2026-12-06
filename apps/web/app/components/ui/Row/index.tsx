@@ -23,8 +23,8 @@ export type RowProps = Readonly<{
 }>;
 
 /**
- * A row that is not a link as a whole because it holds controls of its own
- * (`spec/design/pages/trash.html`). Only those controls react to hover —
+ * A row that is not a link as a whole because it holds controls of its own.
+ * Only those controls react to hover —
  * the row has no hover surface. Hairlines between rows are `RowList`'s.
  */
 export function Row({

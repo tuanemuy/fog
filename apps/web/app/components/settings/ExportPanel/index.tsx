@@ -79,7 +79,7 @@ function save(url: string, filename: string): void {
 }
 
 /**
- * P-13's export row (S-ST-02, `spec/design/pages/settings.html`): idle →
+ * P-13's export row (S-ST-02): idle →
  * 生成中 → the zip. The form posts to `/export` on its own with scripting
  * off; with it, the submit is a `fetch` so the row can show 「生成中…」, the
  * response becomes a Blob that is saved once and stays offered as

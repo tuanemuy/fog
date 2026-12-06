@@ -6,16 +6,16 @@
    the only utilities with a value are the ones projected here. Every
    projection is a `var()` to a token — this file holds no token value. The
    two exceptions are the breakpoints (a media query cannot read `var()`; the
-   values mirror tokens.md's `--bp-*`) and the spinner's animation, which is
+   values mirror `tokens.css`'s `--bp-*`) and the spinner's animation, which is
    declared together with its `@keyframes`.
 
    A token goes into whatever namespace can carry it, even when its name does
    not look like a scale step: single-value widths ride `--spacing-*`,
    max-widths ride `--container-*` — and only the ones a className reads are
    projected, so a token another token composes (`--sheet-max` inside
-   `--sheet-w`) or one only the mocks use (`--container-padding`) has no
-   utility even though a namespace could hold it. What no namespace can hold — the
-   multi-value shorthands `--pad-menu` / `--pad-btn` / `--pad-btn-sm` /
+   `--sheet-w`) or one no className reads (`--container-padding`) has no
+   utility even though a namespace could hold it. What no namespace can hold —
+   the multi-value shorthands `--pad-menu` / `--pad-btn` / `--pad-btn-sm` /
    `--pad-input`, `--border-input`, `--gradient-page` and the `--transition-*`
    shorthands — stays out and is consumed as `p-(--pad-btn)`. A token that is
    projected is consumed by its utility name, never as `(--token)`
@@ -23,7 +23,7 @@
 @theme {
   --*: initial;
 
-  /* Breakpoints — tokens.md の --bp-* と同じ値 */
+  /* Breakpoints — tokens.css の --bp-* と同じ値 */
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
@@ -153,8 +153,7 @@
   --transition-duration-fast: var(--duration-fast);
   --transition-duration-default: var(--duration-default);
 
-  /* Animation — the spinner is the only one (spec/design/index.md: motion
-     beyond the two transitions is out of scope). `index.css` turns it off
+  /* Animation — the spinner is the only one. `index.css` turns it off
      under `prefers-reduced-motion`. */
   --animate-spin: spin 0.8s linear infinite;
 

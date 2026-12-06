@@ -11,8 +11,8 @@ export type ComposerErrorProps = Readonly<{
 }>;
 
 /**
- * A failed post, floating right above the composer that owns it
- * (`spec/design/pages/timeline.html`, `.composer-error`). The text stays in
+ * A failed post, floating right above the composer that owns it.
+ * The text stays in
  * the composer, so this is the composer's error, not a toast: it lasts until
  * the next post, and a toast that arrives meanwhile stacks above it. It is
  * the one error surface that floats, hence the shadow; it takes pointer
