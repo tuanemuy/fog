@@ -3,7 +3,7 @@
 fog の永続化スキーマ。**Cloudflare Workers + ユーザー単位 SQLite-backed Durable Objects**（AGENTS.md「Reference runtime」）を前提とし、型は SQLite の型アフィニティ（TEXT / INTEGER）で記す。実装先は Durable Object のアダプター（`packages/core/src/adapters/cloudflare/`）である。
 
 - 入力: [spec/domains/](../domains/index.md) の全エンティティ・VO・ライフサイクル状態・リポジトリのクエリパターン
-- 関連 ADR: [ADR-001](../adr/001-restore-document-without-topic.md) / [ADR-003](../adr/003-source-link-after-hard-delete.md) / [ADR-004](../adr/004-domain-boundaries.md)
+- 関連 ADR: [ADR-001](../adr/001-restore-document-without-topic.md) / [ADR-003](../adr/003-source-link-after-hard-delete.md) / [ADR-004](../adr/004-domain-boundaries.md) / [ADR-007](../adr/007-bot.md)
 - **本ファイルが `spec/` 側のスキーマの正本である。** 変更は本ファイルを直す
 - **本ファイルが持つのは物理形だけである。** 非同期処理の3類型の判定規則と全数表（`event.type` / `jobs.kind`）は [async/index.md](../async/index.md) が正本である
 
@@ -13,20 +13,20 @@ fog の永続化スキーマ。**Cloudflare Workers + ユーザー単位 SQLite-
 
 | DO クラス | インスタンスの単位 | 置くもの |
 |---|---|---|
-| User Data DO | 1ユーザー1インスタンス | そのユーザーのドメインデータ全部（アカウント状態・設定・メモ・ナレッジ・検索 projection・ジョブ） |
+| User Data DO | 1ユーザー1インスタンス | そのユーザーのドメインデータ全部（アカウント状態・設定・メモ・ナレッジ・検索 projection・bot の会話と設定・ジョブ） |
 | Identity Directory DO | bucket 単位 | `userId` が未確定の経路から引かれる認証クレデンシャルの写像・リセットトークン・bucket 単位のジョブ |
 
 - **テナント分離の保証は列条件ではなく到達可能性による**（domains/index.md「テナント分離」）。同じ User Data DO の中に他ユーザーの行は原理的に存在せず、他ユーザーの DO stub を得る経路も存在しない。**したがってどのテーブルも `user_id` 列を持たず、複合インデックスの先頭に `user_id` を置くこともしない**（唯一 `credential_mappings.user_id` だけは例外だが、それは分離のための述語ではなくクレデンシャルから `userId` への**写像そのもの**である）
   - **`outbox_events` も `user_id` 列を持たない。ただし配送メッセージは宛先 DO の routing key を運ぶ** — DO の識別子が DO の外へ出る唯一の点である。Queue メッセージが運ぶ routing key は、**発行元 DO 自身の locator** である（Identity Directory では `_meta.self_locator` と同じ `dir:g{世代}:b{番号}` の bucket 名。多数の利用者で共有される粒度なので個人を指さない）。**クレデンシャル単位の内部キー（canonical の全長 HMAC）は載せない** — 窓で切れない仮名になり、`aggregate_id`（窓キー）を外した理由（DLQ 上での宛先相関）をそのまま無効化する（async/index.md「payload と `terminal_reason` の衛生規則」）
 - 自分の `userId` は `_meta.self_locator` に1行だけ持つ。用途は移送と検証・DO 名が使えない経路のフォールバックに限り（エクスポートのアーカイブには載せない — マニフェストの形は domains/export.md が定め、内部 ID を可搬ファイルに残さない）、**行データの絞り込みには使わない**
-- 1 DO あたりのストレージ上限は 10 GB で、**本体と FTS5 インデックスの合計**で見る（requirements 5.3）。**`outbox_events` と `reset_request_windows` も同じ 10 GB に算入する**（前者は保持期間ぶんの `published` 行と `quarantined` 行を、後者は掃除されるまでの窓行を抱える）。**ただし「保持期間ぶんの `published` 行」は上限ではない** — prune はジョブランナーの起動末尾でしか走らないので、**終端行しか残っていない DO は定義上 `deleteAlarm()` 済みで起床せず、保持期間を過ぎた `published` 行が次の投入まで残る**（実効的な露出窓の上限は async/index.md「呼び出しガード」が持つ）。**`quarantined` の行は prune の対象外であり、自動では減らない** — 減らす手段は operator 経路の再駆動と明示削除だけである（`outbox_events` の節 / 「operator 専用 maintenance 経路」）。**`jobs` の `poison` 行も同じ扱いで算入する**（prune の対象は `done` だけである。`jobs` の prune の項 / [recovery/index.md](../recovery/index.md)）。逼迫時は書き込みだけが失敗し読みと削除は通るので、導線は「ゴミ箱を空にする / エクスポートして削除する」が生きる。**ただしこれは保存済みの行が現行の不変条件を満たすことを前提にする** — 値オブジェクトの上限を下げた後に残った超過行は読みでも削除でも `SystemError(DataIntegrityError)` になり（削除は消去の直前に対象を取り直すため）、この2つの導線が**両方とも**塞がる（`### documents`「本文上限のバイト予算」／[domains/index.md](../domains/index.md)「再水和の再検証」）
+- 1 DO あたりのストレージ上限は 10 GB で、**本体と FTS5 インデックスの合計**で見る（requirements 5.3）。**`outbox_events` と `reset_request_windows` も同じ 10 GB に算入する**（前者は保持期間ぶんの `published` 行と `quarantined` 行を、後者は掃除されるまでの窓行を抱える）。**ただし「保持期間ぶんの `published` 行」は上限ではない** — prune はジョブランナーの起動末尾でしか走らないので、**終端行しか残っていない DO は定義上 `deleteAlarm()` 済みで起床せず、保持期間を過ぎた `published` 行が次の投入まで残る**（実効的な露出窓の上限は async/index.md「呼び出しガード」が持つ）。**`quarantined` の行は prune の対象外であり、自動では減らない** — 減らす手段は operator 経路の再駆動と明示削除だけである（`outbox_events` の節 / 「operator 専用 maintenance 経路」）。**`jobs` の `poison` 行も同じ扱いで算入する**（prune の対象は `done` だけである。`jobs` の prune の項 / [recovery/index.md](../recovery/index.md)）。**bot の会話（`conversations` / `conversation_messages` / `conversation_tool_calls` / `conversation_tool_outputs` / `conversation_digests`）も同じ 10 GB に算入する。** 件数の上限は会話 200・ツール呼び出し 16/メッセージ・要約 1/会話だけで、メッセージ数には上限が無いので、会話は自分では上限を持たない（行の上限は「会話の行サイズの予算」）。逼迫時は書き込みだけが失敗し読みと削除は通るので、導線は「ゴミ箱を空にする / エクスポートして削除する / 会話を削除する」が生きる。**会話の削除は `DELETE` だけで完結し、他の行を1つも書かない**（`ConversationRepository.delete`。domains/bot.md）。**ただしこれは保存済みの行が現行の不変条件を満たすことを前提にする** — 値オブジェクトの上限を下げた後に残った超過行は読みでも削除でも `SystemError(DataIntegrityError)` になり（削除は消去の直前に対象を取り直すため）、これらの導線が**すべて**塞がる（`### documents`「本文上限のバイト予算」／[domains/index.md](../domains/index.md)「再水和の再検証」）
 - **単位の読み方**: 本ファイルを通じて「2 MB/行」は **2,000,000 バイト**、「100 KB/文」は **100,000 バイト**（いずれも decimal）として読む。Cloudflare の公開ドキュメントも AGENTS.md「Storage limits」も単位を明示しないので、逆算が上限超過の入力を「安全」と宣言しない側へ倒す。**この解釈は本ファイル内の他の 2 MB 記述にも及ぶ**（`outbox_events.payload` / `jobs.payload`）。**実測では、この 2 MB/行は開発ランタイム（Miniflare 上の DO SQLite）では強制されない** — 2,000,000 バイトの行も 2,097,152 バイトの行も書き込めてしまい、実際に落ちるのは SQLite 自身のレコード長上限（`SQLITE_TOOBIG`）で、閾値は行あたり約 2,200,000 バイトである。したがって実測は decimal / binary のどちらも裏づけず、安全側の decimal 解釈を採る。**行サイズの一次的な保証は逆算の側にあり、テストは網ではない**。
 
 ## 共通方針
 
-- **ID**: 単一の `TEXT` 列を主キーに持つテーブルでは、その値は UUIDv7 等（生成は `IdGenerator` ポート）とし、ブランド VO への再水和はアダプターの責務とする。**例外は2つで、これが全数である** — (a) `password_reset_tokens.token_id`（時刻由来を避けた暗号論的乱数の不透明値。後述）、(b) `jobs.operation_key`（**生成せず、ジョブの同一性から決定的に導く値である**。**現行の11種はいずれもジョブの同一性から導く値（DO ごとの定数キー・`operationId` 由来・対象バージョンや世代由来）であり、対象と時間窓から導く形は現行の `kind` には無い**。**`IdGenerator` で採番すると再投入のたびに別のキーになり、`jobs` の収束規則3つがどれも成立しない**。導出の規則は `jobs` の節と各ユースケースが正本）。**`outbox_events.id` は生成 ID なので例外は増えない**（`IdGenerator` が採番する不変の主キーであり、収束させないことが `outbox_events` の契約そのものである。後述）。**`reset_request_windows.window_key` は例外 (b) と同じ1件である** — 生成せず、**対象 canonical の全長 HMAC と依頼の窓から決定的に導く**同一性キーであり、別の例外を新設しない（同じ窓に同じキーが出ることがスロットル判定の成立条件そのものである。**導出主体と導出鍵の在り処を含む導出規則の正本は `reset_request_windows` の節であり、`jobs.operation_key` の規則を参照しない** — 上のとおり、この導出形を採る現行の `kind` は無い）。**主キーの形は3通りある** — (1) 単一 `TEXT` 列、(2) 複合キー（`memo_revisions` / `source_links` / `credential_locators` / `credential_mappings` / `migration_progress` / `rotation_checkpoints`）、(3) `search_entries` の `rowid INTEGER PRIMARY KEY`（`id TEXT` は名前つき UNIQUE 索引を持つ別列。後述）。**単一行のテーブル**（`account` / `user_settings` / `_meta`）は業務上の主キーを持たない（単一行制約の掛け方は実装裁量とする）。**どのテーブルがどの形を採るかは各テーブルの節が正本であり、節に無いサロゲートの `id` 列を足してよいという読み方はしない**
+- **ID**: 単一の `TEXT` 列を主キーに持つテーブルでは、その値は UUIDv7 等（生成は `IdGenerator` ポート）とし、ブランド VO への再水和はアダプターの責務とする。**例外は2つで、これが全数である** — (a) `password_reset_tokens.token_id`（時刻由来を避けた暗号論的乱数の不透明値。後述）、(b) `jobs.operation_key`（**生成せず、ジョブの同一性から決定的に導く値である**。**現行の11種はいずれもジョブの同一性から導く値（DO ごとの定数キー・`operationId` 由来・対象バージョンや世代由来）であり、対象と時間窓から導く形は現行の `kind` には無い**。**`IdGenerator` で採番すると再投入のたびに別のキーになり、`jobs` の収束規則3つがどれも成立しない**。導出の規則は `jobs` の節と各ユースケースが正本）。**`outbox_events.id` は生成 ID なので例外は増えない**（`IdGenerator` が採番する不変の主キーであり、収束させないことが `outbox_events` の契約そのものである。後述）。**`reset_request_windows.window_key` は例外 (b) と同じ1件である** — 生成せず、**対象 canonical の全長 HMAC と依頼の窓から決定的に導く**同一性キーであり、別の例外を新設しない（同じ窓に同じキーが出ることがスロットル判定の成立条件そのものである。**導出主体と導出鍵の在り処を含む導出規則の正本は `reset_request_windows` の節であり、`jobs.operation_key` の規則を参照しない** — 上のとおり、この導出形を採る現行の `kind` は無い）。**主キーの形は3通りある** — (1) 単一 `TEXT` 列、(2) 複合キー（`memo_revisions` / `source_links` / `credential_locators` / `credential_mappings` / `migration_progress` / `rotation_checkpoints`）、(3) `search_entries` の `rowid INTEGER PRIMARY KEY`（`id TEXT` は名前つき UNIQUE 索引を持つ別列。後述）。**単一行のテーブル**（`account` / `user_settings` / `bot_settings` / `_meta`）は業務上の主キーを持たない（単一行制約の掛け方は実装裁量とする）。**どのテーブルがどの形を採るかは各テーブルの節が正本であり、節に無いサロゲートの `id` 列を足してよいという読み方はしない**
 - **日時**: `INTEGER`（Unix epoch ミリ秒）。カラム名は `*_at`
-- **version（OCC）**: 集約ルートに `version INTEGER NOT NULL`（生成時 0）。`save` / `delete` は `WHERE id = ? AND version = ?（読み取り時の値）` の条件付き更新とし、**0 行更新を `ConflictError("OPTIMISTIC_LOCK_FAILURE")` にマップする**。**単一行テーブルは `id` 列を持たないので `WHERE version = ?` だけで条件付ける**（`id` 述語は不要。他の行が存在しないため）。**本 spec の範囲でこの形の条件付き更新を発行するのは `user_settings` だけである** — `account` も `version` 列を持つが書き手が無い（後述の `account` の項）。0 行かどうかは `UPDATE ... WHERE id = ? AND version = ? RETURNING 1` が返した行の有無で読む（単一行テーブルでは `id` 述語を除いた同じ形。意味論がその文の中で閉じるため。`changes()` は第二候補、課金単位である書き込み行数カウンタは使わない）。リビジョン・出典リンクは不変の子行のため `version` を持たない。**持つテーブル / 持たないテーブルの全数は後述**
+- **version（OCC）**: 集約ルートに `version INTEGER NOT NULL`（生成時 0）。`save` / `delete` は `WHERE id = ? AND version = ?（読み取り時の値）` の条件付き更新とし、**0 行更新を `ConflictError("OPTIMISTIC_LOCK_FAILURE")` にマップする**。**単一行テーブルは `id` 列を持たないので `WHERE version = ?` だけで条件付ける**（`id` 述語は不要。他の行が存在しないため）。**本 spec の範囲でこの形の条件付き更新を発行するのは `user_settings` と `bot_settings` だけである** — `account` も `version` 列を持つが書き手が無い（後述の `account` の項）。0 行かどうかは `UPDATE ... WHERE id = ? AND version = ? RETURNING 1` が返した行の有無で読む（単一行テーブルでは `id` 述語を除いた同じ形。意味論がその文の中で閉じるため。`changes()` は第二候補、課金単位である書き込み行数カウンタは使わない）。リビジョン・出典リンクは不変の子行のため `version` を持たない。会話の子（メッセージ・ツール呼び出し・出力・要約）も `version` を持たず、会話のルートの `version` で直列化する。**持つテーブル / 持たないテーブルの全数は後述**
 - **boolean**: `INTEGER`（0 / 1）
 - **ライフサイクル直和型**: `status TEXT NOT NULL` + 状態依存カラムを nullable にし、「その状態でのみ非 NULL」を CHECK 制約で強制する（あり得ない行を DB でも排除。ドメインの判別可能ユニオンと 1:1 対応）
 - **書き込みの単位**: 書き込みは DO 内蔵の SQLite に対する単一の同期トランザクションで確定する。**本体行と検索 projection（`search_entries` / `search_fts`）も同じトランザクションに入る**（domains/search.md「インデックスの維持」）。**イベント行（`outbox_events`）も同じトランザクションに入る** — (1) 業務データの書き込み、(2) FTS5 projection の更新、(3) `enqueueEvent` によるイベント行の追加、の3つが1つの `transactionSync` の中で一度に確定し、**rollback すると3つとも巻き戻る**
@@ -48,6 +48,12 @@ fog の永続化スキーマ。**Cloudflare Workers + ユーザー単位 SQLite-
 | `source_links` | User Data | knowledge | SourceLink |
 | `search_entries` | User Data | search | 検索 projection の本体（1エントリ1行） |
 | `search_fts` | User Data | search | FTS5 仮想テーブル（external-content） |
+| `conversations` | User Data | bot | Conversation（集約ルート） |
+| `conversation_messages` | User Data | bot | Conversation のメッセージ |
+| `conversation_tool_calls` | User Data | bot | Conversation のツール呼び出し（入力と状態） |
+| `conversation_tool_outputs` | User Data | bot | Conversation のツール呼び出しの出力（`completed` のときだけ） |
+| `conversation_digests` | User Data | bot | Conversation の要約（会話ごとに高々1行） |
+| `bot_settings` | User Data | bot | BotSettings（単一行） |
 | `jobs` | User Data | 共通基盤 | Alarm ジョブ（6種） |
 | `outbox_events` | User Data | 共通基盤 | Outbox イベント行（**初期のイベント型は0件**。表と機構だけを置く） |
 | `operations` | User Data | 共通基盤 | saga / RPC の冪等キーと phase |
@@ -62,7 +68,7 @@ fog の永続化スキーマ。**Cloudflare Workers + ユーザー単位 SQLite-
 | `rotation_checkpoints` | Identity Directory | identity（アダプター） | 鍵ローテーションの進捗記録 |
 | `_meta` | Identity Directory | 共通基盤 | `schema_version` と自 locator |
 
-trash / export ドメインは自前のテーブルを持たない（ADR-004）。ゴミ箱一覧は上記テーブルの射影（`TrashQueryPort` の UNION クエリ）、保持期限の到達処理は各行の `purge_after` を引く Alarm ジョブ、エクスポートは読み取りのみ。**search は `search_entries` / `search_fts` を持つ** — ただし常に本体テーブルから再構築可能な派生データであり、集約ではない。
+trash / export ドメインは自前のテーブルを持たない（ADR-004）。bot ドメインは会話の5表と `bot_settings` を持つ。ゴミ箱一覧は上記テーブルの射影（`TrashQueryPort` の UNION クエリ）、保持期限の到達処理は各行の `purge_after` を引く Alarm ジョブ、エクスポートは読み取りのみ。**search は `search_entries` / `search_fts` を持つ** — ただし常に本体テーブルから再構築可能な派生データであり、集約ではない。
 
 ## User Data DO のテーブル
 
@@ -135,13 +141,14 @@ identity の `User` のユーザー単位設定。**単一行のテーブルで�
 
 ### ai_client_connections
 
-identity の `AiClientConnection`。「認可の事実」であり、トークン実体は認証アダプターの責務。失効の直和（`active | revoked`）を CHECK で表現する。
+identity の `AiClientConnection`。「認可の事実」であり、トークン実体は認証アダプターの責務。失効の直和（`active | revoked`）を CHECK で表現する。外部 AI クライアントの接続（`kind = 'oauth'`）と bot 接続（`kind = 'bot'`）を同じ表に置く。
 
 | カラム | 型 | 制約 |
 |---|---|---|
 | `id` | TEXT | PK |
-| `client_name` | TEXT | NOT NULL。100 文字以下（VO で検証。DB は長さ CHECK 不要） |
-| `scope` | TEXT | NOT NULL。許可したトークンスコープ |
+| `kind` | TEXT | NOT NULL, CHECK (`kind IN ('oauth','bot')`)。接続の種類。生成後に書き換えない |
+| `client_name` | TEXT | NOT NULL。100 文字以下（VO で検証。DB は長さ CHECK 不要）。`kind = 'bot'` では固定の `fog bot` |
+| `scope` | TEXT | NOT NULL。許可したトークンスコープ。**bot 接続（`kind = 'bot'`）も `ai` である**（domains/identity.md「AiClientConnection」） |
 | `status` | TEXT | NOT NULL, CHECK (`status IN ('active','revoked')`) |
 | `connected_at` | INTEGER | NOT NULL |
 | `revoked_at` | INTEGER | nullable |
@@ -165,8 +172,11 @@ CHECK (
 | 名前 | 定義 | 用途 |
 |---|---|---|
 | `acc_connected_idx` | (`connected_at` DESC) | `listByUserId`（接続一覧。connectedAt 降順） |
+| `acc_active_bot_uq` | UNIQUE (`kind`) WHERE `kind = 'bot' AND status = 'active'` | 有効な bot 接続が高々1つであることの防衛線と、`findActiveBot`（`WHERE kind = 'bot' AND status = 'active'`） |
 
 - `findById(id)` / `findActiveById(id)` はいずれも PK 引き（後者は `status = 'active'` 条件を足す）。追加インデックス不要
+- **有効な bot 接続の一意性の一次的な担保は `enableBot` である**（同じ `transactionSync` の中で `findActiveBot` が空であることを読んでから INSERT する）。`acc_active_bot_uq` は防衛線であり、違反は `SystemError(DatabaseError)` にマップする（domains/identity.md）。**`findActiveBot` の述語は索引の部分述語と同じ2項で書く** — プランナが部分索引を選ぶのは、`WHERE` が部分述語を含意すると判定できるときだけである
+- bot 接続の失効は種類を問わない既存の経路（個別の失効・すべて失効・リセット完了時の自動失効・PITR 復旧時の全件 `revoked`）で起きる。bot 専用の失効経路は無い
 - `recordUsage` は `UPDATE ... SET last_used_at = ? WHERE id = ? AND status = 'active'` の単独文。OCC 対象外（version 不変）
 - **失効の権威はこの行である。** 失効を別の場所へ配送する経路は無く、次のリクエストの DO 内ガードが `status` と `account.status` を直接読む
 
@@ -462,6 +472,217 @@ CREATE VIRTUAL TABLE search_fts USING fts5(
   **`DELETE FROM search_fts WHERE rowid = ?` と書くと索引が黙って壊れる** — external-content では旧値を渡さない削除が索引側の項目を取り消せないためである。新値の投入は通常の `INSERT INTO search_fts(rowid, title, body) VALUES (?, ?, ?)` でよい
 - **整合は SQL トリガーではなく projection コードが担う。** 本体を書くリポジトリと同じトランザクションの中で projection 関数が明示的に delete → insert を発行する
 - 書き込みコストは増幅する。仮想テーブルへの書き込みも書き込み行数に算入され、trigram は索引行数が最も多い部類である。**容量の見積りは本体の数倍**を前提にする（external-content で消えるのは本文の二重保持であって索引セグメントではない）
+
+### conversations
+
+bot の `Conversation`（集約ルート）。会話の見出しと、会話全体を直列化する OCC の `version` を持つ。子（メッセージ・ツール呼び出し・出力・要約）は別の表に置き、いずれも `version` を持たない — **子への書き込みは必ず同じトランザクションでこの行の `version` を進める**（domains/bot.md「ConversationRepository」）。
+
+| カラム | 型 | 制約 |
+|---|---|---|
+| `id` | TEXT | PK |
+| `title` | TEXT | nullable。`NULL` は未命名。非空・改行なし・文字数の上限は VO で検証 |
+| `always_allowed_tools` | TEXT | NOT NULL。「この会話では常に許可」した AI 操作の名前の JSON 配列（空は `[]`）。書く値は書く時点の目録の書き込み・削除の名前である。目録から外れた名前の再水和での扱いは domains/bot.md「RecordedToolName / RecordedProvider」 |
+| `message_count` | INTEGER | NOT NULL, CHECK (`message_count >= 1`)。上限は無い |
+| `version` | INTEGER | NOT NULL（OCC） |
+| `created_at` | INTEGER | NOT NULL |
+| `updated_at` | INTEGER | NOT NULL。最終更新。すべての遷移（改名・圧縮を含む）で進む |
+
+インデックス:
+
+| 名前 | 定義 | 用途 |
+|---|---|---|
+| `conv_updated_idx` | (`updated_at` DESC, `id` DESC) | `listByUpdatedAt`（会話一覧。カーソルは `(updated_at, id)` の行値比較）、`listOldestByUpdatedAt`（件数上限による削除の対象。同じ索引を逆向きに読む） |
+
+- `count()` は全走査である。行数は件数上限で 200 以下に収まる（domains/bot.md「ConversationQuota」）
+- **会話は検索 projection（`search_entries` / `search_fts`）に載せない**（domains/bot.md）
+- **削除は `DELETE` だけで完結する。** `ConversationRepository.delete` のアダプターは、子の表を子の側から順に明示的に消し、最後にこの行を消す（FK の `ON DELETE CASCADE` は defense-in-depth。「共通方針」）。他の行を書かないので、容量逼迫時の回復経路として通る（「物理境界」）。**1つの会話の削除が消す行数はメッセージ数に比例し、上限を持たない**（メッセージ数に上限が無く、1メッセージあたりツール呼び出し 16 + 出力 16 まで。要約は1行）。件数上限による削除は会話の開始と同じトランザクションでこのコストを負う
+
+### conversation_messages
+
+`Conversation` のメッセージ。追記と、巻き戻しによる削除だけを受け、書き換えない。
+
+| カラム | 型 | 制約 |
+|---|---|---|
+| `id` | TEXT | PK |
+| `conversation_id` | TEXT | NOT NULL, FK → `conversations.id` ON DELETE CASCADE |
+| `seq` | INTEGER | NOT NULL, CHECK (`seq >= 1`)。会話の中の順。1 から `conversations.message_count` までの連番 |
+| `role` | TEXT | NOT NULL, CHECK (`role IN ('user','assistant')`) |
+| `attachment_memo_id` | TEXT | nullable。`role = 'user'` かつ `seq = 1`（最初の利用者メッセージ。domains/bot.md `FirstUserMessage`）のときだけ非 NULL を取りうる。**FK は張らない**（メモのソフトデリート・ハードデリートと会話は独立。添付先が無ければ会話は「削除されたメモ」として扱う） |
+| `provider` | TEXT | nullable。`role = 'assistant'` のときだけ非 NULL。**値の集合の CHECK を置かない** — 書く値は `Provider` で検証し、記録済みの値は `RecordedProvider` で読む（現在の集合に縛らない。domains/bot.md「RecordedToolName / RecordedProvider」） |
+| `model` | TEXT | nullable。`role = 'assistant'` のときだけ非 NULL。64 文字以下は VO で検証 |
+| `completion` | TEXT | nullable。`role = 'assistant'` のときだけ非 NULL。CHECK (`completion IN ('complete','stopped')`) |
+| `created_at` | INTEGER | NOT NULL |
+| `text` | TEXT | NOT NULL。発言の本文。利用者は非空、bot は空文字可。文字数の上限は VO で検証（「会話の行サイズの予算」）。**最後の列に置く**（後述） |
+
+直和の CHECK:
+
+```sql
+CHECK (
+  (role = 'user'
+    AND provider IS NULL AND model IS NULL AND completion IS NULL) OR
+  (role = 'assistant'
+    AND attachment_memo_id IS NULL
+    AND provider IS NOT NULL AND model IS NOT NULL AND completion IS NOT NULL)
+),
+CHECK (attachment_memo_id IS NULL OR seq = 1),
+CHECK (seq <> 1 OR role = 'user')
+```
+
+インデックス:
+
+| 名前 | 定義 | 用途 |
+|---|---|---|
+| `conv_msgs_seq_uq` | UNIQUE (`conversation_id`, `seq`) | `seq` の一意性の防衛線（違反 → `SystemError(DatabaseError)`。一次的な担保はルートの OCC）。`findLastMessageSummary`（最大の `seq`）、`listMessagePage`（`seq` 降順の範囲）、`removeMessagesFrom`（`seq >= ?` の範囲）、`listByUpdatedAt` と `findFirstUserMessageHead` の先頭メッセージの引き当て（`seq = 1`） |
+
+- `findMessageSummary(conversationId, messageId)` は PK 引きに `conversation_id = ?` を足す（その会話に属さない ID は空になる）
+- `listByUpdatedAt` の `firstUserMessageHead` は、1ページ分の会話 ID について `seq = 1` の行の `text` の先頭を `substr` で引く。ID 群を `IN (?, …)` へ展開するので、**ページサイズを 100 bind parameter の内側に収める**（AGENTS.md「Storage limits」）
+
+### conversation_tool_calls
+
+`Conversation` のツール呼び出しの、要求（AI 操作の名前と入力）と状態。状態の直和を CHECK で表現する。**出力は同じ行に置かない**（`conversation_tool_outputs`。「会話の行サイズの予算」）。
+
+| カラム | 型 | 制約 |
+|---|---|---|
+| `id` | TEXT | PK。サーバーが採番する（`IdGenerator`）。**bot のツール呼び出しへの実行・承認・拒否・失敗の記録の冪等キーである**（サーバー採番。クライアントは作らない。冪等の判定は [usecases/bot.md](../usecases/bot.md) 共通事項「冪等」） |
+| `message_id` | TEXT | NOT NULL, FK → `conversation_messages.id` ON DELETE CASCADE。ツール呼び出しを含む発言（`role = 'assistant'`） |
+| `conversation_id` | TEXT | NOT NULL, FK → `conversations.id` ON DELETE CASCADE。`message_id` の会話と同じ値（複製）。終端していない呼び出しの絞り込みと、ID の所属の確認に使う |
+| `ordinal` | INTEGER | NOT NULL, CHECK (`ordinal BETWEEN 0 AND 15`)。発言の中の順 |
+| `tool` | TEXT | NOT NULL。AI 操作の名前。**値の集合の CHECK を置かない** — 書く値は書く時点の目録の名前（`AiOperation.create`）で、記録済みの値は `RecordedToolName` で読む（現在の目録に縛らない。domains/bot.md「RecordedToolName / RecordedProvider」） |
+| `status` | TEXT | NOT NULL, CHECK (`status IN ('requested','awaitingApproval','completed','failed','rejected','cancelled')`) |
+| `observed_target_kind` | TEXT | nullable。`awaitingApproval` のときだけ非 NULL を取りうる。CHECK (`observed_target_kind IN ('memo','document','topic')`)。承認待ちに入った時点の書き込みの対象の種類（domains/bot.md `ObservedTarget`） |
+| `observed_target_id` | TEXT | nullable。`observed_target_kind` と同時に非 NULL。対象の ID |
+| `observed_target_version` | INTEGER | nullable。`observed_target_kind` が NULL なら NULL。承認待ちに入った時点の対象の `version`。対象が見つからなかった（`ObservedTarget` の `absent`）ときは NULL |
+| `rejection_reason` | TEXT | nullable。`rejected` のときだけ非 NULL を取りうる（理由なしの拒否は NULL）。500 文字以下は VO で検証 |
+| `error_kind` | TEXT | nullable。`failed` のときだけ非 NULL。CHECK (`error_kind IN ('business','notFound','conflict','validation')`) |
+| `error_code` | TEXT | nullable。`failed` のときだけ非 NULL（空文字を取りうる） |
+| `error_message` | TEXT | nullable。`failed` のときだけ非 NULL |
+| `requested_at` | INTEGER | NOT NULL |
+| `settled_at` | INTEGER | nullable。終端（`completed` / `failed` / `rejected` / `cancelled`）のときだけ非 NULL |
+| `input` | TEXT | NOT NULL。AI 操作の入力を直列化した JSON。**最後の列に置く**（後述） |
+
+直和の CHECK:
+
+```sql
+CHECK (
+  (status = 'requested'
+    AND settled_at IS NULL AND rejection_reason IS NULL
+    AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL
+    AND observed_target_kind IS NULL) OR
+  (status = 'awaitingApproval'
+    AND settled_at IS NULL AND rejection_reason IS NULL
+    AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL) OR
+  (status IN ('completed','cancelled')
+    AND settled_at IS NOT NULL AND rejection_reason IS NULL
+    AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL
+    AND observed_target_kind IS NULL) OR
+  (status = 'failed'
+    AND settled_at IS NOT NULL AND rejection_reason IS NULL
+    AND error_kind IS NOT NULL AND error_code IS NOT NULL AND error_message IS NOT NULL
+    AND observed_target_kind IS NULL) OR
+  (status = 'rejected'
+    AND settled_at IS NOT NULL
+    AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL
+    AND observed_target_kind IS NULL)
+),
+CHECK (
+  (observed_target_kind IS NULL
+    AND observed_target_id IS NULL AND observed_target_version IS NULL) OR
+  (observed_target_kind IS NOT NULL
+    AND observed_target_id IS NOT NULL)
+)
+```
+
+- **`observed_target_*` は承認待ちを離れるときに NULL に戻す。** 終端の状態は照合の対象を持たない（domains/bot.md `ToolCallState`）。`awaitingApproval` で3列がすべて NULL なのは対象の無い操作だけである。種類と ID が非 NULL で `observed_target_version` が NULL なのは、承認待ちに入った時点で対象が見つからなかった操作（`absent`）である
+
+インデックス:
+
+| 名前 | 定義 | 用途 |
+|---|---|---|
+| `conv_tc_msg_ord_uq` | UNIQUE (`message_id`, `ordinal`) | `ordinal` の一意性の防衛線。発言ごとのツール呼び出しの読み（`listMessagePage`）と件数（`countToolCalls`）と、`removeMessagesFrom` / `delete` の子の削除（`message_id IN (SELECT id FROM conversation_messages WHERE conversation_id = ? …)`） |
+| `conv_tc_open_idx` | (`conversation_id`) WHERE `status IN ('requested','awaitingApproval')` | `listOpenToolCallSummaries`（終端していない呼び出し。不変条件により最後の発言のものだけで、16 件以下） |
+
+- `findToolCall(conversationId, toolCallId)` は PK 引きに `conversation_id = ?` を足し、発言のプロバイダ・モデルを `conversation_messages` の PK で引く
+- **記録の時点で `failed` になる呼び出しも、上の CHECK の `failed` の枝に入る。** 入力が入力スキーマに適合しない呼び出し（domains/bot.md `ToolCall.recordInvalidInput`）は、`requested` を経ずに `status = 'failed'`・`error_kind = 'validation'`・`settled_at = requested_at` の行として `insertMessage` が INSERT する。CHECK は状態の履歴を見ないので、この行を拒まない
+- **`insertMessage` はツール呼び出しを1行1文で書き、`listMessagePage` の子（ツール呼び出しと出力）の読みは `message_id IN (SELECT …)` のサブクエリで引く。** どちらも1文の bind parameter を 100 の内側に収めるためである（AGENTS.md「Storage limits」）
+- **状態の書き換え（`saveToolCallState`）は OCC を持たない単独の UPDATE である。** 直列化は同じトランザクションで進める `conversations.version` が担う
+- **`status = 'completed'` であることと `conversation_tool_outputs` に行があることは同値である。** 表をまたぐので CHECK では書けず、`saveToolCallState` のアダプターが状態の UPDATE と出力の INSERT を同じ文の組で書くことで保つ
+- **`input` を最後の列に置くのは、入力を読まない読み（終端していない呼び出しの射影）が溢れページを読まずに済むためである。** SQLite は行の先頭から列を復号するので、大きな値より前の列だけを読む文は、その値が載る溢れページに触れない。`conversation_messages.text` を最後に置くのも同じ理由である
+
+### conversation_tool_outputs
+
+`completed` のツール呼び出しの出力。1呼び出し1行。
+
+| カラム | 型 | 制約 |
+|---|---|---|
+| `tool_call_id` | TEXT | PK, FK → `conversation_tool_calls.id` ON DELETE CASCADE |
+| `truncated` | INTEGER | NOT NULL（boolean）。上限で切り詰めたか |
+| `content` | TEXT | NOT NULL。直列化した出力。UTF-8 で **500,000 バイト以下**（`ToolCallOutput` で切り詰める。domains/bot.md） |
+
+- 主キーは単一の `TEXT` 列で、値は `conversation_tool_calls.id`（`IdGenerator` が採番した値）である。「共通方針」の ID の例外には入らない
+- 書き手は `saveToolCallState`（`completed` への遷移）だけである。消えるのはツール呼び出しと同時だけである
+
+### conversation_digests
+
+`Conversation` の要約（domains/bot.md `ConversationDigest`）。**会話ごとに高々1行**で、主キーがそれを担保する。`conversations` の行に入れないのは、会話一覧（`listByUpdatedAt`）が要約の本文を読まずに済むようにするためである。
+
+| カラム | 型 | 制約 |
+|---|---|---|
+| `conversation_id` | TEXT | PK, FK → `conversations.id` ON DELETE CASCADE |
+| `covers_through_seq` | INTEGER | NOT NULL, CHECK (`covers_through_seq >= 1`)。seq 1 からこの seq までを要約した。`conversations.message_count` 以下であることと、範囲が終端していないツール呼び出しを含まないことは `Conversation.compact` が保つ |
+| `provider` | TEXT | NOT NULL。値の集合の CHECK を置かない（`conversation_messages.provider` と同じ） |
+| `model` | TEXT | NOT NULL。64 文字以下は VO で検証 |
+| `created_at` | INTEGER | NOT NULL |
+| `text` | TEXT | NOT NULL。要約の本文。非空・100,000 文字以下は VO で検証（「会話の行サイズの予算」）。**最後の列に置く**（`findDigestSummary` が溢れページを読まずに済む。`conversation_tool_calls` と同じ理由） |
+
+- `saveDigest` は主キーの衝突で置き換える1文（`INSERT ... ON CONFLICT (conversation_id) DO UPDATE`）である。OCC は持たず、同じトランザクションで進める `conversations.version` が直列化する
+- `removeDigest` は主キーの `DELETE` である。巻き戻し・編集で `discardDigest` が真のときと、会話の削除のときに消える
+- 主キーは単一の `TEXT` 列で、値は `conversations.id`（`IdGenerator` が採番した値）である。「共通方針」の ID の例外には入らない
+
+### bot_settings
+
+bot の `BotSettings`。**単一行のテーブルである**（`user_settings` と同じく業務上の主キーを持たない。単一行制約の掛け方は実装裁量とする）。**行は最初の変更のときに作る**（変更のあとの値、つまり `version` 1 で INSERT する。`version` 0 は行の無い既定値である） — 行が無いあいだは既定値（承認モード `askEveryWrite`・システムプロンプト既定）で読む（既定値の補完は application 層）。identity の `user_settings` には置かない（identity が bot に依存しないため。domains/bot.md）。
+
+| カラム | 型 | 制約 |
+|---|---|---|
+| `approval_mode` | TEXT | NOT NULL, CHECK (`approval_mode IN ('askEveryWrite','askDeletesOnly','neverAsk')`) |
+| `system_prompt_kind` | TEXT | NOT NULL, CHECK (`system_prompt_kind IN ('default','custom')`) |
+| `system_prompt_text` | TEXT | nullable。`custom` のときだけ非 NULL。非空・20,000 文字以下は VO で検証 |
+| `system_prompt_guidance_revision` | INTEGER | nullable。`custom` のときだけ非 NULL。保存した時点の AI ガイダンスの改訂番号 |
+| `version` | INTEGER | NOT NULL（OCC） |
+| `created_at` | INTEGER | NOT NULL |
+| `updated_at` | INTEGER | NOT NULL |
+
+直和の CHECK:
+
+```sql
+CHECK (
+  (system_prompt_kind = 'default'
+    AND system_prompt_text IS NULL AND system_prompt_guidance_revision IS NULL) OR
+  (system_prompt_kind = 'custom'
+    AND system_prompt_text IS NOT NULL AND system_prompt_guidance_revision IS NOT NULL)
+)
+```
+
+- `save` は `WHERE version = ?` だけで条件付ける（単一行。「共通方針」）
+- AI ガイダンスの改訂ごとの本文はアプリケーションの定数であり、表に持たない
+
+### 会話の行サイズの予算
+
+1 行の予算は 2,000,000 バイトである（「物理境界」の単位の読み方）。bot の表のうち、可変長の大きな列を持つ行と、その列以外の最大バイト数は次のとおりである（1 コードポイント最大 4 バイト、ID は 36 バイト、INTEGER は 8 バイト、行エンコードのヘッダは 16 バイトとして数える。数え方は `### documents`「本文上限のバイト予算」と同じ）。
+
+| 行 | 大きな列 | 大きな列以外の最大バイト数 | 内訳 |
+|---|---|---|---|
+| `conversation_messages` | `text` | 約 422 | ID 群 3 本（`id` / `conversation_id` / `attachment_memo_id`）× 36 = 108 + INTEGER 列 2 本 × 8 = 16 + `role` 最大 9 + `provider` 最大 9 + `model` 64 文字 × 4 = 256 + `completion` 最大 8 + ヘッダ 16 |
+| `conversation_tool_calls` | `input` | 約 179 + max(52, 2,000, 10 + `error_code` + `error_message`) | ID 群 3 本 × 36 = 108 + INTEGER 列 3 本 × 8 = 24 + `tool` 最大 15 + `status` 最大 16 + ヘッダ 16 = 179。**承認待ちの照合の対象（`observed_target_kind` 最大 8 + ID 36 + INTEGER 8 = 52）と、`rejected` の理由（500 文字 × 4 = 2,000）と、`failed` のエラー（`error_kind` 最大 10 + コード + メッセージ）は CHECK で排他なので、最も大きいものだけを数える** |
+| `conversation_tool_outputs` | `content` | 約 60 | `tool_call_id` 36 + `truncated` 8 + ヘッダ 16。`content` は 500,000 バイトが上限なので、行は最大 500,060 バイト（予算の 25%） |
+| `bot_settings` | `system_prompt_text` | 約 69 | `approval_mode` 最大 14 + `system_prompt_kind` 最大 7 + INTEGER 列 4 本 × 8 = 32 + ヘッダ 16。本文は 20,000 文字 × 4 = 80,000 バイトが上限なので、行は最大約 80,069 バイト |
+| `conversations` | `title` | 約 184 | `id` 36 + `always_allowed_tools` 最大 100（目録の書き込み・削除の名前すべての JSON 配列。現行7種で 100 バイト）+ INTEGER 列 4 本 × 8 = 32 + ヘッダ 16 |
+| `conversation_digests` | `text` | 約 333 | `conversation_id` 36 + INTEGER 列 2 本 × 8 = 16 + `provider` 最大 9 + `model` 64 文字 × 4 = 256 + ヘッダ 16。本文は 100,000 文字 × 4 = 400,000 バイトが上限なので、行は最大約 400,333 バイト |
+
+- **ツール呼び出しの入力と出力を同じ行に置かないのはこの予算のためである。** 入力はドキュメント本文（`DocumentBody` の 400,000 文字。JSON に直列化すると 1,600,000 バイトを超えうる）を含みうるので、出力の 500,000 バイトと合わせると予算を超える。**限界: 上限いっぱいの本文を持つ入力は `ToolCallInput` の 1,800,000 バイトを超えることがあり、bot からは記録できない**（domains/index.md「AI 操作の本体と入口」の bot の入口の例外）
+- **大きな列の上限（domains/bot.md の各 VO が正本）と予算の照合**: `UserMessageText` 20,000 文字（80,000 バイト）/ `AssistantMessageText` 100,000 文字（400,000 バイト）/ `ConversationTitle` 100 文字（400 バイト）/ `ToolCallInput` 1,800,000 バイト / `ToolCallError` の `code` 64 文字・`message` 1,000 文字（合わせて 4,256 バイト）。最も大きい `conversation_tool_calls` の行は 1,800,000 + 179 + max(52, 2,000, 10 + 4,256) = 1,804,445 バイトで、予算に約 195,000 バイト（約 10%）の予備を残す。`conversation_messages` の行は最大 400,422 バイト、`conversation_digests` の行は最大 400,333 バイト、`conversations` の行は最大 584 バイト
+- **名前とプロバイダの列の最大は、書く時点の値オブジェクトが受ける値から数えた値であり、型から導けない。** `tool` の 15 バイトと `always_allowed_tools` の 100 バイトは目録から、`provider` の 9 バイトは `Provider` から数えた。記録済みの値は現在の集合に縛らないが、書く値はつねに書く時点の集合に入るので、目録に長い名前や書き込み・削除の操作を足すとき、`Provider` に長い値を足すときは、この予算を合わせて直す
+- **`listMessagePage` の1ページの総バイト数の上限（運用値）は、1件の発言では破れうる。** 1ページは最低1件を返すので、ツール呼び出し 16 件ぶんの入力と出力（それぞれ上の上限まで）を持つ1件の発言はそのまま返る
 
 ### jobs
 
@@ -881,8 +1102,8 @@ User Data DO 側と同じ2列（`schema_version` / `self_locator`）。違うの
 - **持ち方は `_meta` の単一行の `schema_version`（整数）である。** KV ではなく SQL 側に置くのは、migration の適用とバージョンの更新を**同じトランザクションで確定させる**ためである
 - **起動タイミングは、DO の全 RPC エントリおよび `alarm()` の先頭に置いた冪等なゲート関数である。** `alarm()` を RPC と同格に扱うのは、アクセスの無い利用者の User Data DO が次に起きる契機が `purge-trash` の Alarm しか無いからである（**Identity Directory DO ではこれに outbox relay の起床が加わる**）。ゲートを RPC だけに置くと、古いスキーマのまま新コードのジョブ実行部が走る
 - **ゲートは初期化分岐と移行分岐に分かれる。射程を DO クラスで分ける — 初期化分岐に制限が掛かるのは User Data DO だけである。** **User Data DO の初期化分岐（`_meta` の行が無い DO に対して全テーブルを作る側）を実行してよいのは `initialize-account`（新規登録 saga の phase 2）だけであり、これが全数である。** User Data DO の他の全エントリは未初期化の DO に対して**1行も書かずに fail closed で戻る**（**応答の種別は `SystemError` である**。「epoch 不一致と同じ扱い」は倒す向きの説明であって応答の種別ではない — 未初期化はセッションの失効ではなく、その DO にアカウントが存在しないという基盤側の状態である）。**Identity Directory bucket の初期化分岐に制限は掛けない** — 制限が要るのは**名前の空間が利用者入力から導かれ、上限を持たない側だけ**だからである（bucket の名前は `dir:g{世代}:b{番号}` で番号は keyring の `bucketCount` で有界であり、最初の予約や最初の `claimWindow` がその bucket を初期化するのは正常系そのものである。**制限を掛けるとどの bucket も一度も初期化できず、登録もリセット依頼も成立しない**）。**理由は「User Data DO を実体化してよい経路を1本に絞る」ことである** — 絞らないと、正しく署名された・存在しない `userId` のセッションや、自動回収が未初期化の DO へ発行する `abandon-account` が、**空の DO（全テーブルと `_meta` だけを持ち `account` が0行の DO）を作る。** 空の DO は `credential_mappings` に行を持たないので `list-bucket-user-ids` から到達できず、DO の内部 ID から `userId` へは戻せない（後述の PITR の項）ので、**回収も発見もできない**（正本は [recovery/index.md](../recovery/index.md)）
-  - **初期化分岐だけは、`initialize-account` の業務書き込み（`account` / `user_settings`）と同じ `transactionSync` で確定する。** 移行分岐は従来どおりゲート自身のトランザクションで確定し、本体の成否に依存させない（下の「データ書き換えを伴う部分はジョブへ逃がす」の断定は移行分岐についてのものであり、そのまま維持される）。**分けるのは、本体が落ちたときに DO が0バイトへ戻らなければ同じ空 DO が残るからである**
-  - **診断エントリ `read-schema-version` は従来どおりゲートを通らないので、未初期化の DO を「未初期化」として返す**（1行も書かない）
+  - **初期化分岐だけは、`initialize-account` の業務書き込み（`account` / `user_settings`）と同じ `transactionSync` で確定する。** 移行分岐はゲート自身のトランザクションで確定し、本体の成否に依存させない（下の「データ書き換えを伴う部分はジョブへ逃がす」の断定は移行分岐についてのものであり、そのまま維持される）。**分けるのは、本体が落ちたときに DO が0バイトへ戻らなければ同じ空 DO が残るからである**
+  - **診断エントリ `read-schema-version` はゲートを通らないので、未初期化の DO を「未初期化」として返す**（1行も書かない）
 - **未初期化の DO に対する既定の応答（`SystemError`）には例外が2群あり、これが全数である。性格が違うので分けて書く。** **(a) ゲートを通らない2本** — operator 専用の診断エントリ `read-schema-version` / `list-bucket-user-ids`。どちらも1行も書かず、スキーマの形に依存しない値だけを読むので、未 migrate の DO を壊す経路が無い。**(b) ゲートは通るが、未初期化を分岐名で返す1本** — `abandon-account` は未初期化の DO に対して**1行も書かずに `nothing-to-abandon` を返す**（`SystemError` にしない）。**これが無いと、phase 2 を一度も成功させずに終端した新規登録 saga の後始末が構造的に全滅する** — 後始末は「進めない」を失敗と読んではならないので、`SystemError` を受けると恒久的に再試行して回収可能な残渣まで巻き添えにする（正本は [recovery/index.md](../recovery/index.md) の評価順序 (1)）
 - **`blockConcurrencyWhile` は使わない。** 30秒でタイムアウトして DO をリセットするので、10 GB まで育った DO のスキーマ変更が1回のコールバックで終わる保証が無い
 - **代わりの排他条件を置く。ゲート関数は同期関数とし、`schema_version` の読み取りから全 DDL ステップの適用まで `await` を1つも挟まない。** これで input gate が排他を保証する。`await` が1つでも入ると並行 RPC が割り込み、順序依存のあるステップ（列追加 → 値の充填 → 索引作成）の途中の観測が壊れる
@@ -899,6 +1120,8 @@ User Data DO 側と同じ2列（`schema_version` / `self_locator`）。違うの
 - **本ファイルの形は初回の `CREATE TABLE` で丸ごと作る。** 実装先の DO のアダプター（冒頭）は本ファイルの現在の形をそのまま張るので、`ALTER TABLE DROP COLUMN` を発行する必要はない。**未配備のあいだは、後から足す表も新しいバージョンを起こさず初回のバージョンの DDL を拡張する — `schema_version` を上げるのは最初の本番配備以降である。** 一方がバージョンを起こし他方が拡張すると、コードより新しい version を見た DO が fail-closed で沈黙する側へ倒れ、しかも**一度も実行されない migration step** が残る。既に初期化済みの開発環境の DO は拡張後の表を持たないので作り直す（配備前なので影響はそこに限られる）。**配備後に同じ変更を行う場合の分類は次のとおりである。**
   - **`outbox_events`（両クラス）と `reset_request_windows` の追加は単発適用である。** `CREATE TABLE` はデータ量に依存せず、索引も**空テーブルへの `CREATE INDEX`** なので安い。**`migrate-bulk` は行のコピーのための機構であり、コピーすべき行が0件なら出番が無い。** DO 全体が 10 GB まで育っていても、新設・空の表には関係しない（上の多段分解は「**既に大きく育った既存テーブル**へ索引を足す」場合の逃がし方であって、この場合には当たらない）
   - **`jobs` からの列の削除、`credential_mappings` からの列の削除は、いずれも (i) の列削除に当たる。** 表の追加側だけ分類を書いて列削除側を書かないのは非対称なので、両方を書く
+  - **bot の表（`conversations` / `conversation_messages` / `conversation_tool_calls` / `conversation_tool_outputs` / `conversation_digests` / `bot_settings`）の追加は単発適用である**（`CREATE TABLE` と空テーブルへの `CREATE INDEX`。`outbox_events` の追加と同じ理由）
+  - **`ai_client_connections` への `kind` 列の追加は (i)、`acc_active_bot_uq` の追加は (ii) に当たる。** 列は NOT NULL と CHECK を伴い（既存行の値は `oauth`）、SQLite は CHECK 付きの列追加で既存の全行を検査する。逃がし方は上の多段分解（索引つきの新テーブル → `migrate-bulk` でのコピー → 参照の切り替え → 旧テーブルの削除）である
 - **データ書き換えを伴う部分はジョブへ逃がす。** DDL 部分だけを単発のトランザクションで適用して `schema_version` を進め、既存行の書き換え・コピーは `migrate-bulk`、FTS5 の全件再構築は `reindex` に載せる。ジョブの投入自体は同期の1行書き込みなので、ゲートの「`await` を挟まない」条件を破らない
   - **ただし起床を張るのはゲートの外である。** `setAlarm()` は非同期なのでゲートの中では呼べない。**ゲートが1行でもジョブを投入した起動では、ゲートが戻った直後・RPC 本体に入る前に、4本の min の合成で `setAlarm` を張る**（規約の正本は上の「Alarm の多重化」の張り直しの項。**`alarm()` から入ったゲートについては末尾 (4) が兼ねるので追加の呼び出しは要らない**）。**この経路はユースケースの `enqueueJob` を通らないので、投入口の側の規約からは掛からない** — 張らないと、ゴミ箱が空で保留ジョブを持たない User Data DO（実行可能集合が空なので定義上 `deleteAlarm()` 済みであり、大半の利用者の定常状態である）に `reindex` / `migrate-bulk` の `pending` 行だけが残り、**次に別のジョブが投入されるまで一度も走らない。** tokenizer や正規化規則を変えた migration では、検索インデックスが旧規則のまま静かに残る
 - **FTS5 の `'rebuild'` は使わない。** 1文で全索引を消して全行から作り直す単一 SQL 文であり、中断・再開の単位が存在しない。**`reindex` は projection の全行再実行（1行ずつ「旧値で delete → 新値で insert」）として実装する**
@@ -937,17 +1160,19 @@ User Data DO 側と同じ2列（`schema_version` / `self_locator`）。違うの
 
 ## OCC の `version` を持つテーブル / 持たないテーブル
 
-**持つのは集約ルートの6つだけである。**
+**持つのは集約ルートの8つだけである。**
 
 | 区分 | テーブル |
 |---|---|
-| 持つ（集約ルート） | `account` / `user_settings` / `ai_client_connections` / `memos` / `topics` / `documents` |
-| 持たない（不変の子行） | `memo_revisions` / `document_revisions` / `source_links` |
+| 持つ（集約ルート） | `account` / `user_settings` / `ai_client_connections` / `memos` / `topics` / `documents` / `conversations` / `bot_settings` |
+| 持たない（不変の子行） | `memo_revisions` / `document_revisions` / `source_links` / `conversation_messages` / `conversation_tool_outputs` |
+| 持たない（ルートの `version` で直列化する可変の子行） | `conversation_tool_calls` / `conversation_digests` |
 | 持たない（派生データ） | `search_entries` / `search_fts` |
 | 持たない（非集約ストア9つ） | `jobs` / `outbox_events` / `operations` / `migration_progress` / `credential_locators` / `password_reset_tokens` / `reset_request_windows` / `rotation_checkpoints` / `_meta` |
 | 持たない（CAS で直列化） | `credential_mappings` |
 
 - 非集約ストアの更新は専用の CAS（`owner_token` / `operation_id` / 置換キー）で守られるので、汎用の OCC を重ねない
+- **会話の子の表は `version` を持たず、会話のルート（`conversations.version`）が直列化する。** `conversation_messages` は追記と削除だけを受け、`conversation_tool_outputs` は1回書いて消えるだけなので不変の子行である。`conversation_tool_calls` は状態を、`conversation_digests` は要約を置き換えるが、その書き換えは必ず同じトランザクションでルートの `version` を進める（domains/bot.md）
 - **`account` は集約ルート側であり、非集約ストアではない。** ドメイン側の口の名前が `AccountStore` であることは分類を変えない（domains/identity.md）。非集約ストアの全数は上表の9つで、`account` はそこに入らない
 - **非集約ストアへの書き込み口は各テーブルの節が持ち、口を持つのは8ストア・9メソッドである** — `enqueueJob`（`jobs`）/ `enqueueEvent`（`outbox_events`）/ `recordOperation`・`updateOperation`（`operations`。ここだけ2つ）/ `setMigrationCursor`（`migration_progress`）/ `credentialLocatorStore`（`credential_locators`）/ `resetTokenStore`（`password_reset_tokens`）/ `resetThrottleStore`（`reset_request_windows`）/ `rotationCheckpointStore`（`rotation_checkpoints`）。**`_meta` だけが口を持たない**（アダプター専用）
 - **OCC 不一致は握り潰さない。** `ConflictError("OPTIMISTIC_LOCK_FAILURE")` はユースケースを通ってトランスポート境界（ジョブの中なら `terminal_reason`）まで届く。アプリケーション層の OCC リトライデコレーターは置かない（AGENTS.md「Retry strategy」）
@@ -983,6 +1208,7 @@ User Data DO 側と同じ2列（`schema_version` / `self_locator`）。違うの
 
 ## 本ファイルで定義しないテーブル
 
+- **プロバイダの API キー。** サーバーはキーを保持も中継もしないので、どの DO にも表を持たない。キーは利用者のブラウザのストレージにだけある（domains/bot.md「ApiKeyStore」）
 - **OAuth 2.1 の `jti` 一回性テーブル。** 認可コードは署名済みの自己完結値なので永続化せず、User Data DO に置くのは交換済みコードの `jti` を短期間だけ記録する表だけである。**採用した名前と形は `oauth_consumed_codes (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)` である** — User Data DO の v1 に置く adapter-owned の表で、UoW コンテキストに書き込み口を持たない。書き手は 2 つである — 認可コード交換の RPC（交換と同じ `transactionSync` で `jti` を記録し、`expires_at` を過ぎた行を同時に消す）と、`finalize-withdrawal` の最終トランザクション（退会でアカウントの到達性を消す義務の一部として全行を消す。recovery/index.md）（掃除のための `jobs.kind` は足さない。コード TTL は 10 分なので行数は小さい）。`jti` の一致で 2 回目の交換を拒否する。10 GB の上限に算入するが、TTL 内の行しか残らない OCC の `version` は持たない（一回性の記録なので集約ではない）
 - **検索の不透明カーソルが指す期限付きスナップショットの物理形。** ドメイン側で決まっているのは契約（同じカーソルからは同じ集合が読める / 期限切れのカーソルは拒否される / カーソルは不透明である。domains/search.md）だけで、**物理形は実装が決める** — 期限付きの表・DO ストレージの一時キー・安定順位による再実行のいずれでも契約を満たせるうえ、寿命と粒度はストレージ上限に依存する判断だからである。**採用した形はカーソル自体への埋め込みである** — 順位順の ID 集合（種別 1 byte + UUID 16 byte）を base64url に詰め（構造・期限・クエリ一致の検査で不正なカーソルを拒否する。署名は持たない）、集合の上限は 500 件、期限は 30 分。表を増やさず、読み取りで何も書かないので 10 GB 逼迫時にも検索は動く。上限を超える一致は読めず、`count` は切った後の件数である（値の根拠と改訂の条件は実装の `stores/searchCursor.ts` の JSDoc と統合テストが持つ）
 
@@ -1012,6 +1238,21 @@ search_entries.topic_id ──→ topics           (join で解決。値の複�
 memo_revisions.actor_connection_id    ┐ ai_client_connections.id への参照値
 document_revisions.actor_connection_id┘ (FK なし: clientName スナップショットで
                                          履歴表示は自己完結)
+
+conversations 1 ─ * conversation_messages   (conversation_id, ON DELETE CASCADE)
+conversation_messages 1 ─ * conversation_tool_calls
+                                             (message_id, ON DELETE CASCADE。
+                                              conversation_id も複製して持つ)
+conversation_tool_calls 1 ─ 0..1 conversation_tool_outputs
+                                             (tool_call_id, ON DELETE CASCADE。
+                                              status = 'completed' と同値)
+conversations 1 ─ 0..1 conversation_digests (conversation_id, ON DELETE CASCADE)
+conversation_messages.attachment_memo_id ──→ memos.id
+                                             (FK なし: メモの削除と会話は独立。
+                                              添付先が無ければ「削除されたメモ」)
+bot_settings                                 (単一行)
+ai_client_connections                        (kind = 'bot' の有効な行は
+                                              acc_active_bot_uq で高々1つ)
 
 jobs / outbox_events / operations             (どのテーブルとも FK なし。共通基盤)
 migration_progress
@@ -1045,6 +1286,16 @@ account.caller_token        ──→ credential_mappings.caller_token（同じ�
 | 出典参照 document → memos（単発・一括） | `source_links` PK 前方一致 |
 | トピック配下ドキュメント（active / trashed・一括） | `docs_topic_active_idx` / `docs_topic_trashed_idx` |
 | 接続一覧（`listByUserId`） | `acc_connected_idx` |
+| 有効な bot 接続（`findActiveBot`。`kind = 'bot' AND status = 'active'`） | `acc_active_bot_uq`（部分述語と同じ2項で書く） |
+| 会話一覧（`listByUpdatedAt`。`updated_at` 降順のカーソルページング） | `conv_updated_idx`（`(updated_at, id)` 行値比較）+ 先頭メッセージは `conv_msgs_seq_uq`（`seq = 1`） |
+| 件数上限による削除の対象（`listOldestByUpdatedAt`） | `conv_updated_idx`（逆向き） |
+| 会話の件数（`count`） | 全走査（200 行以下） |
+| 直前のメッセージ（`findLastMessageSummary`）・メッセージのページ（`listMessagePage`）・巻き戻し（`removeMessagesFrom`） | `conv_msgs_seq_uq`（`conversation_id` 等値 + `seq` の範囲） |
+| 発言ごとのツール呼び出し（ページ）と子の削除 | `conv_tc_msg_ord_uq`（`message_id` 前方一致） |
+| 末尾の発言のツール呼び出しの件数（`countToolCalls`。不変条件 4 の判定） | `conv_tc_msg_ord_uq`（`message_id` 前方一致） |
+| 終端していないツール呼び出し（`listOpenToolCallSummaries`） | `conv_tc_open_idx` |
+| ツール呼び出しの単体取得（`findToolCall`）と出力 | `conversation_tool_calls` PK + `conversation_messages` PK / `conversation_tool_outputs` PK |
+| 会話の要約（`findDigest` / `findDigestSummary` / `saveDigest` / `removeDigest`） | `conversation_digests` PK |
 | 全文検索（`SearchIndexPort.query`。3文字以上） | `search_fts`（trigram）→ 一致 rowid で `search_entries` の `rowid` PK を引き、`topics` とは join |
 | 短語フォールバック（1〜2文字） | 索引を使わない全走査（対象列とページサイズを制限する）+ `search_entries_order_idx` |
 | トピック絞り込み・安定順位 | `search_entries_topic_idx` / `search_entries_order_idx` |

@@ -1,6 +1,6 @@
 # テストケース: delete（AI API・メモ対象）
 
-[usecases/memo.md](../../usecases/memo.md) の delete に対するテストケース。`{ type: "memo", id }` が presentation 層で本ユースケース（softDeleteMemo 相当）へルーティングされる。
+[usecases/memo.md](../../usecases/memo.md) の delete に対するテストケース。`{ type: "memo", id }` は AI 操作のディスパッチャ（[ai-operations.md](../../usecases/ai-operations.md)）が本ユースケース（softDeleteMemo 相当）へ振り分ける。
 
 | 前提条件 | 操作 | 期待結果 | 実装ステータス |
 |---|---|---|---|

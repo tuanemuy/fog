@@ -13,3 +13,4 @@
 | 失効済みの接続を保有 | 同一クライアントを再利用したい | 失効は不可逆であり再有効化はできない。新しい認可フロー（approveAiClientAuthorization）で新しい接続を作る必要がある | |
 | `AiClientConnectionRepository.save` で DB 例外が発生する | 失効を実行する | `SystemError`。トランザクションはロールバックされ、接続は active のまま | |
 | 接続を `status: "revoked"` にした直後 | そのクライアントのトークンで次のリクエストを送る | 対象 Durable Object 内のガードが `ai_client_connections.status` を直読みして拒否する（認可エラー）。失効を別ストアへ伝播させる経路は存在せず、`status` そのものが失効の権威である | |
+| active な bot 接続を保有する。会話 C に `awaitingApproval` のツール呼び出し T がある | bot 接続の `connectionId` で失効を実行する | 接続は `revoked` になる。以後 C への `appendUserMessage`・T への `approveBotToolCall` は `ForbiddenError("BOT_NOT_ENABLED")` で、T は `awaitingApproval` のまま残る。C の `getConversation`・`renameConversation`・`deleteConversation` は通る。`getBotSettings` は `botEnabled: false` を返す | |

@@ -24,7 +24,7 @@
 | `sourceMemoIds` の 1 件がゴミ箱内メモ（他は active）（エッジケース: 出典の一部が trashed） | 作成する | `listActiveByIds` の結果に含まれないため `NotFoundError` で全体失敗。AI にゴミ箱内の存在事実も漏らさない（S-AI-03 異常系） | |
 | `sourceMemoIds` の 1 件が他ユーザー所有のメモ | 作成する | `NotFoundError` で全体失敗（存在しない / ゴミ箱内 / 他ユーザーを区別しない） | |
 | `sourceMemoIds` の要素に空文字が含まれる | 作成する | `BusinessRuleError`（MemoId の構築違反） | |
-| 作成が完了しており、トランザクション境界をまたいでトピックの OCC トークンを保持している書き手がいる（エッジケース: トピック touch の OCC 競合） | そのトークンでトピックを `save` する | 手順 6 の touch がトピックの `version` を消費済みのため `save` が 0 行更新となり `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。利用者は再試行。**この形を取れるのは `TopicRepository` を直接呼ぶ経路だけであり、現行のユースケースには存在しない** — ユースケースはいずれもトピックの読みと `save` を 1 つの `transactionSync` に収めるため、境界をまたいでトークンを持ち越せない | |
+| 作成が完了しており、トランザクション境界をまたいでトピックの OCC トークンを保持している書き手がいる（エッジケース: トピック touch の OCC 競合） | そのトークンでトピックを `save` する | 手順 6 の touch がトピックの `version` を消費済みのため `save` が 0 行更新となり `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。利用者は再試行。トピックの読みと `save` を 1 つの `transactionSync` に収めるユースケースはトークンを持ち越さない | |
 | 同一トピックに対する `createDocument` と `updateTopic`（アーカイブ切替等）が並行する | 両者を実行する | UoW コールバックが単一の `transactionSync` であるため 2 つは完全に直列化され、後から入った側は先行が進めた `version` の上に積まれる。トピックの `version` は 2 進み、どちらも `ConflictError` にならない。「ゴミ箱内トピック配下に active ドキュメントが生まれる」レースを排除しているのはこの直列化であり、touch の OCC ではない | |
 | 正常に作成が完了した | 作成先トピックの状態を確認する | トピックの `version` が 1 進んでいるが、内容は不変である（touch の意味は version のインクリメントだけであり、内容変更ではない） | |
 | AI トークンで認証（MCP `create_document`） | `changeReason` 付きで作成する | 人間 UI と同一の振る舞いで作成される（S-AI-03） | |

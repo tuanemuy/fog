@@ -153,11 +153,11 @@ export type IndexEntry = MemoIndexEntry | DocumentIndexEntry;
 
 ## 検索の規則
 
-`SearchIndexPort.query` の実装（アダプター）と projection 更新が共同で守るべきドメインルール。人間 UI と AI クライアント（search API）で挙動は完全に一致する（シナリオ S-SE-03）。
+`SearchIndexPort.query` の実装（アダプター）と projection 更新が共同で守るべきドメインルール。人間 UI と AI 側の入口（MCP / REST / bot）で挙動は完全に一致する（シナリオ S-SE-03）。
 
 - 検索範囲は常にそのユーザーのデータに閉じる。保証は列条件ではなく到達可能性による（domains/index.md「テナント分離」。要件 5.1）
 - ゴミ箱内（ソフトデリート済み）の項目は検索にヒットしない。ソフトデリートと**同一トランザクションで projection からエントリを除去する**ことにより保証する
-  - 「ゴミ箱内の項目は get でも取得できない」は AI スコープの規則であり、memo / knowledge のユースケース公開範囲と identity のトークンスコープが担う。search ドメインの責務ではない（ここではヒットしないことのみ保証する）
+  - 「ゴミ箱内の項目は get でも取得できない」は AI スコープの規則であり、memo / knowledge のユースケース公開範囲と AI 操作の目録が担う（domains/index.md「権限の非対称性」）。search ドメインの責務ではない（ここではヒットしないことのみ保証する）
   - ゴミ箱内項目の **ID も検索結果に露出させない**: 結果項目の `sourceOfDocumentIds` / `sourceMemoIds` は active な相手のみを含む（IndexEntry の構築規則と、相手側の削除・復元時に同一トランザクションで相手のエントリを作り直すことで保証する）
 - アーカイブ（完了）済みトピック配下のドキュメントとその出典メモは検索にヒットする（要件 4.2 / 4.4）。トピックのアーカイブフラグ変更は projection 更新の契機にならない
 - 検索結果は事実データのみ（ID・種別・スニペット・タイムスタンプ・所属トピック・出典リンク先 ID）を返し、一切加工しない。要約・再構成は AI クライアントの責務
@@ -249,6 +249,6 @@ projection 更新の契機は次のとおりである。いずれも本体の書
 
 ## ユースケース（概要）
 
-詳細はユースケース設計フェーズで定義する。
+詳細は [usecases/search.md](../usecases/search.md) が定める。
 
-- 検索する（search）— `SearchQuery` を構築して `SearchIndexPort.query` を呼ぶ。人間 UI（検索画面）と AI クライアント（search API / MCP ツール）で共通の単一ユースケース
+- 検索する（search）— `SearchQuery` を構築して `SearchIndexPort.query` を呼ぶ。人間 UI（検索画面）と AI 側の入口（AI 操作 `search`。MCP / REST / bot）で共通の単一ユースケース

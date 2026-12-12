@@ -34,7 +34,7 @@
 | 型 | 定義元 | 用途 |
 |---|---|---|
 | `UserId` | identity | 全エンティティの所有者。データは利用者個人に閉じる |
-| `Actor` | identity | リビジョンの「誰が」。人間ユーザー / AI クライアント（トークン識別）の判別可能ユニオン |
+| `Actor` | identity | リビジョンの「誰が」。人間ユーザー / AI クライアントの判別可能ユニオン（AI クライアントの Actor の解決元は domains/index.md「権限の非対称性」） |
 | `MemoId` | memo | 出典リンクの参照先 |
 | `TrashRetentionDays` | identity | `TopicRepository.recalculatePurgeAfter` / `DocumentRepository.recalculatePurgeAfter` の入力（`purgeAfter` の一括再計算。算出規則は trash の `RetentionPolicy`） |
 
@@ -115,10 +115,10 @@ export const DocumentPatch = {
 - いずれかの hunk が失敗した場合、パッチ全体が失敗しドキュメントは変更されない（部分適用しない）
 - 適用結果は `DocumentBody.create` を通す（サイズ上限違反はここで検出される）
 
-`edit_document` の入力形式（AI 編集経路）:
+AI からの編集（`editDocumentByAi`）の入力形式:
 
-- MCP `edit_document` の入力は判別可能ユニオンとする: `{ mode: "patch"; patches: DocumentPatch } | { mode: "replaceAll"; body: string /* 適用後の全文（DocumentBody 相当） */ }`。既定（`mode` 省略時）は `patch`
-- `replaceAll` は**ユーザーが明示的に全面書き直しを求めた場合に限る**（requirements 4.3「全文指定は新規作成・明示的な全面書き直しに限定」/ S-AI-04）。この制約はドメインで機械的に強制できないため、MCP ツール定義のガイダンスに明記して AI への指示で担保する
+- 入力は判別可能ユニオンとする: `{ mode: "patch"; patches: DocumentPatch } | { mode: "replaceAll"; body: string /* 適用後の全文（DocumentBody 相当） */ }`。既定（`mode` 省略時）は `patch`
+- `replaceAll` は**ユーザーが明示的に全面書き直しを求めた場合に限る**（requirements 4.3「全文指定は新規作成・明示的な全面書き直しに限定」/ S-AI-04）。この制約はドメインで機械的に強制できないため、`edit_document` の説明（AI 操作の説明の原本。domains/index.md「AI 操作の本体と入口」）に明記して AI への指示で担保する。ツールの説明は fog が固定するので、bot のシステムプロンプトを書き換えても残る
 - いずれのモードでも `changeReason` は必須（4.5）
 - ドメインの `Document.edit` は「適用後の全文」を受け取る現行設計のままでよい。パッチ適用（`DocumentPatch.apply`）と全文受領の差は application 層のユースケースが吸収し、どちらのモードも最終的に同じ `Document.edit` に到達する
 - 空本文ドキュメントの編集経路: `oldText` 非空必須のためパッチは本文が空のドキュメントに適用できない。**本文が空のドキュメントへの AI 編集は `replaceAll` を使う**（人間 UI は通常の全文編集画面で編集できるため影響なし）
@@ -137,7 +137,7 @@ export const DocumentPatch = {
 | `userId` | `UserId` | required。所有者。作成後不変。**値は所属する Durable Object の同一性そのものであり、行ごとの絞り込みには用いない**（domains/index.md「テナント分離」） |
 | `name` | `TopicName` | required |
 | `description` | `TopicDescription \| null` | optional。`null` = 説明なし |
-| `version` | `number` | required。OCC 用。生成時 0、状態を変えるたびに +1 |
+| `version` | `number` | required。OCC 用。生成時 0、状態を変えるたびに +1。**配下にドキュメントを作成するときも +1 する**（内容を変えない touch。`createDocument`）。版を読んだ時点から配下への作成があれば、版の比較でそれが分かる |
 | `createdAt` / `updatedAt` | `Date` | required |
 
 ライフサイクル（判別可能ユニオン）:
@@ -570,30 +570,30 @@ export interface DocumentRepository {
 
 ## ユースケース（概要）
 
-詳細は Phase 4 で定義。★ = 人間 UI 専用（AI トークンのスコープに存在しない）。
+詳細は [usecases/knowledge.md](../usecases/knowledge.md) が定める。★ = 人間 UI 専用（AI 側の入口に配線しない。domains/index.md「権限の非対称性」）。
 
 外部入力の ID を受ける全ユースケース（get / 編集 / 削除 / 復元系）に共通: 対象の所有権は到達可能性（ユーザー単位 Durable Object の中に他ユーザーの行が存在しないこと）により構造的に保証され、他ユーザーの ID は NotFound となる。ユースケースごとの所有権チェックは列挙しない。
 
 knowledge ドメインの application 層:
 
-- `createTopic` — トピック作成（UI / MCP `create_topic`）
-- `updateTopic` — 名前・説明文の変更、アーカイブ切替（UI / MCP `update_topic`。`rename` / `changeDescription` / `archive` / `unarchive` を入力に応じて合成）
-- `trashTopic` — トピックのソフトデリート。`TopicTrashService.trashTopicSet` で配下 active ドキュメントとセット削除（UI / MCP `delete`）
-- `listTopics` — トピックと配下ドキュメントの一覧（UI / MCP `list_topics`。配下ドキュメントは `listActiveSummariesByTopics` で一括取得する）
-- `getTopic` ★ — トピック詳細（配下ドキュメント一覧 + 関連メモ = 配下ドキュメントの出典リンク集約。出典リンクは配下ドキュメント ID 群から `listSourceLinksByDocuments` で一括逆引きし、N+1 照会にしない。関連メモの本文・削除済み表示は `MemoRepository.listByIdsIncludingTrashed` で取得。AI には `list_topics` のみで、IncludingTrashed 読み取りを含む本ユースケースは AI に配線しない）
-- `createDocument` — ドキュメント作成。出典メモ ID 群の実在・非ゴミ箱、作成先トピックの実在・非ゴミ箱を検証してから `Document.create`（UI / MCP `create_document`）。出典メモの検証は `MemoRepository.listActiveByIds`（active のみ返す。AI 経路で使用可）で行い、要求 ID のうち結果に含まれないものが 1 件でもあれば全体を失敗させる（存在しない / ゴミ箱内はいずれも「結果に含まれない」として一律 NotFound で扱い、AI にゴミ箱内の存在事実も漏らさない。S-AI-03 異常系。`listByIdsIncludingTrashed` は人間 UI の表示用のままで、本検証には使わない）。所有権は到達可能性により構造的に保証される（他ユーザーの ID は「実在しない」= NotFound として検出される。ユースケース側での `entity.userId` 照合は不要）。**並行する `trashTopic` / アーカイブ切替とのレース排除（設計判断）**: 同一 UoW 内で作成先トピックを OCC トークン付きで読み、トピックを touch（内容不変のまま `version` をインクリメントする `TopicRepository.save`）してからドキュメントを insert する。「ソフトデリート済みトピック配下に active ドキュメントが生まれる」レースを排除しているのは、UoW コールバックが単一の `transactionSync` であることによる直列化であり、touch が消費する `version` が効くのはトランザクション境界をまたいでトピックの OCC トークンを保持する書き手に対してだけである（usecases/knowledge.md の createDocument 処理フロー手順 6）
+- `createTopic` — トピック作成（UI / AI 操作の本体）
+- `updateTopic` — 名前・説明文の変更、アーカイブ切替（UI / AI 操作の本体。`rename` / `changeDescription` / `archive` / `unarchive` を入力に応じて合成）
+- `trashTopic` — トピックのソフトデリート。`TopicTrashService.trashTopicSet` で配下 active ドキュメントとセット削除（UI / AI 操作の本体）
+- `listTopics` — トピックと配下ドキュメントの一覧（UI / AI 操作の本体。配下ドキュメントは `listActiveSummariesByTopics` で一括取得する）
+- `getTopic` ★ — トピック詳細（配下ドキュメント一覧 + 関連メモ = 配下ドキュメントの出典リンク集約。出典リンクは配下ドキュメント ID 群から `listSourceLinksByDocuments` で一括逆引きし、N+1 照会にしない。関連メモの本文・削除済み表示は `MemoRepository.listByIdsIncludingTrashed` で取得。AI がトピック構成を把握するのは `listTopics` の本体であり、IncludingTrashed 読み取りを含む本ユースケースは AI に配線しない）
+- `createDocument` — ドキュメント作成。出典メモ ID 群の実在・非ゴミ箱、作成先トピックの実在・非ゴミ箱を検証してから `Document.create`（UI / AI 操作の本体）。出典メモの検証は `MemoRepository.listActiveByIds`（active のみ返す。AI 経路で使用可）で行い、要求 ID のうち結果に含まれないものが 1 件でもあれば全体を失敗させる（存在しない / ゴミ箱内はいずれも「結果に含まれない」として一律 NotFound で扱い、AI にゴミ箱内の存在事実も漏らさない。S-AI-03 異常系。`listByIdsIncludingTrashed` は人間 UI の表示用のままで、本検証には使わない）。所有権は到達可能性により構造的に保証される（他ユーザーの ID は「実在しない」= NotFound として検出される。ユースケース側での `entity.userId` 照合は不要）。**並行する `trashTopic` / アーカイブ切替とのレース排除（設計判断）**: 同一 UoW 内で作成先トピックを OCC トークン付きで読み、トピックを touch（内容不変のまま `version` をインクリメントする `TopicRepository.save`）してからドキュメントを insert する。「ソフトデリート済みトピック配下に active ドキュメントが生まれる」レースを排除しているのは、UoW コールバックが単一の `transactionSync` であることによる直列化であり、touch が消費する `version` は、トランザクション境界をまたいでトピックの版を持ち越す相手に、配下への作成をトピックの更新として見せる（`Topic` の `version`）
 - `editDocument` ★ — 全文形式の編集（人間 UI。変更理由省略時は「手動編集」を補完する経路のため、AI に配線すると「変更理由必須」（4.5）が骨抜きになる。編集競合は memo の editMemo と同方式: 入力 `expectedVersion` との不一致を正常応答 `result: "conflict"` + ConflictView で返し、UI が警告 → ユーザー確認のうえ最新 version で再実行する。AI の編集経路は `editDocumentByAi` のみ）
-- `editDocumentByAi` — AI からの編集（MCP `edit_document`。入力は `{ mode: "patch"; patches: DocumentPatch } | { mode: "replaceAll"; body: 全文 }` の判別可能ユニオンで、既定は patch。patch は `DocumentPatch.apply` → `Document.edit`、replaceAll は受領した全文で直接 `Document.edit`。replaceAll はユーザーが明示的に全面書き直しを求めた場合に限る旨をツール定義のガイダンスに明記する。空本文ドキュメントへの編集は replaceAll のみ可。いずれも変更理由必須）
+- `editDocumentByAi` — AI からの編集（AI 操作の本体。入力は `{ mode: "patch"; patches: DocumentPatch } | { mode: "replaceAll"; body: 全文 }` の判別可能ユニオンで、既定は patch。patch は `DocumentPatch.apply` → `Document.edit`、replaceAll は受領した全文で直接 `Document.edit`。replaceAll を使える場面とその担保は「DocumentPatch」の「AI からの編集（`editDocumentByAi`）の入力形式」が定める。空本文ドキュメントへの編集は replaceAll のみ可。いずれも変更理由必須）
 - `rollbackDocument` ★ — 過去リビジョンの内容で新リビジョンを積む
-- `trashDocument` — ドキュメントの個別ソフトデリート（`trashedWith: null`。UI / MCP `delete`）
-- `getDocument` — 全文取得（UI / MCP `get`。`findById` が active のみ返すため、ゴミ箱内は NotFound になる）
+- `trashDocument` — ドキュメントの個別ソフトデリート（`trashedWith: null`。UI / AI 操作の本体）
+- `getDocument` — 全文取得（UI / AI 操作の本体。`findById` が active のみ返すため、ゴミ箱内は NotFound になる）
 - `listDocumentRevisions` ★ — 履歴一覧（メタデータのみ: revisionNumber・誰が・いつ・なぜ。全文は含めない）
 - `diffDocumentRevisions` ★ — 二点のリビジョンの全文 + メタデータを返す（差分の計算・整形は presentation の責務。memo の `diffMemoRevisions` と同じ分割）
 - `listDocumentSourceMemos` ★ — ドキュメントの「元になったメモ」一覧（IncludingTrashed 読み取りで「削除済み」表示を組み立てる人間 UI 向けの読み取り）
 - `listDocumentsReferencingMemo` ★ — メモの「→ ドキュメントX」導線（同上。人間 UI 向けの読み取り）
-- `getTopicName` ★ — トピック名 1 個の解決（P-08 のドキュメント画面ヘッダ・P-09 の新規作成画面の戻りリンク。`TopicRepository.listSummariesByIds` の射影読み 1 本で、description も配下ドキュメントも読まない。★ なのは AI 公開動詞を増やさないためであり、トピック名を秘匿するためではない — AI は `list_topics` で同じ名前を既に取れる）
+- `getTopicName` ★ — トピック名 1 個の解決（P-08 のドキュメント画面ヘッダ・P-09 の新規作成画面の戻りリンク。`TopicRepository.listSummariesByIds` の射影読み 1 本で、description も配下ドキュメントも読まない。★ なのは AI 操作を増やさないためであり、トピック名を秘匿するためではない — AI は `listTopics` の本体で同じ名前を既に取れる）
 
-AI に公開する knowledge のユースケースは `createTopic` / `updateTopic` / `trashTopic` / `listTopics` / `createDocument` / `editDocumentByAi` / `trashDocument` / `getDocument` の 8 つのみであり、requirements 4.5 の AI 公開動詞（`create_topic` / `update_topic` / `delete` / `list_topics` / `create_document` / `edit_document` / `get`）と 1:1 に対応する（`delete` はトピック / ドキュメントの各ソフトデリートに対応）。上記以外（★ 付き）は AI 側 presentation に配線しない。
+★ の付かないユースケースは、AI 側の入口（MCP / REST / bot）から AI 操作の本体として呼ばれる。AI に許された操作の集合は domains/identity.md「AiOperationCatalog」が、名前から本体への対応は [usecases/ai-operations.md](../usecases/ai-operations.md) が定める。★ 付きは AI 側の入口に配線しない（domains/index.md「権限の非対称性」）。
 
 trash ドメイン側（knowledge のサービス・ポートを利用）:
 

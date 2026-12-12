@@ -2,13 +2,13 @@
 
 ユーザーの認証・AIクライアント認可・ユーザー設定を管理するドメイン。
 
-操作主体（Actor）と権限スコープ（TokenScope）の定義は全ドメインの前提となるため、本ドメインが一箇所で定義し、memo / knowledge / trash 等の他ドメインへ提供する（→ [ADR-004](../adr/004-domain-boundaries.md)）。
+操作主体（Actor）・権限スコープ（TokenScope）・AI 操作の目録（AiOperationCatalog）の定義は全ドメインの前提となるため、本ドメインが一箇所で定義し、memo / knowledge / trash 等の他ドメインへ提供する（→ [ADR-004](../adr/004-domain-boundaries.md)）。
 
 ## スコープに関する注意
 
 OAuth 2.1 / セッション管理のプロトコル詳細（アクセストークン・リフレッシュトークンの形式、PKCE、認可コードフロー、セッションCookie等）は**アダプター/インフラ層の関心事**であり、本ドメインには置かない。ドメインが持つのは次の2つだけである。
 
-- **接続（AiClientConnection）**: 「ユーザーがこのAIクライアントに自分のデータへのアクセスを許可した」という認可の事実
+- **接続（AiClientConnection）**: 「ユーザーがこのAIクライアントに自分のデータへのアクセスを許可した」という認可の事実。外部 AI クライアントへの許可（OAuth）と、fog に内蔵された bot の有効化の2種類がある
 - **スコープ（TokenScope）**: その接続（またはセッション）に与えられる権限の範囲
 
 トークンの発行・検証・失効反映のタイミングはアダプターの責務だが、「失効済み接続のトークンは無効」という規則の根拠（接続の失効状態）はドメインが持つ。
@@ -21,10 +21,13 @@ OAuth 2.1 / セッション管理のプロトコル詳細（アクセストー�
 | Credential | クレデンシャル | ログインまたは本人到達に使える認証手段の1件。メール（パスワード検証材料を伴う）または SSO 主体。1ユーザーが複数持てる |
 | CredentialId | クレデンシャルID | クレデンシャルの同一性を表す不透明な識別子。解除・照合はこの ID をキーにする |
 | SSO | SSO | Google / Apple 等の外部 IdP による認証。プロバイダ種別とプロバイダ内主体IDの組で識別する |
-| AI Client Connection | AIクライアント接続 | ユーザーが OAuth 2.1 の認可フローで自分の AI クライアントに許可を与えた「認可の事実」。1回の許可＝1接続 |
-| Revoke | 失効（接続解除） | AIクライアント接続を無効化する不可逆操作。以後そのクライアントのトークンは認可エラーになる |
+| AI Client Connection | AIクライアント接続 | ユーザーが自分の AI クライアントに許可を与えた「認可の事実」。外部 AI クライアントには OAuth 2.1 の認可フローで、bot には有効化で与える。1回の許可＝1接続 |
+| Connection Kind | 接続の種類 | `oauth`（外部 AI クライアント）/ `bot`（fog に内蔵された bot）。生成時に決まり変わらない |
+| Bot Connection | bot 接続 | 種類 `bot` の AI クライアント接続。有効なものは同時に高々1つ |
+| Revoke | 失効（接続解除） | AIクライアント接続を無効化する不可逆操作。以後そのクライアントのトークンは認可エラーになる。bot 接続なら、bot 接続を要する操作（domains/bot.md「bot 接続を要する操作」）が認可エラーになる |
 | Actor | 操作主体 | 「誰が」操作したか。人間ユーザー本人、またはユーザーの代理として動く AI クライアントのいずれか。全ドメインのリビジョン記録に使う |
 | Token Scope | トークンスコープ | 操作主体に与えられる権限の範囲。human スコープと ai スコープは非対称（ai にはハードデリート・ゴミ箱・履歴の権限が存在しない） |
+| AI Operation | AI 操作 | AI クライアント（外部 AI クライアントと bot）に許された操作。名前と種別（読み取り / 書き込み / 削除）を AI 操作の目録が定める。MCP のツール名と同じ名前を持ち、bot はこれをツールとして呼ぶ |
 | Trash Retention Days | ゴミ箱保持日数 | ソフトデリート項目がハードデリートされるまでの日数。ユーザー設定。既定30日 |
 | Password Reset | パスワードリセット | メール経由のトークンで本人確認し、新しいパスワードを設定する手続き |
 
@@ -135,7 +138,7 @@ export const User = {
 
 ### AiClientConnection
 
-OAuth 2.1 の認可フローでユーザーが AI クライアントに許可を与えた「認可の事実」。失効状態を直和型で表現する。
+ユーザーが AI クライアントに許可を与えた「認可の事実」。種類は `oauth`（OAuth 2.1 の認可フローで外部 AI クライアントに許可した）と `bot`（fog に内蔵された bot を有効化した）の2つで、失効状態を直和型で表現する。
 
 #### フィールド
 
@@ -145,35 +148,52 @@ OAuth 2.1 の認可フローでユーザーが AI クライアントに許可を
 |---|---|---|
 | id | `AiClientConnectionId` | required |
 | userId | `UserId` | required。許可を与えたユーザー（ID参照）。**値は所属する Durable Object の同一性そのものであり、行ごとの絞り込みには用いない**（domains/index.md「テナント分離」） |
-| clientName | `ClientName` | required。認可リクエストが名乗るクライアント表示名 |
 | connectedAt | `Date` | required。許可した日時 |
-| lastUsedAt | `Date \| null` | optional。この接続のトークンで最後に API が呼ばれた日時。未使用なら null |
+| lastUsedAt | `Date \| null` | optional。この接続が最後に使われた日時。進める時点は接続の種類で決まる（`recordUsage`）。未使用なら null |
 | createdAtResetVersion | `number` | required。**作成時点の `resetVersion`**（後述の `AccountStore`）。リセット完了時の自動失効の射程を決める材料で、生成後は変わらない |
 | version | `number` | required。OCC 用。生成時 0 |
 | createdAt | `Date` | required |
 | updatedAt | `Date` | required |
 
+種類ごとの部分（`AiClientConnectionOrigin`。`kind` で分けた直和）:
+
+| kind | clientName の型 | 制約 |
+|---|---|---|
+| `oauth` | `ClientName` | 認可リクエストが名乗るクライアント表示名 |
+| `bot` | `"fog bot"`（リテラル型） | 固定 |
+
 判別可能ユニオン:
 
 ```ts
+export type AiClientConnectionOrigin =
+  | Readonly<{ kind: "oauth"; clientName: ClientName }>
+  | Readonly<{ kind: "bot"; clientName: "fog bot" }>;
+
+export type AiClientConnectionKind = AiClientConnectionOrigin["kind"];
+
 export type ActiveAiClientConnection = AiClientConnectionBase &
+  AiClientConnectionOrigin &
   Readonly<{ status: "active" }>;
 
 export type RevokedAiClientConnection = AiClientConnectionBase &
+  AiClientConnectionOrigin &
   Readonly<{ status: "revoked"; revokedAt: Date }>;
 
 export type AiClientConnection =
   | ActiveAiClientConnection
   | RevokedAiClientConnection;
+
+/** 有効な bot 接続。bot のツール実行の Actor の組み立てに使う（domains/bot.md「BotActor」） */
+export type ActiveBotConnection = Extract<ActiveAiClientConnection, { kind: "bot" }>;
 ```
 
-`revokedAt` は `revoked` 状態にのみ存在する（「active なのに revokedAt を持つ」状態を型で排除）。
+`revokedAt` は `revoked` 状態にのみ存在する（「active なのに revokedAt を持つ」状態を型で排除）。`kind: "bot"` の `clientName` は `"fog bot"` だけである（bot 接続に任意の表示名を持たせる状態を型で排除）。
 
 #### 振る舞い
 
 ```ts
 export const AiClientConnection = {
-  /** 認可画面で「許可する」が押されたときに生成（S-AC-05） */
+  /** 認可画面で「許可する」が押されたときに生成（S-AC-05）。kind は "oauth" */
   create: (
     params: {
       id: string;
@@ -183,6 +203,16 @@ export const AiClientConnection = {
     },
     now: Date,
   ): ActiveAiClientConnection;
+
+  /** bot の有効化で生成。kind は "bot" */
+  createBot: (
+    params: {
+      id: string;
+      userId: UserId;
+      createdAtResetVersion: number;   // 呼び出し時点の AccountStore の resetVersion
+    },
+    now: Date,
+  ): ActiveBotConnection;
 
   /**
    * 接続の失効（S-AC-06）。active のみ受け付ける（失効済みの再失効は型エラー）。
@@ -194,8 +224,10 @@ export const AiClientConnection = {
   ): RevokedAiClientConnection;
 
   /**
-   * 最終利用日時の更新。AI からの API 呼び出しの認可検証時にアダプター経由で呼ばれる。
-   * active のみ（失効済み接続で API は呼べないため）。
+   * 最終利用日時の更新。呼ばれる時点は接続の種類で決まる。
+   * - oauth: トークンが API 呼び出しの認可検証を通ったとき（認可ミドルウェアがアダプター経由で呼ぶ）。
+   * - bot: bot ドメインが定める時点（domains/bot.md「bot 接続を要する操作」）。
+   * active のみ（失効済み接続は認可を通らないため）。
    */
   recordUsage: (
     connection: ActiveAiClientConnection,
@@ -204,22 +236,27 @@ export const AiClientConnection = {
 };
 ```
 
-- `recordUsage` の永続化は `TransactionalRepository.save`（OCC）には乗せない。並行する AI API 呼び出し同士で `lastUsedAt` 更新が `OPTIMISTIC_LOCK_FAILURE` を起こし得るためで、専用リポジトリメソッド `AiClientConnectionRepository.recordUsage`（後述）による**ベストエフォートの単独更新**とする。更新に失敗しても本処理（API 呼び出し自体）は継続し、並行呼び出し間は後勝ちでよい
+- `recordUsage` の永続化は `TransactionalRepository.save`（OCC）には乗せない。並行する利用同士で `lastUsedAt` 更新が `OPTIMISTIC_LOCK_FAILURE` を起こし得るためで、専用リポジトリメソッド `AiClientConnectionRepository.recordUsage`（後述）による**ベストエフォートの単独更新**とする
 
 #### 不変条件
 
-- `status: "revoked"` は終端状態。失効した接続を再有効化することはできない。再利用したい場合は新しい認可フローで新しい接続を作る（S-AC-06 エッジケース。`revoke` が `ActiveAiClientConnection` しか受けないことで型保証）
+- `status: "revoked"` は終端状態。失効した接続を再有効化することはできない。再利用したい場合は新しい認可フローで新しい接続を作る（S-AC-06 エッジケース。`revoke` が `ActiveAiClientConnection` しか受けないことで型保証）。**bot 接続も同じで、止まった bot は `enableBot` が新しい接続を作って再開する**
+- `kind` は生成時に固定され、以後の遷移で書き換わらない
+- **有効な bot 接続（`kind: "bot"` かつ `status: "active"`）は同時に高々1つである。** 担保するのは `enableBot` で、`findActiveBot()` が `null` であることを確かめてから `insert` する（確認と書き込みは同じトランザクションの中にあり、ユーザー単位で直列化される）。DB の部分一意索引は防衛線であり、違反は `SystemError(DatabaseError)` になる（[database/index.md](../database/index.md) の `ai_client_connections`）
+- 失効の規則（個別の失効・すべて失効・リセット完了時の自動失効・PITR 復旧時の全件失効）は種類を区別しない。bot 接続にも同じ規則がそのまま掛かり、bot だけの失効規則は無い
+- **接続が与えるスコープは種類を問わず `AiScope` である。** bot 接続も `ai` スコープであり、bot が実行できるのは AI 操作の目録の操作だけである（domains/index.md「権限の非対称性」）
 - `createdAtResetVersion` は生成時に固定され、以後の遷移で書き換わらない。**リセット完了を契機とする自動失効の対象は `createdAtResetVersion` が前進前の `resetVersion` と等しい接続だけ**であり、それより後に作られた接続は残る（通常のパスワード変更では `resetVersion` が動かないので対象が空になる）
 - `lastUsedAt` は `connectedAt` 以降の日時（`recordUsage` が単調に進める）
 - 失効済み接続に紐づくトークンでの API 呼び出しは認可エラーになる。この判定はアダプター（認可ミドルウェア）が `AiClientConnectionRepository.findActiveById` の結果に基づいて行う
+- **bot はトークンを持たない。** bot の入口は認証済みセッションに加えて、`AiClientConnectionRepository.findActiveBot` が有効な bot 接続を返すことをリクエストごとに確かめる。返さなければ、bot 接続を要する操作（domains/bot.md「bot 接続を要する操作」）は認可エラーになる
 
 #### ライフサイクル
 
 ```
-（認可フローで「許可する」）─→ active ─ revoke ─→ revoked（終端）
+（認可フローで「許可する」／bot の有効化）─→ active ─ revoke ─→ revoked（終端）
 ```
 
-- 生成: OAuth 認可画面での許可（S-AC-05）。「拒否する」の場合は接続エンティティを一切作らない（拒否の事実はドメインに残さず、アダプターがプロトコル上の拒否応答を返すのみ）
+- 生成: `oauth` は OAuth 認可画面での許可（S-AC-05）。「拒否する」の場合は接続エンティティを一切作らない（拒否の事実はドメインに残さず、アダプターがプロトコル上の拒否応答を返すのみ）。`bot` は `enableBot`（有効な bot 接続が無いときだけ作る）
 - 失効しても行は残す（設定画面の一覧に「解除済み」を出すかは UI の判断だが、監査可能性のため事実は保持する）
 
 ## 値オブジェクト
@@ -312,7 +349,7 @@ export type UserActor = Readonly<{
 export type AiClientActor = Readonly<{
   kind: "aiClient";
   userId: UserId;                        // 代理される人間ユーザー
-  connectionId: AiClientConnectionId;    // どの接続（トークン識別）か
+  connectionId: AiClientConnectionId;    // どの接続か（外部 AI クライアントはトークン識別、bot は有効な bot 接続）
   clientName: ClientName;               // リビジョン表示用のスナップショット
 }>;
 
@@ -322,6 +359,7 @@ export type Actor = UserActor | AiClientActor;
 - バリデーション: 構成する各値オブジェクトの生成時バリデーションに委ねる。`Actor.user(userId)` / `Actor.aiClient(userId, connectionId, clientName)` のファクトリを提供する
 - 等価性: `kind` と全フィールドの一致
 - `clientName` をスナップショットとして持つのは、リビジョン履歴の「どのAIが」表示（S-AI-04）を接続エンティティへの再問い合わせなしに成立させるため。接続が失効・改名されても当時の名前で記録が残る
+- **`clientName` は接続の `clientName` をそのまま写すとは限らない。** `oauth` の接続では接続の `clientName` を写す。**`bot` の接続では、ツール呼び出しを含む発言のプロバイダ・モデルから bot ドメインが組み立てた `fog bot · {プロバイダ表示名} · {モデル名}` を入れる**（domains/bot.md「BotActor」）。プロバイダ・モデルは bot の概念なので、組み立ては identity に置かない（identity は bot に依存しない）。リビジョンの「誰が」に bot と使ったプロバイダ・モデルが残る
 
 ### TokenScope
 
@@ -351,11 +389,55 @@ export const TokenScope = {
 };
 ```
 
-- ハードデリート・ゴミ箱・履歴系のユースケース（trash / memo / knowledge の ★ ユースケース）の排除は二層で保証する。方針は「型で守れるところは型で守り、残りは配線分離」:
-  - **型による強制（`actor` を入力に持つ ★ ユースケース）**: editMemo / rollbackMemo / editDocument / rollbackDocument 等、人間 UI 専用で `actor` を入力に持つユースケースは、入力 DTO の `actor` の型を `Actor` ではなく `UserActor`（`{ kind: "user" }` バリアント）に限定して定義する。`AiClientActor`（AiScope 由来の主体）を渡すことは型エラーであり、実行時チェックに依存しない
-  - **配線分離 + 認可の許可リスト（`actor` を入力に持たない ★ ユースケース）**: listTrash / restore 系 / hardDeleteTrashItem / emptyTrash / listMemoRevisions / diff 系 / getTopic 等の読み取り・削除系は、AI 側 presentation（MCP / REST）に配線しないことで構造的に排除する。加えて AI トークンの認可ミドルウェアは、AiScope の許可ユースケース列挙（許可リスト方式）にこれらを含めない
-- `Actor` との対応は固定: `UserActor` ⇔ `HumanScope`、`AiClientActor` ⇔ `AiScope`。この導出はアダプター（認証・認可ミドルウェア）が行う
-- MCP / REST API の presentation 層には ai スコープのユースケースしか配線しない（application 層のユースケース公開範囲による構造的表現。→ domains/index.md 横断事項）。上記の二層で「AI が何をしてもハードデリート・ゴミ箱・履歴に到達できない」を保証する
+- `AiPermission` と AI 操作の種別の対応: 読み取りは `read`、書き込みと削除（ソフトデリート）は `write` である。ai スコープに `hardDelete` / `trash` / `history` は無い
+- `Actor` との対応は固定: `UserActor` ⇔ `HumanScope`、`AiClientActor` ⇔ `AiScope`
+- ハードデリート・ゴミ箱・履歴のユースケースを AI から排除する二層防壁（型による強制と、配線分離＋AI 操作の目録）と、AI 側の入口ごとの Actor の解決元は、domains/index.md「権限の非対称性」が定める
+
+### AiOperationCatalog（AI 操作の目録）
+
+AI クライアント（外部 AI クライアントと bot）に許された操作の全数と、その種別。**AI に許された操作の集合の定義はここにだけ置く。** MCP / REST の認可ミドルウェアの許可リスト、bot のツール呼び出しの名前とディスパッチ、承認の要否の判定に使う種別、会話の「常に許可」に入れられる名前の範囲は、どれもこの目録から導く（domains/index.md「権限の非対称性」「AI 操作の本体と入口」、domains/bot.md）。
+
+```ts
+export type AiOperationKind = "read" | "write" | "delete";
+
+/** 名前 → 種別。11種が全数 */
+export const AiOperationCatalog = {
+  search: "read",
+  get: "read",
+  list_topics: "read",
+  recent_memos: "read",
+  post_memo: "write",
+  update_memo: "write",
+  create_topic: "write",
+  update_topic: "write",
+  create_document: "write",
+  edit_document: "write",
+  delete: "delete",
+} as const satisfies Record<string, AiOperationKind>;
+
+export type AiOperationName = keyof typeof AiOperationCatalog;
+
+/** 種別で絞った名前の型。例: AiOperationNameOf<"write" | "delete"> */
+export type AiOperationNameOf<K extends AiOperationKind> = {
+  [N in AiOperationName]: (typeof AiOperationCatalog)[N] extends K ? N : never;
+}[AiOperationName];
+
+export const AiOperation = {
+  /** 目録に無い名前は BusinessRuleError(IdentityErrorCode.UnknownAiOperation) */
+  create: (name: string): AiOperationName;
+  kindOf: (name: AiOperationName): AiOperationKind;
+  /** 種別が K に含まれる名前ならその型に絞って返し、含まれなければ null */
+  narrow: <K extends AiOperationKind>(name: AiOperationName, kinds: readonly K[]): AiOperationNameOf<K> | null;
+  /** read → "read"、write / delete → "write" */
+  permissionOf: (name: AiOperationName): AiPermission;
+};
+```
+
+- **名前は MCP のツール名と同じである。** ハードデリート・ゴミ箱・履歴の操作は目録に無い（要件 4.5）
+- 種別 `delete` はソフトデリート（ゴミ箱へ移す）であり、権限としては `write` に含まれる
+- 目録が持つのは名前と種別だけである。名前から本体（memo / knowledge / search のユースケース）への対応と、各操作の説明・入力スキーマの原本は application 層に置き、目録の名前に従う（domains/index.md「AI 操作の本体と入口」）
+- AI 操作を足す・外すのは、この目録の1行の追加・削除である。許可リスト・ディスパッチャ・bot の承認の種別は名前の型から導くので、目録と食い違うと型エラーになる。会話に記録済みの名前は目録に縛らない（domains/bot.md「RecordedToolName / RecordedProvider」）ので、目録から操作を外しても過去の会話は読める。**限界: 名前の長さから数えた会話の行の予算（[database/index.md](../database/index.md)「会話の行サイズの予算」の `conversation_tool_calls.tool` と `conversations.always_allowed_tools`）は型から導けず、目録に長い名前や書き込み・削除の操作を足すときに合わせて直す**
+- 等価性: 名前の文字列一致
 
 ## ドメインサービス
 
@@ -622,22 +704,31 @@ export interface AiClientConnectionRepository {
   listByUserId(): readonly AiClientConnection[];
 
   /**
-   * active な接続のみ取得。API 呼び出しの認可検証（認可ミドルウェア）専用。
+   * active な接続のみ取得。外部 AI クライアント（oauth）のトークンによる API 呼び出しの認可検証（認可ミドルウェア）専用。
    * 失効済み・存在しない場合は null（呼び出し側で認可エラーに変換する）
    */
   findActiveById(id: AiClientConnectionId): Versioned<ActiveAiClientConnection> | null;
 
   /**
+   * 有効な bot 接続（kind: "bot" かつ status: "active"）を取得する。高々1件。
+   * 無ければ null（bot の入口が認可エラーに変換する。enableBot は作成の要否に使う）
+   */
+  findActiveBot(): Versioned<ActiveBotConnection> | null;
+
+  /**
    * 最終利用日時のベストエフォート更新（AiClientConnection.recordUsage の永続化用）。
    * OCC を伴わない単独 UPDATE（version は進めない）。並行呼び出しは後勝ち。
-   * 対象不在・失敗時も throw せず、呼び出し元の本処理（API 呼び出し）を失敗させない（ログのみ）
+   * 対象不在・失敗時も throw せず、呼び出し元の本処理（oauth は API 呼び出し、bot はツール呼び出しの記録）を失敗させない（ログのみ）
    */
   recordUsage(id: AiClientConnectionId, lastUsedAt: Date): void;
 }
 ```
 
-- **`findActiveById` は `userId` を取らない。** AI クライアントトークンは `userId` を自己完結で運ぶので、対象の Durable Object は呼び出し前に確定している。かつてこのメソッドが全ユーザー横断の PK 素引きだったのは、トークンから `userId` を引けなかったためである
+- **`findActiveById` は `userId` を取らない。** AI クライアントトークンは `userId` を自己完結で運ぶので、対象の Durable Object は呼び出し前に確定している
 - **失効の権威は本リポジトリが読む `status` である。** 失効を別ストアへ伝播させる経路は存在せず、次のリクエストのガードが直接読む
+- **`findActiveBot` はリクエストごとに読み、キャッシュしない**（bot の入口の判定。キャッシュは失効が効かない窓そのものである）。クエリ要件は「種類が `bot` かつ有効」の1条件で、結果は高々1件である
+- **`insert` は有効な bot 接続の一意性を確かめない。** 確かめるのは呼び出し側（`enableBot`）で、同じトランザクションの中で `findActiveBot()` が `null` であることを読んでから呼ぶ。2件目の有効な bot 接続を書こうとすると DB の部分一意索引で `SystemError(DatabaseError)` になる（正常系では到達しない）
+- `listByUserId` は種類を問わず全件を返す（bot 接続も接続一覧に種類つきで並ぶ）
 - エラーケース:
   - `save` の OCC 不一致 → `ConflictError("OPTIMISTIC_LOCK_FAILURE")`（例: 一覧画面の二重解除操作）
   - DB 例外 → `SystemError(DatabaseError)`
@@ -816,7 +907,7 @@ export function passwordResetRequestedDraft(input: {
 
 ## ユースケース（概要）
 
-詳細はユースケース設計フェーズで定義する。★ は Web UI 専用（human スコープのみに配線し、AI 側の presentation には存在させない）。identity のユースケースはすべて ★ である（AI クライアントが自分の認可を操作することはない）。
+詳細は [usecases/identity.md](../usecases/identity.md) が定める。★ は Web UI 専用（human スコープのみに配線し、AI 側の入口（MCP / REST / bot）には配線しない。AI 操作の目録に無い）。identity のユースケースはすべて ★ である（AI クライアントが自分の認可を操作することはない）。
 
 - ★ registerWithPassword — パスワードでアカウント登録（S-AC-01）。メール重複・パスワード要件・メール形式のエラーを含む。同一メールのクレデンシャルが既に存在する場合も `EMAIL_ALREADY_REGISTERED`（自動リンクしない）
 - ★ registerOrLoginWithSso — SSO でのログイン。初回は自動でアカウント作成（S-AC-02）。ただし IdP から得たメールが既存アカウントのものと一致する場合は自動リンクせず `EMAIL_ALREADY_REGISTERED` の明示エラーとし、UI はパスワードログインへの導線を示す。**スコープ外なのは「サインイン時の自動リンク」だけ**であり、利用者が設定画面から明示的に開始する SSO 連携の追加は `linkSsoCredential` が担う
@@ -825,10 +916,11 @@ export function passwordResetRequestedDraft(input: {
 - ★ requestPasswordReset — リセット依頼。トークン発行とメール送信。登録有無を明かさない（S-AC-07）。**SSO 専用アカウント（メールのクレデンシャルがログイン手段になっていない）にはトークンを発行せずメールも送らない**（未登録メールと同じ扱い。判定は「クレデンシャルの有無」ではなく「パスワードの検証材料の有無」で行う）。レスポンスはいずれの場合も「登録されていれば送信された」旨のみとし、登録有無・認証方式を明かさない（S-AC-07 の情報漏えい防止と同じ扱い）
 - ★ executePasswordReset — リセット実行。トークン検証・消費と新パスワード設定（S-AC-07）。トークン検証後の対象クレデンシャルが万一パスワードの検証材料を持たない場合は、防衛的に `BusinessRuleError(IdentityErrorCode.PasswordNotSupported)` とする（requestPasswordReset が SSO 専用アカウントにトークンを発行しないため、正常運用ではこの分岐に到達しない）
 - ★ changePassword — ログイン中のパスワード変更。現在パスワードの照合を伴う。パスワードのクレデンシャルを持つアカウントのみ（S-AC-07）
-- ★ approveAiClientAuthorization — OAuth 認可の許可。AiClientConnection を作成する（S-AC-05）
+- ★ approveAiClientAuthorization — OAuth 認可の許可。種類 `oauth` の AiClientConnection を作成する（S-AC-05）
 - ★ denyAiClientAuthorization — OAuth 認可の拒否。接続は作らず、拒否をアダプターへ伝える（S-AC-05 異常系）
-- ★ listAiClientConnections — 接続済み AI クライアントの一覧（S-AC-06）
-- ★ revokeAllAiClientConnections — active な接続をすべて失効させる（リセット完了画面の必須導線。pages P-03）。`revokeAiClientConnection` を一覧の全件へ適用する形だが、部分失敗の扱い（記録して続行し、全体を中断しない）を持つので独立したユースケースとして定義する
+- ★ listAiClientConnections — 接続済み AI クライアントの一覧（S-AC-06）。各接続の種類（`oauth` / `bot`）と最終利用日時を含む
+- ★ enableBot — bot の有効化。`findActiveBot()` が `null` なら `AiClientConnection.createBot` で新しい bot 接続を作り、あれば何もしない。失効した bot 接続を戻さない（pages P-15）
+- ★ revokeAllAiClientConnections — active な接続を種類を問わずすべて失効させる（bot 接続を含む。リセット完了画面の必須導線。pages P-03）。`revokeAiClientConnection` を一覧の全件へ適用する形だが、部分失敗の扱い（記録して続行し、全体を中断しない）を持つので独立したユースケースとして定義する
 - ★ linkSsoCredential — SSO 連携の追加（pages P-13。S-AC-02 エッジケース）。`User.addCredential` の遷移と、認証情報側の予約獲得・確定、`CredentialLocatorStore` への逆引き記録からなる手続きである。追加できるのは `kind: "sso"` の要素だけで、**`unlinkSsoCredential` が解除する対象を作る唯一の経路**である。`sessionEpoch` は進めない
 - ★ unlinkSsoCredential — SSO 連携の解除（pages P-03 / P-13）。`User.removeCredential` の遷移と、`CredentialLocatorStore` / 認証情報側の写像の除去からなる手続きである。対象が `kind: "sso"` であることと、最後のログイン手段でないことをドメイン側で検査する
 - ★ revokeAiClientConnection — 接続の失効（S-AC-06）。対象 `connectionId` は設定画面からの外部入力だが、引くのは自分の Durable Object の中だけなので `AiClientConnectionRepository.findById(connectionId)` で足りる。不在は NotFound（到達可能性による構造的保証。ユースケース側の `connection.userId` 照合は不要）。取得結果が active なら `AiClientConnection.revoke` → `save`

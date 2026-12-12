@@ -16,5 +16,5 @@
 | — | `baseRevisionNumber: 0` で取得する | `BusinessRuleError(InvalidRevisionNumber)`（境界値: 1 未満） | |
 | — | `targetRevisionNumber` に負数・非整数（`1.5`）を指定する | `BusinessRuleError(InvalidRevisionNumber)` | |
 | — | `memoId` を空文字で取得する | バリデーションエラー（`MemoId.create` の非空制約） | |
-| — | AI トークンで本ユースケース相当の操作を試みる | 到達不可（履歴閲覧は人間UI専用。公開範囲とトークンスコープで構造的に排除） | |
+| — | AI トークンで本ユースケース相当の操作を試みる | 到達不可（履歴閲覧は人間UI専用。AI 操作の目録に無く、AI 側の入口（MCP / REST / bot）から届かない。domains/index.md「権限の非対称性」） | |
 | — | DB 例外が発生する | `SystemError(DatabaseError)` | |

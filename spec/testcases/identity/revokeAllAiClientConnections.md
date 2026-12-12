@@ -12,3 +12,4 @@
 | 前回の実行で `failedCount: 1` が返っている | もう一度すべて失効させる | 既に失効した接続は対象に現れず、残件だけが消化される（再実行で収束する） | |
 | `AiClientConnectionRepository.listByUserId` で DB 例外が発生する | すべて失効させる | `SystemError`。一覧が取れないので1件も失効しない | |
 | — | `userId` に空文字・空白のみを指定して実行する | `BusinessRuleError`（`UserId.create` 生成時バリデーション）。接続は失効しない | |
+| 外部 AI クライアントの active な接続2件と、active な bot 接続1件を保有する | すべて失効させる | bot 接続を含む3件すべてが `revoked` になり、`revokedCount: 3` / `failedCount: 0` が返る。以後 `startConversation` は `ForbiddenError("BOT_NOT_ENABLED")` になる | |

@@ -4,7 +4,7 @@
 
 共通事項:
 
-- **公開面**: identity のユースケースは**すべて人間UI（★）専用**である。human スコープのみに配線し、AI 側の presentation（MCP / REST API）には存在させない（AI クライアントが自分の認可を操作することはない）
+- **公開面**: identity のユースケースは**すべて人間UI（★）専用**である。human スコープのみに配線し、AI 側の入口（MCP / REST / bot）には配線しない。AI 操作の目録に無い（AI クライアントが自分の認可を操作することはない）
 - **セッション・OAuth プロトコルの責務分界**: セッションの生成・破棄・Cookie 管理、OAuth 2.1 のプロトコル詳細（認可コード、PKCE、トークン発行・検証・失効反映、リダイレクト）はすべて**アダプター/presentation 層の責務**。ユースケースは「認可の事実の記録」「認証情報の照合」などドメイン操作のオーケストレーションに限定する
 - 各ユースケースは `ServiceArgs<TInput>` で `container`（`clock` / `idGenerator` / **認証情報側とユーザー単位設定側の Durable Object へ届くためのゲートウェイ** / 各ポート / **ポートでも時計でも ID 生成器でもない運用値**）と `input` を受け取る。`now` / 新規 `id` はユースケース冒頭で解決し、ドメイン内では生成しない
 - **トランザクション境界は Durable Object の中にある。** 以降の処理フローに現れる `unitOfWorkProvider.run` は「**その DO の中で1つの `transactionSync` として確定する**」ことを表す記法であり、request Worker 側のユースケースがその Provider を握っていることを意味しない — ユースケースが持つのは上のゲートウェイ越しの**呼び出しの順序**であって、`run` を開くのは呼ばれた DO の RPC エントリの側である。**ゲートウェイの面はプリミティブだけを運ぶ**（ブランド型は structured clone を越えない。値オブジェクトの組み直しが入力検証の2点目であり、RPC hop は第3の点ではない）。**canonical から写像行の座標を導くのはこのゲートウェイの側である** — 写像鍵は request Worker にしか配布されないので、DO 側は導出済みの座標を受け取る（[domains/identity.md](../domains/identity.md)「契約を満たす実装の形」）
@@ -270,7 +270,7 @@ IdP との認証フロー（リダイレクト・トークン交換・メール�
    1. `AccountStore.advanceSessionEpoch()` で**セッションの世代を進める**（既存セッションは次のリクエストで失効する。**リセットは侵害からの復旧手順なので、侵害者のセッションをここで切る**）
    2. `CredentialLocatorStore.advanceCredentialVersion(credentialId)` で対象クレデンシャルの世代を進める（**進めた後の値が返り、手順7の昇格（`promoteVerifier`）は認証情報側の `credentialVersion` をこの戻り値へ揃える** — 版の採番を単一カウンタに線形化するため。domains/identity.md。到達性検査が通り続けるようにする）
    3. `AccountStore.advanceResetVersion()` で**リセット世代を進める**。戻り値は**前進後**の値なので、失効の射程となる前進前の値はそこから導く（**`AccountStore.find()` で読み直さない** — 読み直しと前進を分けると並行実行で射程がずれる。domains/identity.md）
-   4. `AiClientConnectionRepository.listByUserId()` から `status: "active"` かつ `createdAtResetVersion` が前進前の値と等しい接続を絞り、対象ごとに `findById` → `AiClientConnection.revoke` → `AiClientConnectionRepository.save` を同じトランザクションで実行する。**条件付き一括失効の専用メソッドは置かない** — 対象は前回のリセット完了以降に作られた分だけで件数が小さいためである
+   4. `AiClientConnectionRepository.listByUserId()` から `status: "active"` かつ `createdAtResetVersion` が前進前の値と等しい接続を**種類（`oauth` / `bot`）を問わず**絞り、対象ごとに `findById` → `AiClientConnection.revoke` → `AiClientConnectionRepository.save` を同じトランザクションで実行する。**条件付き一括失効の専用メソッドは置かない** — 対象は前回のリセット完了以降に作られた分だけで件数が小さいためである
 7. 認証情報側で新しい検証材料を正本へ昇格させる（`promoteVerifier`）
 8. `userId` を返す
 
@@ -398,11 +398,50 @@ OAuth 認可画面で「拒否する」が押されたときの処理（S-AC-05 
 
 なし。
 
+## enableBot
+
+### 概要
+
+bot を有効にする（S-BT-01。pages P-15）。有効な bot 接続が無ければ、種類 `bot` の `AiClientConnection` を新しく作る。あれば何もしない。**失効した bot 接続を戻さない** — 止まった bot は新しい接続で再開する（domains/identity.md「AiClientConnection」）。作った接続は接続一覧に種類 `bot` で並び、既存の失効の規則（個別・すべて・リセット完了時の自動失効・PITR 復旧時の全件失効）がそのまま掛かる。
+
+公開面: ★ 人間UI専用（bot の画面から呼ぶ）。bot 自身はこのユースケースを呼べない（AI 操作の目録に含まれない。domains/identity.md「AiOperationCatalog」）
+
+### 入力DTO
+
+| フィールド | 型 | 必須 | バリデーション |
+|---|---|---|---|
+| userId | `string` | required | セッション由来の信頼済み ID |
+
+### 出力DTO
+
+| フィールド | 型 |
+|---|---|
+| result | `"enabled" \| "alreadyEnabled"`（既に有効な bot 接続があり何も書かなかったら `alreadyEnabled`） |
+| connectionId | `string`（有効な bot 接続の ID） |
+
+### 処理フロー
+
+1. `now` / 新規 ID を解決し、`UserId.create(input.userId)` で値オブジェクトを構築する
+2. `unitOfWorkProvider.run` 内で:
+   1. `AiClientConnectionRepository.findActiveBot()` を読む。非 null なら何も書かずに `alreadyEnabled` を返す
+   2. `AccountStore.find()` から現在の `resetVersion` を読み、`AiClientConnection.createBot({ id, userId, createdAtResetVersion }, now)` で `ActiveBotConnection` を得る（作成時点のリセット世代を写すのは approveAiClientAuthorization と同じ理由）
+   3. 同じトランザクションで `AiClientConnectionRepository.insert(connection)`
+3. `enabled` と `connectionId` を返す
+
+**有効な bot 接続が高々1つであることは、手順 2-i の確認と 2-iii の書き込みが同じ `transactionSync` にあることで担保する。** 部分一意索引 `acc_active_bot_uq` は防衛線である（[database/index.md](../database/index.md)）。
+
+### エラーケース
+
+| 条件 | エラー |
+|---|---|
+| 有効な bot 接続の部分一意索引違反（正常系では到達しない） | `SystemError(DatabaseError)` |
+| DB 例外 | `SystemError` |
+
 ## listAiClientConnections
 
 ### 概要
 
-ユーザーの AI クライアント接続の一覧を返す（S-AC-06）。設定画面（pages P-13）の「接続済みAIクライアント」表示と、**リセット完了画面（pages P-03）の必須導線の接続一覧**に使う。失効済み接続も事実として返す（一覧に出すかは UI の判断）。
+ユーザーの AI クライアント接続の一覧を返す（S-AC-06）。設定画面（pages P-13）の「接続済みAIクライアント」表示と、**リセット完了画面（pages P-03）の必須導線の接続一覧**に使う。失効済み接続も事実として返す（一覧に出すかは UI の判断）。**bot 接続も種類つきで同じ一覧に並ぶ**（`listByUserId` は種類を問わず全件を返す）。
 
 公開面: ★ 人間UI専用
 
@@ -423,10 +462,11 @@ OAuth 認可画面で「拒否する」が押されたときの処理（S-AC-05 
 | フィールド | 型 |
 |---|---|
 | connectionId | `string` |
-| clientName | `string` |
+| kind | `"oauth" \| "bot"`（外部 AI クライアント / bot） |
+| clientName | `string`（`bot` は固定の `fog bot`） |
 | status | `"active" \| "revoked"` |
 | connectedAt | `Date` |
-| lastUsedAt | `Date \| null` |
+| lastUsedAt | `Date \| null`（この接続が最後に使われた日時。進める時点は domains/identity.md の `AiClientConnection.recordUsage`。未使用なら null） |
 | revokedAt | `Date \| null`（`status: "revoked"` のときのみ非 null） |
 
 ### 処理フロー
@@ -445,7 +485,7 @@ OAuth 認可画面で「拒否する」が押されたときの処理（S-AC-05 
 
 ### 概要
 
-AI クライアント接続を失効させる（S-AC-06）。以後そのクライアントのトークンは認可エラーになる。失効は不可逆で、再利用には新しい認可フロー（S-AC-05）が必要。
+AI クライアント接続を失効させる（S-AC-06）。以後そのクライアントのトークンは認可エラーになる。失効は不可逆で、再利用には新しい認可フロー（S-AC-05）が必要。**bot 接続も種類を区別せず同じ手順で失効する** — 以後 bot 接続を要する操作（[usecases/bot.md](./bot.md)「ユースケース一覧」）は `ForbiddenError("BOT_NOT_ENABLED")` になり、再開は `enableBot` が作る新しい接続で行う。
 
 **失効の権威は `ai_client_connections.status` そのものである。** 失効を別ストアへ伝播させる経路は持たず、**次のリクエストで対象 Durable Object 内のガードが直接読んで拒否する**。本ユースケースは失効状態の記録のみを担う。
 
@@ -483,7 +523,7 @@ AI クライアント接続を失効させる（S-AC-06）。以後そのクラ�
 
 ### 概要
 
-active な AI クライアント接続をすべて失効させる。**リセット完了画面の必須導線**であり（pages P-03）、自動失効が切らない接続（前回のリセット完了より前に持ち込まれたもの）を利用者の判断で切るための操作である。**呼び元は P-03 だけである** — 設定画面（P-13）は接続の単体解除しか持たない。
+active な AI クライアント接続を**種類（`oauth` / `bot`）を問わず**すべて失効させる（bot 接続を含む）。**リセット完了画面の必須導線**であり（pages P-03）、自動失効が切らない接続（前回のリセット完了より前に持ち込まれたもの）を利用者の判断で切るための操作である。**呼び元は P-03 だけである** — 設定画面（P-13）は接続の単体解除しか持たない。
 
 `revokeAiClientConnection` を一覧の全件へ適用した形だが、**部分失敗の扱いを持つ**ので独立したユースケースとして定義する（`emptyTrash` と同じ構成である）。
 

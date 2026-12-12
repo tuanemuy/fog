@@ -8,11 +8,12 @@ memo ドメインのユースケース定義。
 
 ## 共通事項
 
-- **公開面**: 各ユースケースに「人間UI ★ / AI API / 両方」を明記する。履歴閲覧（listMemoRevisions / diffMemoRevisions）・ロールバック（rollbackMemo）・タイムライン閲覧系は人間UI専用。AI に公開しないユースケースの排除は二層で保証する（domains/identity.md「TokenScope」、domains/index.md「権限の非対称性」）: `actor` を入力に持つ ★ ユースケースは `actor` の型を `UserActor` に限定して型エラーで排除し、`actor` を持たない ★ ユースケース（listMemoRevisions / diffMemoRevisions 等）は AI 側 presentation（MCP / REST）に配線しないこと（配線分離）＋ AI トークンの認可ミドルウェアの許可ユースケース列挙に含めないことで排除する
-- **操作主体**: `userId` は認証済みセッション（人間UI）または AI トークン（AI API）から解決済みの値を受ける。`actor`（リビジョンの「誰が」）は identity ドメインの `Actor` 型で、同じく認証コンテキストから解決済みの値を受ける。入力DTOには「外部から自由に指定できる値」としては現れない。人間UI専用（★）のユースケースでは `actor` を `Actor` の `UserActor` バリアント（`{ kind: "user" }`）に狭めて受け、`AiClientActor` を渡すことは型エラーとする（AI 側には別ユースケース post_memo / update_memo がある）
+- **公開面**: 各ユースケースに「人間UI ★ / AI API / 両方」を明記する。「AI API」は AI 側の入口（MCP / REST / bot）に配線することを指す。履歴閲覧（listMemoRevisions / diffMemoRevisions）・ロールバック（rollbackMemo）・タイムライン閲覧系は人間UI専用。★ を AI から排除する保証は domains/index.md「権限の非対称性」が定める（本ファイルでは editMemo / rollbackMemo が型による強制、`actor` を持たない ★ が配線分離と AI 操作の目録の対象である）
+- **操作主体**: `userId` と `actor`（リビジョンの「誰が」。identity ドメインの `Actor` 型）は、入口が解決済みの値を受ける。入力DTOには「外部から自由に指定できる値」としては現れない。人間UIの入口は認証済みセッションから解決し、AI 側の入口の解決元は domains/index.md「権限の非対称性」が定める。人間UI専用（★）のユースケースでは `actor` を `Actor` の `UserActor` バリアント（`{ kind: "user" }`）に狭めて受け、`AiClientActor` を渡すことは型エラーとする（AI 側には別ユースケース post_memo / update_memo がある）
+- **AI 操作の本体と入口**: 「AI API 用ユースケース」の各ユースケースは、domains/index.md「AI 操作の本体と入口」の本体として定義する。本体は `run` を開かず、入口が開いたスコープに乗る。AI 操作の名前（`get` / `delete` は `type` を含む）から本体への対応は [ai-operations.md](./ai-operations.md) が持つ
 - **テナント分離**: 外部入力の ID を受ける全ユースケースは、到達可能性（`userId` から選んだユーザー単位 Durable Object の中に他ユーザーの行が存在しないこと）により所有権が構造的に保証される。他ユーザーの ID は NotFound となる。以降、各ユースケースのエラーケースでは個別に再掲しない
 - **書き込みは同期コールバックで行う**: 永続化は `UnitOfWorkProvider.run` に渡す**同期**のコールバックの中で完結する（`await` を挟めない）。**(1) 業務データの書き込み、(2) FTS5 projection の更新、(3) `enqueueEvent` によるイベント行の追加、の3つを同じ `transactionSync` の中で一度に確定できる**（rollback すると3つとも巻き戻る）。検索インデックスの更新は同じコールバックの中の projection 更新として行う（domains/search.md「インデックスの維持」）。**memo のユースケースはイベントを1つも発行しない** — イベントを発行するユースケースの全数は [async/index.md](../async/index.md) が持つ
-- **now / id**: ユースケース冒頭で `container.clock.now()` / `container.idGenerator.next()` により解決する。ドメインは `new Date()` / ID 生成をしない
+- **now / id**: 人間UI専用（★）のユースケースは、冒頭で `container.clock.now()` / `container.idGenerator.next()` により解決する。AI 操作の本体は `now` と ID の採番元を入口から受ける（domains/index.md「AI 操作の本体と入口」）。ドメインは `new Date()` / ID 生成をしない
 - **DTO の型**: 出力DTOのフィールドはプリミティブ（string / number / boolean / Date）に射影する。ブランド VO・画面語彙は使わない
 - **MemoView（共通出力射影）**: `{ id: string; body: string; postedAt: Date; updatedAt: Date; latestRevisionNumber: number; version: number }`。`version` は人間UIの編集開始時に OCC トークンとして保持され、editMemo の `expectedVersion` になる
 - **ActorView（共通出力射影）**: `{ kind: "user" } | { kind: "aiClient"; clientName: string }`。identity の `Actor` からの判別可能ユニオンの射影（knowledge 側の actor 射影と同形）。AI クライアントによる編集をクライアント名で区別する（S-TL-05）。`kind: "user"` の表示名（例:「あなた」）は presentation の責務であり、射影は名前を持たない（`UserActor` は `userId` のみでユーザー表示名という属性を持たないため）。履歴一覧（listMemoRevisions）・差分（RevisionView）・編集競合（ConflictView.latestRevision）の各出力DTOの `actor` はすべてこの射影を用いる
@@ -340,7 +341,7 @@ RevisionView:
 | userId | string | 必須 | 認証コンテキストから解決済み |
 | memoId | string | 必須 | 非空（`MemoId.create`） |
 | targetRevisionNumber | number | 必須 | 1 以上の整数（`RevisionNumber.create`） |
-| actor | UserActor | 必須 | 認証コンテキストから解決済み（人間ユーザー）。`AiClientActor` を渡すことは型エラー（ロールバックは AI トークンのスコープに存在しない） |
+| actor | UserActor | 必須 | 認証コンテキストから解決済み（人間ユーザー）。`AiClientActor` を渡すことは型エラー（ロールバックは AI 操作の目録に無い） |
 
 - editMemo と異なり `expectedVersion` を受けない。ロールバックは履歴画面から「その時点の内容へ戻す」明示操作であり、直前の他者編集があっても対象リビジョンの内容に戻す意図は変わらない（新リビジョンとして積まれるため他者編集も履歴に残る）。競合警告は不要で、UoW 内の読み直しに対する OCC 保存のみで整合を守る
 
@@ -409,9 +410,9 @@ RevisionView:
 
 ---
 
-## AI API 用ユースケース（MCP / REST）
+## AI API 用ユースケース（MCP / REST / bot）
 
-`userId`・`actor` はいずれも AI クライアントのトークンから解決する（トークン失効・スコープ外は identity / プレゼンテーション境界で認可エラーとなり、本層には到達しない）。ゴミ箱内のメモは「存在しない」世界を貫く（S-AI-04。`findById` が active のみ返すことで構造的に実現）。
+`userId`・`actor` は AI 側の入口が解決する（解決元は domains/index.md「権限の非対称性」）。入口の認可を通らない呼び出しは本層に到達しない。各ユースケースは共通事項「AI 操作の本体と入口」の本体である。ゴミ箱内のメモは「存在しない」世界を貫く（S-AI-04。`findById` が active のみ返すことで構造的に実現）。
 
 ### post_memo（AI API）
 
@@ -423,9 +424,9 @@ AI がユーザーの代理でメモを投稿する（S-AI-01）。タイムス�
 
 | フィールド | 型 | 必須 | バリデーション |
 |---|---|---|---|
-| userId | string | 必須 | トークンから解決済み |
+| userId | string | 必須 | AI 側の入口が解決済み |
 | body | string | 必須 | 非空・10,000 文字以内（`MemoBody.create` が担保） |
-| actor | Actor | 必須 | トークンから解決済み（AI クライアント識別） |
+| actor | Actor | 必須 | AI 側の入口が解決済み（AI クライアント） |
 
 #### 出力DTO
 
@@ -435,7 +436,7 @@ AI がユーザーの代理でメモを投稿する（S-AI-01）。タイムス�
 
 #### 処理フロー
 
-postMemo と同一: `Memo.create` → UoW 内で `MemoRepository.insert` + `insertRevision` + 同一 `transactionSync` での projection 更新。人間UIとの差は `actor` の解決元（トークン）のみ。
+入口から受けた ID の採番元で `id` を採り、`Memo.create({ id, userId, body, actor }, now)`（`now` は入口から受ける）→ 入口が開いた UoW コンテキストの中で `MemoRepository.insert` + `insertRevision` + 同一 `transactionSync` での projection 更新。postMemo との差は、`actor` の解決元（AI 側の入口）と、`now` / ID を入口から受けることだけである。
 
 #### エラーケース
 
@@ -450,16 +451,16 @@ postMemo と同一: `Memo.create` → UoW 内で `MemoRepository.insert` + `inse
 
 AI によるメモの修正（S-AI-04）。**全文置換のみ**（パッチ非対応。ADR-006）。履歴は自動で積まれ、同一本文なら積まれない。trashed のメモは「存在しない」扱い。
 
-editMemo と異なり `expectedVersion` を受けない: AI は `get` で最新を取得してから全文を組み立てて渡す前提であり、警告 UI を持たないため、常に UoW 内で読み直した最新状態への適用とする（編集内容は新リビジョンとして積まれるため、並行編集があっても履歴で追跡・ロールバック可能。S-AI-04 手順 3）。
+editMemo と異なり `expectedVersion` を受けない: AI は `get` で最新を取得してから全文を組み立てて渡す前提であり、警告 UI を持たないため、常に同じスコープの中で読み直した最新状態への適用とする（編集内容は新リビジョンとして積まれるため、並行編集があっても履歴で追跡・ロールバック可能。S-AI-04 手順 3）。
 
 #### 入力DTO
 
 | フィールド | 型 | 必須 | バリデーション |
 |---|---|---|---|
-| userId | string | 必須 | トークンから解決済み |
+| userId | string | 必須 | AI 側の入口が解決済み |
 | memoId | string | 必須 | 非空（`MemoId.create`） |
 | body | string | 必須 | 非空・10,000 文字以内（全文。`MemoBody.create` が担保） |
-| actor | Actor | 必須 | トークンから解決済み |
+| actor | Actor | 必須 | AI 側の入口が解決済み |
 
 #### 出力DTO
 
@@ -470,12 +471,12 @@ editMemo と異なり `expectedVersion` を受けない: AI は `get` で最新�
 
 #### 処理フロー
 
-1. `now = clock.now()` を解決する
-2. UnitOfWork 内で:
-   1. `MemoRepository.findById(memoId)` で active なメモを OCC トークン付きで取得する。null なら `NotFoundError`（trashed・他ユーザー所有・不在を区別せず、ゴミ箱内の存在事実も漏らさない）
-   2. `Memo.edit(memo, { body, actor }, now)` を呼ぶ
-      - `newRevision: null` なら何も書かず `result: "unchanged"`
-      - 新リビジョンありなら `MemoRepository.save(memo, expectedVersionトークン)` + `MemoRepository.insertRevision(newRevision)` + 同一 `transactionSync` での projection 更新で `result: "saved"`
+入口が開いた UoW コンテキストの中で、入口から受けた `now` を使う:
+
+1. `MemoRepository.findById(memoId)` で active なメモを OCC トークン付きで取得する。null なら `NotFoundError`（trashed・他ユーザー所有・不在を区別せず、ゴミ箱内の存在事実も漏らさない）
+2. `Memo.edit(memo, { body, actor }, now)` を呼ぶ
+   - `newRevision: null` なら何も書かず `result: "unchanged"`
+   - 新リビジョンありなら `MemoRepository.save(memo, expectedVersionトークン)` + `MemoRepository.insertRevision(newRevision)` + 同一 `transactionSync` での projection 更新で `result: "saved"`
 
 #### エラーケース
 
@@ -483,7 +484,7 @@ editMemo と異なり `expectedVersion` を受けない: AI は `get` で最新�
 |---|---|
 | 対象が不在・trashed・他ユーザー所有 | `NotFoundError`（S-AI-04 異常系） |
 | 本文が空 / 10,000 文字超 | ビジネスルール違反 `BusinessRuleError(EmptyBody / BodyTooLong)` |
-| 同一 UoW 内の読み書き間で競合（レア） | `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。AI クライアントは再試行 |
+| 同一スコープ内の読み書き間で競合（レア） | `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。AI クライアントは再試行 |
 | DB 障害 | `SystemError(DatabaseError)` |
 
 ### recent_memos（AI API）
@@ -496,7 +497,7 @@ editMemo と異なり `expectedVersion` を受けない: AI は `get` で最新�
 
 | フィールド | 型 | 必須 | バリデーション |
 |---|---|---|---|
-| userId | string | 必須 | トークンから解決済み |
+| userId | string | 必須 | AI 側の入口が解決済み |
 | limit | number | 任意（既定 20） | 1〜100 の整数 |
 
 #### 出力DTO
@@ -525,13 +526,13 @@ editMemo と異なり `expectedVersion` を受けない: AI は `get` で最新�
 
 メモ全文の単体取得（S-AI-02。検索結果のスニペットから全文が必要になったとき、および update_memo で全文を組み立てる前提操作）。active のみ。
 
-種別ディスパッチ: AI の `get` ツールはメモ / ドキュメントを単一動詞で扱うため、MCP / REST の入力スキーマは `{ type: "memo" | "document"; id }` とする（`type` の語彙は search 結果の `type` と同じ。ID は不透明文字列であり、`type` なしでは判別できない）。presentation 層（MCP ツール / REST ハンドラ）が `type: "memo"` を本ユースケースへ、`type: "document"` を knowledge の `getDocument` へルーティングする。
+AI 操作の本体である（名前と振り分けは [ai-operations.md](./ai-operations.md)）。
 
 #### 入力DTO
 
 | フィールド | 型 | 必須 | バリデーション |
 |---|---|---|---|
-| userId | string | 必須 | トークンから解決済み |
+| userId | string | 必須 | AI 側の入口が解決済み |
 | memoId | string | 必須 | 非空（`MemoId.create`） |
 
 #### 出力DTO
@@ -558,13 +559,13 @@ editMemo と異なり `expectedVersion` を受けない: AI は `get` で最新�
 
 AI によるメモのソフトデリート（S-AI-05）。ソフトデリートのみで、ハードデリート・ゴミ箱操作の API は存在しない。復元は人間がゴミ箱から行う（trash ドメイン）。
 
-種別ディスパッチ: AI の `delete` ツールはメモ・ドキュメント・トピックを単一動詞で扱うため、MCP / REST の入力スキーマは `{ type: "memo" | "document" | "topic"; id }` とする（`type` の語彙は search 結果の `type` と同じ。ID は不透明文字列であり、`type` なしでは判別できない）。presentation 層（MCP ツール / REST ハンドラ）が `type: "memo"` を本ユースケース（softDeleteMemo 相当）へ、`type: "document"` を knowledge の `trashDocument`、`type: "topic"` を knowledge の `trashTopic` へルーティングする。本ユースケースはメモ対象の実体。
+AI 操作の本体である（名前と振り分けは [ai-operations.md](./ai-operations.md)）。
 
 #### 入力DTO
 
 | フィールド | 型 | 必須 | バリデーション |
 |---|---|---|---|
-| userId | string | 必須 | トークンから解決済み |
+| userId | string | 必須 | AI 側の入口が解決済み |
 | memoId | string | 必須 | 非空（`MemoId.create`） |
 
 #### 出力DTO
@@ -573,7 +574,7 @@ AI によるメモのソフトデリート（S-AI-05）。ソフトデリート�
 
 #### 処理フロー
 
-softDeleteMemo と同一（**保持日数の読み取りと `purgeAfter` の算出、および `purge-trash` の起床の投入を含む**）: UoW 内で `findById` → `UserSettingsRepository.find()` の `trashRetentionDays` から `RetentionPolicy.expiresAt(now, retentionDays)` を算出 → `Memo.softDelete(memo, purgeAfter, now)` → `save` → 同一 `transactionSync` での projection 更新 → 同一 `transactionSync` で `TrashQueryPort.findEarliestPurgeAfter()` を読み、現在予定されている起床より早ければ `enqueueJob` で `purge-trash` を投入する（**投入は早める方向にのみ効く**。domains/trash.md「保持期限」）。既に trashed のメモは `findById` が null を返すため NotFound（「ゴミ箱の中身は見えない」を貫く）。
+softDeleteMemo と同じ手順（**保持日数の読み取りと `purgeAfter` の算出、および `purge-trash` の起床の投入を含む**）を、入口が開いた UoW コンテキストの中で、入口から受けた `now` で行う: `findById` → `UserSettingsRepository.find()` の `trashRetentionDays` から `RetentionPolicy.expiresAt(now, retentionDays)` を算出 → `Memo.softDelete(memo, purgeAfter, now)` → `save` → 同一 `transactionSync` での projection 更新 → 同一 `transactionSync` で `TrashQueryPort.findEarliestPurgeAfter()` を読み、現在予定されている起床より早ければ `enqueueJob` で `purge-trash` を投入する（**投入は早める方向にのみ効く**。domains/trash.md「保持期限」）。既に trashed のメモは `findById` が null を返すため NotFound（「ゴミ箱の中身は見えない」を貫く）。
 
 #### エラーケース
 

@@ -239,7 +239,7 @@ export type MemoRevision = Readonly<{
 ### 参照する外部の値オブジェクト
 
 - `UserId` — identity ドメイン
-- `Actor` — identity ドメイン（人間ユーザー / AIクライアントのトークン識別。リビジョンの「誰が」）
+- `Actor` — identity ドメイン（人間ユーザー / AIクライアント。リビジョンの「誰が」。AI クライアントの Actor の解決元は domains/index.md「権限の非対称性」）
 - `TrashRetentionDays` — identity ドメイン（`purgeAfter` の一括再計算の入力。算出規則は trash の `RetentionPolicy`）
 
 ## ドメインサービス
@@ -346,7 +346,7 @@ export interface MemoRepository {
 
 ## ユースケース（概要）
 
-詳細は Phase 4（ユースケース設計）で定義。列挙のみ。
+詳細は [usecases/memo.md](../usecases/memo.md) が定める。列挙のみ。
 
 外部入力の ID を受ける全ユースケース（get / 編集 / 履歴 / 削除系）に共通: 対象の所有権は到達可能性（ユーザー単位 Durable Object の中に他ユーザーの行が存在しないこと）により構造的に保証され、他ユーザーの ID は NotFound となる。ユースケースごとの所有権チェックは列挙しない（domains/index.md「テナント分離」）。
 
@@ -366,14 +366,16 @@ export interface MemoRepository {
 
 復元（restoreMemo）・ハードデリート（hardDeleteMemo）・保持期限の自動削除は trash ドメインのユースケースとして定義され、本ドメインの `Memo.restore` / `MemoRepository.hardDelete` を利用する（S-TR-02〜05）。
 
-### AI API 用（MCP / REST）
+### AI 操作の本体
+
+AI 側の入口（MCP / REST / bot）から AI 操作の本体として呼ばれるユースケース。AI に許された操作の集合は domains/identity.md「AiOperationCatalog」が、名前から本体への対応は [usecases/ai-operations.md](../usecases/ai-operations.md) が定める。
 
 | ユースケース | 概要 | 備考 |
 |---|---|---|
-| post_memo | メモの投稿。Actor は AI クライアントのトークン識別から解決 | S-AI-01 |
+| post_memo | メモの投稿。Actor は AI 側の入口が解決する（domains/index.md「権限の非対称性」） | S-AI-01 |
 | update_memo | メモの修正（**全文置換のみ**。履歴は自動で積まれる）。trashed は NotFound 扱い。requirements 4.3 の「原則パッチ」はドキュメント専用とし、メモはパッチ対象外（[ADR-006](../adr/006-memo-fulltext-update.md)） | S-AI-04 |
 | recent_memos | タイムライン直近の取得（findTimelinePage の keyword なし・`cursor: null`・`direction: "older"`） | S-AI-02 |
 | get | メモ全文の単体取得（active のみ）。パッチ編集の前提操作 | S-AI-02 |
 | delete | ソフトデリートのみ | S-AI-05 |
 
-AI 用に**公開しない**もの: ハードデリート・ゴミ箱操作（一覧・復元）・履歴閲覧・ロールバック（requirements 4.5）。二層で構造的に排除する（domains/identity.md「TokenScope」）: `actor` を入力に持つ ★ ユースケース（editMemo / rollbackMemo）は `actor` の型を `UserActor` に限定して型エラーで排除し、`actor` を持たない ★ ユースケース（履歴閲覧・削除系）は AI 側 presentation に配線しないこと（配線分離）＋ AI トークンの認可ミドルウェアの許可ユースケース列挙に含めないことで排除する。
+AI 用に**公開しない**もの: ハードデリート・ゴミ箱操作（一覧・復元）・履歴閲覧・ロールバック（requirements 4.5）。排除は domains/index.md「権限の非対称性」の二層防壁による（本ドメインでは editMemo / rollbackMemo が型による強制、履歴閲覧・削除系が配線分離と AI 操作の目録の対象である）。

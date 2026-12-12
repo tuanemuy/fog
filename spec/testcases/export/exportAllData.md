@@ -2,12 +2,12 @@
 
 [usecases/export.md](../../usecases/export.md) の exportAllData に対するテストケース。アーカイブ構成・スラッグ規則・frontmatter は [domains/export.md](../../domains/export.md)、エクスポート範囲は ADR-002、ハードデリート済み出典の扱いは ADR-003 に従う。
 
-**実行位置の前提。** `ExportSourceReader.readAll` はユーザー単位 Durable Object の中の**1回の `transactionSync`** で完結し、その1回で全データの一貫したスナップショットを読み出す。`ExportRenderer.render` と `ArchiveWriter.write` は request Worker で回る（単一スレッドの Durable Object を長い CPU 仕事で占有させないため）。**1回のエクスポートで返せる総バイト数には上限があり、超過は拒否する。**
+**実行位置の前提。** `ExportSourceReader.readAll` はユーザー単位 Durable Object の中の**1回の `transactionSync`** で完結し、その1回でエクスポート範囲のデータの一貫したスナップショットを読み出す。`ExportRenderer.render` と `ArchiveWriter.write` は request Worker で回る（単一スレッドの Durable Object を長い CPU 仕事で占有させないため）。**1回のエクスポートで返せる総バイト数には上限があり、超過は拒否する。**
 
 | 前提条件 | 操作 | 期待結果 | 実装ステータス |
 |---|---|---|---|
 | メモ2件（`timezone` 基準で別日）・トピック1件（ドキュメント2件）が存在する | `timezone: "Asia/Tokyo"` でエクスポートする | `filename: fog-export-YYYYMMDD.zip`（日付は `exportedAt` の Asia/Tokyo 表記）・`contentType: "application/zip"`・zip バイナリが返る。ルートは `fog-export-YYYYMMDD/` で、`index.md`・`memos/`（日別2ファイル）・`topics/{topic-slug}/`（`index.md` + ドキュメント2ファイル）を含む | |
-| 上記のアーカイブが生成済み | ルートの `index.md` を検査する | frontmatter は `type: manifest`・`exportedAt`（timezone のオフセット付き ISO 8601）・`timezone`・`counts`（memos: 2, topics: 1, documents: 2）。本文に対象範囲（完了済みトピックを含む・最新リビジョンのみ）と非対象（ゴミ箱・リビジョン履歴）の説明がある | |
+| 上記のアーカイブが生成済み | ルートの `index.md` を検査する | frontmatter は `type: manifest`・`exportedAt`（timezone のオフセット付き ISO 8601）・`timezone`・`counts`（memos: 2, topics: 1, documents: 2）。本文に対象範囲（完了済みトピックを含む・最新リビジョンのみ）と非対象（ゴミ箱・リビジョン履歴・bot との会話）の説明がある | |
 | `postedAt` が Asia/Tokyo で同日となるメモ3件が存在する（うち2件は同一分） | エクスポートし `memos/YYYY-MM-DD.md` を検査する | 1ファイルに3メモが `postedAt` 昇順で並ぶ。見出しは `## HH:mm (memoId)` で、同一分の2件もそれぞれ別見出し・それぞれの ID。本文は最新リビジョンがそのまま（エスケープなし）出力される | |
 | UTC では同日・Asia/Tokyo では別日となる `postedAt` のメモ2件が存在する（例: 14:00Z と 16:00Z） | `timezone: "Asia/Tokyo"` でエクスポートする | 日別グルーピングが timezone 基準で行われ、2件は別の日別ファイル（例: `2026-07-01.md` と `2026-07-02.md`）に分かれる | |
 | 本文に `##` で始まる行を含むメモが存在する | エクスポートする | 本文はエスケープされずそのまま出力される（見出しとの衝突は許容仕様） | |
@@ -18,6 +18,7 @@
 | 出典メモがハードデリート済み（`ExportSourceReader` の契約により `sourceMemoIds` に ID が含まれない）のドキュメントが存在する | エクスポートする | 当該出典は `sources` にエントリ自体が出力されない（ADR-003）。出典が全てハードデリート済みなら `sources` は空で、ドキュメント本文には影響しない | |
 | `archived: true` の完了済みトピック（ドキュメント1件付き）が存在する | エクスポートする | 完了済みトピックもエクスポートに含まれ（ADR-002）、`index.md` の frontmatter に `archived: true` が出力される | |
 | ゴミ箱内のメモ・ドキュメント・トピック、および複数リビジョンを持つ項目が存在する（`ExportSourceReader` はゴミ箱除外・最新リビジョンのみを返す契約） | エクスポートする | ゴミ箱内の項目はアーカイブに現れず、各項目は最新リビジョンの内容のみ。リビジョン履歴はどこにも出力されない。マニフェストの counts もゴミ箱を除いた件数 | |
+| メモ1件と、そのメモを添えた bot との会話（ツールの出力にメモ本文を含む）が存在する | エクスポートする | アーカイブのどのファイルにも会話（メッセージ・ツールの入力と出力・要約）は現れず、マニフェストの counts にも会話の件数は無い（memos: 1） | |
 | ドキュメント0件のトピックが存在する | エクスポートする | `topics/{topic-slug}/index.md` は出力される（ドキュメント0件でも index.md は出す） | |
 | メモ・トピック・ドキュメントが全て0件（エッジケース: データなし） | エクスポートする | エラーにならない。`index.md`（counts すべて 0）のみを含む空アーカイブの zip が正常応答として返る。`memos/`・`topics/` ディレクトリは出力されない | |
 | メモ0件・トピックあり | エクスポートする | `memos/` は出力されず、`topics/` は出力される | |
@@ -42,6 +43,6 @@
 | `ExportSourceReader.readAll` で DB 障害が発生する | エクスポートする | `SystemError(DatabaseError)`。レンダリング・zip 化は行われない | |
 | `ArchiveWriter.write` で zip エンコードが失敗する | エクスポートする | `SystemError(ArchiveEncodingError)` | |
 | ユーザー A が認証済み、ユーザー B のデータが存在する（テナント分離） | ユーザー A としてエクスポートする | アーカイブにはユーザー A のデータのみが含まれる。他ユーザー ID を外部入力で指定する経路はない | |
-| AI トークンで認証している | exportAllData を呼び出す | 公開インターフェースに含まれず呼び出せない（Web UI 専用。人間セッション以外には公開されない） | |
+| AI トークンで認証している | exportAllData を呼び出す | 呼び出せない（Web UI 専用。AI 操作の目録に無く、AI 側の入口（MCP / REST / bot）には配線しない。domains/index.md「権限の非対称性」） | |
 | 読み出したデータの総バイト数が1回のエクスポートの上限を超える | エクスポートする | `SystemError` 系で拒否される。zip は生成されず、部分的なアーカイブも返らない（上限値そのものは実装側が持ち、実装の spike と運用設計で決まる） | |
 | 上限に収まるデータ量 | エクスポートする | 読み出しが Durable Object 内の1回の `transactionSync` で完結し、レンダリングと zip 化が request Worker で実行される。読み出し中に他の書き込みが挟まってもアーカイブの内容は一貫している | |

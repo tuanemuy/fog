@@ -109,7 +109,7 @@ cross-DO saga の前進ジョブが前進不能に達したときの**終端の�
 | `resume-signup` | Identity Directory（コーディネーター bucket） | `credential_locators` に対応行を持たない **`active` な孤児 mapping**（phase 3 の部分成功）/ 未昇格の **`reserved` 行**（phase 1b の途中）/ phase 2 が成功していれば**ログイン手段を持たない `active` アカウント**（phase 4 未了）/ コーディネーター予約行。**孤児 mapping と `reserved` 行は同じ bucket に同居しうる** | あり | S1〜S4 | 巻き戻し（放棄） | 含む | 同一 |
 | `resume-link` | User Data | **`active` な孤児 mapping**（手順3→4 の落下）/ **`reserved` 行**（手順2〜3）/ `phase != 'done'` の `operations` 行（`kind='link'`） | あり | L1〜L3 | 巻き戻し | 含む | 同一 |
 | `resume-credential-change` | Identity Directory | `change_state` が `NULL` でない mapping 行（`'pending'` = phase 2 未適用 / `'advanced'` = 適用済み）と、それに伴う `pending_verifier` / `change_origin` / `operation_id` | あり | C1 | 巻き戻し（`'pending'` のときだけ。`'advanced'` では前進のみ） | 含まない | 同一でない |
-| `finalize-withdrawal` | User Data | `account.status='deleting'` のまま mapping / `credential_locators` が残る | なし | — | 前進（**消すのはアカウントの到達性だけ** — 全世代の写像行、`credential_locators`、AI 接続の失効、交換済み認可コード、`caller_token` の抹消と `status='deleted'` / `deleted_at` の tombstone。メモ・トピック・ドキュメント・検索索引・`operations` は消さない） | — | — |
+| `finalize-withdrawal` | User Data | `account.status='deleting'` のまま mapping / `credential_locators` が残る | なし | — | 前進（**消すのはアカウントの到達性だけ** — 全世代の写像行、`credential_locators`、AI 接続の失効、交換済み認可コード、`caller_token` の抹消と `status='deleted'` / `deleted_at` の tombstone。メモ・トピック・ドキュメント・検索索引・`operations`・bot の会話と設定は消さない） | — | — |
 | `sweep-orphan-mapping` | User Data | unlink の **`active` な孤児 mapping** / `phase != 'done'` の `operations` 行（`kind='unlink'`） | なし | — | 前進 | — | — |
 
 - **後始末を持たない2種は、前進そのものが回収である。** `finalize-withdrawal` は退会の削除の再試行、`sweep-orphan-mapping` は unlink の削除の再試行であり、**巻き戻す先が無い**（退会は不可逆な意思、unlink は User Data 側の削除が既に確定している）。前進不能が確定したら終端モードへ入らず、そのまま `poison` + operator へ落ちる
@@ -178,7 +178,7 @@ cross-DO saga の前進ジョブが前進不能に達したときの**終端の�
 
 ## 後始末が使う RPC エントリ（全数）
 
-**2本でこれが全数である。** どちらも saga の内部エントリであり、operator 専用 maintenance 経路には属さない（operator 経路の全数は database/index.md が持つ）。migration ゲートは従来どおり両方の先頭に掛かる。
+**2本でこれが全数である。** どちらも saga の内部エントリであり、operator 専用 maintenance 経路には属さない（operator 経路の全数は database/index.md が持つ）。migration ゲートは両方の先頭に掛かる。
 
 | エントリ | 宛先 | 使う段 | ガード | 応答 |
 |---|---|---|---|---|
@@ -314,12 +314,12 @@ cross-DO saga の前進ジョブが前進不能に達したときの**終端の�
 
 - **射程は User Data DO だけである。Identity Directory bucket の初期化分岐に制限は掛けない。** 制限が要るのは**名前の空間が利用者入力から導かれ、上限を持たない側だけ**だからである — User Data DO の locator は `userId` から導かれるので、署名済みセッションを作れる主体は任意個の DO を実体化できる。一方 bucket の名前は `dir:g{世代}:b{番号}` で、番号は keyring の `bucketCount` で有界かつ利用者入力から独立なので、**空の bucket が無制限に作られる経路が構造的に無い**（初回デプロイ後の最初の予約・最初の `claimWindow` がその bucket を初期化するのは正常系そのものである）。**この射程を書かずに「全エントリ」と読むと、どの bucket も一度も初期化できなくなり、登録もリセット依頼も成立しない**
 - **User Data DO の**他の全エントリは、未初期化の DO（`_meta` の行が無い）に対して**1行も書かずに fail closed で戻る**（**既定の応答の種別は `SystemError` である**。「epoch 不一致と同じ扱い」は倒す向きの説明であって応答の種別ではない）
-- **既定の応答には例外が2群あり、これが全数である。** **(a) ゲートを通らない診断エントリ**（`read-schema-version` / `list-bucket-user-ids`）は従来どおり未初期化を未初期化として返す（書かない）。**(b) `abandon-account` はゲートを通ったうえで、未初期化を `nothing-to-abandon` という分岐名で返す**（上の「`abandon-account` の評価順序」の (1)）。**(b) が無いと、phase 2 を一度も成功させずに終端した新規登録 saga の後始末が構造的に全滅する** — 後始末は「進めない」を失敗と読んではならないので、`SystemError` を受けると恒久的に再試行し、回収できる残渣まで巻き添えにして `poison` へ落ちる
-- **初期化分岐だけは、`initialize-account` の業務書き込み（`account` / `user_settings`）と同じ `transactionSync` で確定する。** 移行分岐は従来どおりゲート自身のトランザクションで確定し、本体の成否に依存させない（既存の断定を維持する）。**分ける理由は、本体が落ちたときに DO が0バイトへ戻らなければ回収経路の無い空 DO が残るからである**
+- **既定の応答には例外が2群あり、これが全数である。** **(a) ゲートを通らない診断エントリ**（`read-schema-version` / `list-bucket-user-ids`）は未初期化を未初期化として返す（書かない）。**(b) `abandon-account` はゲートを通ったうえで、未初期化を `nothing-to-abandon` という分岐名で返す**（上の「`abandon-account` の評価順序」の (1)）。**(b) が無いと、phase 2 を一度も成功させずに終端した新規登録 saga の後始末が構造的に全滅する** — 後始末は「進めない」を失敗と読んではならないので、`SystemError` を受けると恒久的に再試行し、回収できる残渣まで巻き添えにして `poison` へ落ちる
+- **初期化分岐だけは、`initialize-account` の業務書き込み（`account` / `user_settings`）と同じ `transactionSync` で確定する。** 移行分岐はゲート自身のトランザクションで確定し、本体の成否に依存させない。**分ける理由は、本体が落ちたときに DO が0バイトへ戻らなければ回収経路の無い空 DO が残るからである**
 - **回収経路を持てないことが、防ぎ方で閉じる理由である。** 空 DO は `credential_mappings` に行を持たないので `list-bucket-user-ids` から到達できず、**DO の内部 ID から `userId` へは戻せない**（既存の断定）。したがって発見の口が構造的に存在せず、**掃除ジョブを設計しても対象を列挙できない**
 - **「正しく署名された・存在しない `userId` のセッションで空の User Data DO が作られる」という実測挙動への回答:**
   - **正しく署名された・存在しない `userId` のセッションでは空 DO が作られない。** 初期化分岐が走らないので0バイトのままである
-  - **退会完了後の cookie も DO を作らない。** 退会は tombstone（`account.status='deleted'`）を残す設計なので DO は初期化済みであり、従来どおり epoch ガードが拒否する。**「`finalize-withdrawal` が消したはずの DO が空で復活する」は、退会が tombstone を残す限り起きない** — 起きるとしたら退会の完走が `account` 行ごと消している場合であり、それは `spec/database/index.md` の `account` 表の規定（退会後も非 PII の tombstone としてこの行が残る）に反する
+  - **退会完了後の cookie も DO を作らない。** 退会は tombstone（`account.status='deleted'`）を残す設計なので DO は初期化済みであり、epoch ガードが拒否する。**「`finalize-withdrawal` が消したはずの DO が空で復活する」は、退会が tombstone を残す限り起きない** — 起きるとしたら退会の完走が `account` 行ごと消している場合であり、それは `spec/database/index.md` の `account` 表の規定（退会後も非 PII の tombstone としてこの行が残る）に反する
   - **作られてしまった空 DO を回収する経路は持たない**（上のとおり発見の口が無い）。**「許容して次の退会完走で消す」も採らない** — 退会は tombstone を残すので「消す」経路がそもそも無い
 - **後始末との関係。** S2 の `abandon-account` は未初期化の DO へ発行されうる（phase 2 が一度も成功していない saga の終端）。初期化分岐が走らないので**空 DO は作られず**、応答は `nothing-to-abandon` になる（上の例外2群の (b)）。**後始末が空 DO を作らないことは、この規則からの帰結であって後始末側の分岐ではない**（後始末は `saga_committed` を読まず、phase 2 の成否を自分で判定しない）
 
