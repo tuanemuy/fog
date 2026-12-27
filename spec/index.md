@@ -12,7 +12,7 @@
 | Phase 0: 準備 | 完了 | idea.md |
 | Phase 1: シナリオ設計 | 完了 | [scenario/index.md](./scenario/index.md)（account / timeline / document / search / trash / ai / bot / settings） |
 | Phase 2: ページ設計 | 完了 | [pages/index.md](./pages/index.md)（P-01〜P-15 の15画面） |
-| Phase 3: 技術設計 | 完了 | [domains/index.md](./domains/index.md)・spec/usecases/（[ai-operations.md](./usecases/ai-operations.md) を含む）・[database/index.md](./database/index.md)・[async/index.md](./async/index.md)・[rotation/index.md](./rotation/index.md)・[recovery/index.md](./recovery/index.md)・spec/testcases/（75ユースケース + bot のブラウザ側 2ファイル + async 1ファイル + rotation 1ファイル + recovery 1ファイル・1192ケース） |
+| Phase 3: 技術設計 | 完了 | [domains/index.md](./domains/index.md)・spec/usecases/（[ai-operations.md](./usecases/ai-operations.md) を含む）・[database/index.md](./database/index.md)・[async/index.md](./async/index.md)・[rotation/index.md](./rotation/index.md)・[recovery/index.md](./recovery/index.md)・spec/testcases/（75ユースケース + bot のブラウザ側 2ファイル + async 1ファイル + rotation 1ファイル + recovery 1ファイル・1250ケース） |
 | Phase 4: マニュアルテスト | 完了 | [manual-tests/index.md](./manual-tests/index.md)（8カテゴリ・327ケース） |
 | デザイン | 未着手 | — |
 
@@ -26,7 +26,7 @@
 - [async/index.md](./async/index.md) — 非同期実行の設計（3類型の判定規則と全数表の正本。同期実行 / Outbox event / local job）
 - [rotation/index.md](./rotation/index.md) — 鍵ローテーションの設計（写像鍵の移送とメール暗号鍵の再暗号化。手順・2世代並存の規則・不変条件の正本）
 - [recovery/index.md](./recovery/index.md) — cross-DO saga の終端と自動回収の設計（終端モード・kind 別の後始末の段・材料の寿命・operator 経路への受け渡し・不変条件の正本）
-- spec/testcases/ — テストケース定義（75ユースケース + bot のブラウザ側 2ファイル + async 1ファイル + rotation 1ファイル + recovery 1ファイル・1192ケース）
+- spec/testcases/ — テストケース定義（75ユースケース + bot のブラウザ側 2ファイル + async 1ファイル + rotation 1ファイル + recovery 1ファイル・1250ケース）
 - [manual-tests/index.md](./manual-tests/index.md) — マニュアルテスト（8カテゴリ・327ケース）
 - [handoff.md](./handoff.md) — 実装への申し送りと、残る反例（範囲ごとに閉じる）
 

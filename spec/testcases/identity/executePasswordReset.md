@@ -17,6 +17,7 @@
 | トークンは有効だが、指すユーザーが削除等で不在 | リセットを実行する | `NotFoundError("USER_NOT_FOUND")` | |
 | トークンが指すクレデンシャルがパスワードの検証材料を持たない（エッジケース: 正常運用では到達しない防衛的分岐） | リセットを実行する | `BusinessRuleError(IdentityErrorCode.PasswordNotSupported)`。パスワードは設定されない | |
 | トークン検証後、書き込みまでの間に同一クレデンシャルが別経路から更新されている | リセットを実行する | `ConflictError("OPTIMISTIC_LOCK_FAILURE")` | |
+| ユーザー単位設定側の世代の前進が確定したあと、昇格の前に別のリセットが同じクレデンシャルの変更を差し替えた | リセットを実行する | `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。このリセットの新パスワードではログインできず、セッションは確立されない | |
 | `PasswordHasher.hash` が失敗する | リセットを実行する | `SystemError` | |
 | `PasswordResetTokenPort.verifyAndConsume` がストア障害で失敗する | リセットを実行する | `SystemError` | |
 | 認証情報側の書き込みで DB 例外が発生する | リセットを実行する | `SystemError`。トランザクションはロールバックされ、検証材料は差し替わらない | |

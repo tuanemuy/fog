@@ -11,8 +11,8 @@
 - **bot 接続**: 要否は下の「ユースケース一覧」の列だけが定める（規則は domains/bot.md「bot 接続を要する操作」）。要るユースケースは、書き込みと同じ UoW スコープの最初に `AiClientConnectionRepository.findActiveBot()` を読み、`null` なら何も書かずに `ForbiddenError("BOT_NOT_ENABLED")` を返す。結果をキャッシュしない。以降の各ユースケースのエラーケースでは、この認可エラーを個別に再掲しない
 - **実行位置とトランザクション境界**: 会話・bot 設定・bot 接続はどれも User Data DO にある。各ユースケースは DO の中で `UnitOfWorkProvider.run` を開き、**同期**のコールバックの中で完結する（`await` を挟めない）。`run` を入れ子にしない。request Worker 側は認証済みセッションから `userId` を解決して DO を選ぶだけで、DO の面はプリミティブだけを運ぶ（値オブジェクトは DO の中で組み直す）
 - **イベント・ジョブ**: bot が定めるイベント・ジョブは無い。ツールとして呼ぶ AI 操作の投入（`delete` の `purge-trash`）はその AI 操作の投入点であり、[async/index.md](../async/index.md) の該当行のとおりである
-- **OCC**: 会話への書き込みはすべて `Conversation` のルートの `version` で直列化する（domains/bot.md「振る舞い」）。`expectedVersion` を受けるかは下の「ユースケース一覧」の列だけが定める。受けるユースケースは、UoW 内で会話を読んだ直後、ほかの判定（ツール呼び出し・メッセージの不在、記録済みの状態を返すか、承認待ちか）より前に、`findById` が返した `version` と照合し、違えば何も書かずに `ConflictError("OPTIMISTIC_LOCK_FAILURE")` を返す。ブラウザが渡す値は domains/bot.md「1周の進み方」の直列化の規則が定める。競合したらブラウザは会話を読み直す。リトライはしない。`recordToolCallFailure` が受けないのは、同じ RPC の要求の中で、照合を済ませた実行のユースケースのあとに呼ばれるからである
-- **冪等**: ツール呼び出しの ID はサーバーが `appendAssistantMessage` で採番して返す。クライアントは冪等キーを作らない。ツール呼び出しへの実行・承認・拒否・失敗の記録は、この ID と `ToolCallProgress`（domains/bot.md）の判定で冪等になる。実行・承認・拒否が記録済みの状態を返す（`replayed: true`）のは `expectedVersion` の照合を通ったときだけで、その応答の `version` は要求の `expectedVersion` と同じである。応答を失って再送した要求は照合で `ConflictError` になり、読み直した会話に記録済みの結果が見える。**`startConversation` は冪等でない**（照合する会話がまだ無い）。応答を失ったブラウザは `listConversations` を読み直して作られたかを確かめ、作られていなければ送り直す。件数上限による削除は作成と同じスコープなので、作られていなければ削除も起きていない
+- **OCC**: 会話への書き込みはすべて `Conversation` のルートの `version` で直列化する（domains/bot.md「振る舞い」）。`expectedVersion` を受けるかは下の「ユースケース一覧」の列だけが定める。受けるユースケースは、UoW 内で会話を読んだ直後、ほかの判定（ツール呼び出し・メッセージの不在、記録済みの状態を返すか、承認待ちか）より前に、`findById` が返した `version` と照合し、違えば何も書かずに `ConflictError("OPTIMISTIC_LOCK_FAILURE")` を返す。ブラウザが渡す値は domains/bot.md「1周の進み方」の直列化の規則が定める。競合したらブラウザは会話を読み直す。リトライはしない。`recordToolCallFailure` が受けないのは、照合を済ませた実行のスコープと、ほかの要求を挟まずに続けて行うからである（「ツール実行の業務エラーの記録」）
+- **冪等**: ツール呼び出しの ID はサーバーが `appendAssistantMessage` で採番して返す。クライアントは冪等キーを作らない。ツール呼び出しへの実行・承認・拒否は、この ID と `ToolCallProgress`（domains/bot.md）の判定で冪等になる。実行・承認・拒否が記録済みの状態を返す（`replayed: true`）のは `expectedVersion` の照合を通ったときだけで、その応答の `version` は要求の `expectedVersion` と同じである。応答を失って再送した要求は照合で `ConflictError` になり、読み直した会話に記録済みの結果が見える。**`startConversation` は冪等でない**（照合する会話がまだ無い）。応答を失ったブラウザは `listConversations` を読み直して作られたかを確かめ、作られていなければ送り直す。件数上限による削除は作成と同じスコープなので、作られていなければ削除も起きていない
 - **now / id**: `container.clock.now()` / `container.idGenerator.next()` をユースケース冒頭で解決してドメインへ渡す
 - **テナント分離**: 外部入力の ID（`conversationId` / `messageId` / `toolCallId` / `attachedMemoId`）は自分の Durable Object の中だけで引く。他ユーザーの ID は不在として NotFound になる。以降のエラーケースでは個別に再掲しない
 - **入力検証**: transport 境界（サーバー関数の `inputValidator`）で形を検証し、値オブジェクトの構築で業務の規則を検証する。ツール呼び出しの入力スキーマへの適合は、`appendAssistantMessage` の transport 境界で確かめる（domains/index.md「AI 操作の本体と入口」。境界が渡す形は本ファイルの appendAssistantMessage）。実行する時点では記録済みの入力を再水和する（[ai-operations.md](./ai-operations.md)「記録済みの入力の再水和」）
@@ -22,14 +22,17 @@
 
 ### 共通出力射影
 
-- **ConversationHeaderView**: `{ conversationId: string; title: string | null; firstUserMessageHead: string; alwaysAllowedTools: string[]; messageCount: number; updatedAt: Date; createdAt: Date; version: number }`。`title: null` は未命名で、画面は代わりに `firstUserMessageHead` を出す。`firstUserMessageHead` は最初の利用者メッセージの本文の先頭 `FIRST_MESSAGE_HEAD_LENGTH` 文字である。これを返すユースケースは射影の段で `ConversationRepository.findFirstUserMessageHead(conversationId, FIRST_MESSAGE_HEAD_LENGTH)` を読む（書き込むユースケースは、書いたあとに同じ UoW の中で読む）。`updatedAt` は最終更新
+**射影の段でリポジトリやディスパッチャを読むもの（`firstUserMessageHead`・`referencedItems`・添付）は、`run` のコールバックの中で読む。** 書き込むユースケースは、書いたあとに同じ `run` の中で読む。各ユースケースの手順の「射影して返す」は、読んだ値を出力DTOの形に写すことを指す
+
+- **ConversationHeaderView**: `{ conversationId: string; title: string | null; firstUserMessageHead: string; alwaysAllowedTools: string[]; messageCount: number; updatedAt: Date; createdAt: Date; version: number }`。`title: null` は未命名で、画面は代わりに `firstUserMessageHead` を出す。`firstUserMessageHead` は最初の利用者メッセージの本文の先頭 `FIRST_MESSAGE_HEAD_LENGTH` 文字である。これを返すユースケースは射影の段で `ConversationRepository.findFirstUserMessageHead(conversationId, FIRST_MESSAGE_HEAD_LENGTH)` を読む。`updatedAt` は最終更新
 - **ConversationDigestView**: `{ text: string; coversThroughSeq: number; provider: string; model: string; createdAt: Date }`
 - **MessageView**: 判別可能ユニオン
   - `{ role: "user"; messageId: string; seq: number; text: string; attachment: AttachmentView | null; createdAt: Date }`（`attachment` を持ちうるのは seq 1 だけ）
   - `{ role: "assistant"; messageId: string; seq: number; text: string; provider: string; model: string; completion: "complete" | "stopped"; toolCalls: ToolCallView[]; createdAt: Date }`
 - **AttachmentView**: `{ memoId: string; memo: { body: string; postedAt: Date } | null }`。`memo: null` は「削除されたメモ」（ゴミ箱内・ハードデリート済み）
 - **ToolCallView**: `{ toolCallId: string; ordinal: number; tool: string; input: string; requestedAt: Date; state: ToolCallStateView }`。`input` は記録した JSON（承認カードの表示とモデルへの組み立てに使う）
-- **ToolCallStateView**: `{ status: "requested" } | { status: "awaitingApproval" } | { status: "completed"; output: { content: string; truncated: boolean }; settledAt: Date } | { status: "failed"; error: { kind: string; code: string; message: string }; settledAt: Date } | { status: "rejected"; reason: string | null; settledAt: Date } | { status: "cancelled"; settledAt: Date }`
+- **ToolCallStateView**: `{ status: "requested" } | { status: "awaitingApproval"; referencedItems: ReferencedItem[] } | { status: "completed"; output: { content: string; truncated: boolean }; settledAt: Date } | { status: "failed"; error: { kind: string; code: string; message: string }; settledAt: Date } | { status: "rejected"; reason: string | null; settledAt: Date } | { status: "cancelled"; settledAt: Date }`
+- **`referencedItems`**: 射影の段で、`ToolCallProgress.awaitingOperation` が返した操作で記録済みの入力を `decodeRecordedInput` で再水和し、ディスパッチャの `readReferencedItems` で読む（[ai-operations.md](./ai-operations.md)「入力が指す項目の読み方」）。返すたびにその時点の値で読み、記録しない。操作が `null`（名前が目録に無い）か、入力が現在の入力スキーマに合わなければ空である
 - **ToolCallResultView**: `{ conversation: ConversationHeaderView; toolCall: ToolCallView; replayed: boolean }`。`replayed` は何も書かずに記録済みの状態を返したときに真。ツール呼び出しへの実行・承認・拒否・失敗の記録が共通に返す
 - **BotSettingsView**: `{ approvalMode: "askEveryWrite" | "askDeletesOnly" | "neverAsk"; systemPrompt: { kind: "default" } | { kind: "custom"; text: string; basedOnGuidanceRevision: number }; guidance: { revision: number; text: string }; defaultUpdated: boolean; previousGuidance: { revision: number; text: string } | null; version: number }`。`guidance` は現在の AI ガイダンス（既定のシステムプロンプト）。`previousGuidance` は `defaultUpdated` が真のときだけ非 null で、設定した文の元になった改訂の本文（差分の材料）
 
@@ -67,6 +70,7 @@ bot の有効化（`enableBot`）は identity のユースケースである（[
 
 - RPC 入口はユースケースが投げたエラーを `toSerialized()` で直列化し、`classifyToolCallFailure`（下記）で分類する
 - 値が返ったときだけ、実行のスコープが終わったあとに `recordToolCallFailure({ conversationId, toolCallId, error, alwaysAllow })` を呼び、その結果を成功の封筒で返す。`alwaysAllow` は `approveBotToolCall` から来たときはその入力の `alwaysAllow`、`executeBotToolCall` から来たときは偽である
+- **RPC 入口は、実行のスコープ・分類・失敗の記録のスコープを、`await` を挟まずに続けて行う。** Durable Object は同期の処理のあいだにほかの要求を実行しないので、2つのスコープのあいだに別の画面の書き込みは入らない。失敗の記録が見る会話とツール呼び出しは、実行のスコープが照合したときの状態のままである
 - `null` が返ったときは、直列化したエラーをそのまま失敗の封筒で返す。AI 操作は結果を出していないので、ツール呼び出しは終端せず変わらない
 - `recordToolCallFailure` に渡す `error` は DO の中で直列化したサーバー由来の値であり、外部入力ではない。`recordToolCallFailure` 自身が投げたエラーは、ほかのユースケースと同じく失敗の封筒で返す
 
@@ -199,11 +203,12 @@ export function classifyToolCallFailure(
 2. `ConversationRepository.findDigest(conversationId)` で要約を読む
 3. `ConversationRepository.listMessagePage(conversationId, { beforeSeq, limit })` でページを読む
 4. ページに添付つきのメッセージ（seq 1）が含まれていれば、`MemoRepository.findById` で active なメモを読んで添付を解決する。`null` なら `memo: null`（「削除されたメモ」）
-5. 射影して返す
+5. ページに承認待ちのツール呼び出しが含まれていれば、`referencedItems` を読む（「共通出力射影」）
+6. 射影して返す
 
 ### トランザクション境界
 
-- UnitOfWork: 不要（読み取りのみ）
+- UnitOfWork: 必要（読み取りのみで、何も書かない）。`readReferencedItems` が UoW コンテキストを受けるため、手順 1〜5 を1つの `run` の中で行う
 
 ### エラーケース
 
@@ -348,7 +353,7 @@ export function classifyToolCallFailure(
    5. `replay` なら、何も書かずに記録済みの状態を返す（`replayed: true`）
    6. `unknownOperation` なら `ToolCallTransition.fail(current, ToolCallError.unknownOperation(), now)` → `saveToolCallState` → `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)`。AI 操作は呼ばない
    7. `awaitApproval` / `execute` なら、記録済みの入力を `decodeRecordedInput(operation, toolCall.input)` で再水和する（[ai-operations.md](./ai-operations.md)「記録済みの入力の再水和」）。`violates` なら `ToolCallTransition.fail(current, ToolCallError.invalidInput(violation), now)` → `saveToolCallState` → `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)`。AI 操作は呼ばず、承認待ちにもしない
-   8. `awaitApproval` なら、ディスパッチャの `observeTarget` に再水和した入力を渡して照合する対象の見え方を読み（[ai-operations.md](./ai-operations.md)「承認待ちで照合する対象の読み方」）、`ToolCallTransition.awaitApproval(current, observedTarget)` → `saveToolCallState` → `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)`
+   8. `awaitApproval` なら、ディスパッチャの `observeTarget` に再水和した入力を渡して照合する対象の `version` を読み（入力が指す項目が見つからなければ投げる。[ai-operations.md](./ai-operations.md)「承認待ちで照合する対象の読み方」）、`ToolCallTransition.awaitApproval(current, observedTargetVersion)` → `saveToolCallState` → `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)`
    9. `execute` なら「実行」（下記）を行う
 3. 射影して返す
 
@@ -406,7 +411,7 @@ export function classifyToolCallFailure(
    3. `alwaysAllow` が真なら `Conversation.allowAlways(conversation, toolCall.tool, now)`
    4. `unknownOperation` なら `ToolCallTransition.fail(current, ToolCallError.unknownOperation(), now)` → `saveToolCallState` → `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)` して返す。AI 操作は呼ばない
    5. `approve` なら、記録済みの入力を `decodeRecordedInput(operation, toolCall.input)` で再水和する。`violates` なら `ToolCallTransition.fail(current, ToolCallError.invalidInput(violation), now)` → `saveToolCallState` → `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)` して返す。AI 操作は呼ばない
-   6. ディスパッチャの `observeTarget` に再水和した入力を渡して対象の現在の見え方を読み、`ToolCallProgress.checkObservedTarget(current, 現在の version)`（`absent` なら `null`）が `changed` なら `ToolCallTransition.fail(current, ToolCallError.targetChanged(), now)` → `saveToolCallState` → `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)` して返す。AI 操作は呼ばない
+   6. ディスパッチャの `observeTarget` に再水和した入力を渡して対象の現在の `version` を読み（入力が指す項目が見つからなければ投げる）、`ToolCallProgress.checkObservedTarget(current, 現在の version)` が `changed` なら `ToolCallTransition.fail(current, ToolCallError.targetChanged(), now)` → `saveToolCallState` → `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)` して返す。AI 操作は呼ばない
    7. executeBotToolCall の「実行」を行う
 3. 射影して返す
 
@@ -486,17 +491,16 @@ AI 操作の業務上の失敗を、ツール呼び出しの `failed` として�
 
 ### 出力DTO
 
-`ToolCallResultView`（`toolCall.state.status` は `failed`、または記録済みの終端）。
+`ToolCallResultView`（`toolCall.state.status` は `failed`、`replayed` は偽）。
 
 ### 処理フロー
 
 1. `now` を解決する
 2. `run` 内で:
    1. bot 接続を確かめ、有効な bot 接続 `connection` を得る
-   2. 会話とツール呼び出しを読む（executeBotToolCall と同じ。ただし `expectedVersion` を受けないので照合しない。実行のスコープは巻き戻っているので、状態は実行前と同じか、別の画面が進めた後である）
-   3. `ToolCallProgress.decideFailureRecord` の結果が `replay` なら、何も書かずに記録済みの状態を返す（`replayed: true`）
-   4. `record` なら `ToolCallTransition.fail(current, error, now)` → `saveToolCallState`。`alwaysAllow` が真なら `Conversation.allowAlways(conversation, toolCall.tool, now)`。`Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)`
-   5. `AiClientConnectionRepository.recordUsage(connection.id, now)`（ベストエフォート）
+   2. 会話とツール呼び出しを読む（executeBotToolCall と同じ。ただし `expectedVersion` を受けないので照合しない）。ツール呼び出しは、実行を求められたときの `requested` か `awaitingApproval` のままである。会話かツール呼び出しが不在か、ツール呼び出しが終端していれば、呼び出し側の誤りとして `SystemError(DataIntegrityError)`
+   3. `ToolCallTransition.fail(current, error, now)` → `saveToolCallState`。`alwaysAllow` が真なら `Conversation.allowAlways(conversation, toolCall.tool, now)`。`Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)`
+   4. `AiClientConnectionRepository.recordUsage(connection.id, now)`（ベストエフォート）
 3. 射影して返す
 
 ### トランザクション境界
@@ -507,14 +511,14 @@ AI 操作の業務上の失敗を、ツール呼び出しの `failed` として�
 
 | 条件 | エラー |
 |---|---|
-| 会話・ツール呼び出しが不在（実行のあとに会話が消えた・巻き戻された） | `NotFoundError("CONVERSATION_NOT_FOUND" / "TOOL_CALL_NOT_FOUND")` |
+| 会話・ツール呼び出しが不在、またはツール呼び出しが終端している（呼び出し側の誤り。正常系では到達しない） | `SystemError(DataIntegrityError)` |
 | DB 障害 | `SystemError`（記録しない。ツール呼び出しは変わらない） |
 
 ## editUserMessage
 
 ### 概要
 
-利用者メッセージを編集する（S-BT-07）。`Conversation.editUserMessage` でそのメッセージ以降を巻き戻し、新しい本文の利用者メッセージを同じ `seq` に足す。要約の範囲が消えるなら要約も消す。消えた範囲で bot が fog に書いた内容は残る（巻き戻しの確認は presentation が行う）。
+利用者メッセージを編集する（S-BT-07）。`Conversation.editUserMessage` でそのメッセージ以降を巻き戻し、新しい本文の利用者メッセージを同じ `seq` に足す。要約の範囲が消えるなら要約も消す。消えた範囲で bot が fog に書いた内容は残る（巻き戻しの確認は domains/bot.md「1周の進み方」）。
 
 ### 入力DTO
 
@@ -543,7 +547,8 @@ AI 操作の業務上の失敗を、ツール呼び出しの `failed` として�
    3. `findDigestSummary(conversationId)` で要約の範囲を読む
    4. `Conversation.editUserMessage(conversation, target, digestSummary, { messageId, text }, now)`
    5. `removeMessagesFrom(conversationId, removeFromSeq)` → `insertMessage(message)`。`discardDigest` が真なら `removeDigest(conversationId)`。`ConversationRepository.save(conversation, token)`
-3. 射影して返す。新しいメッセージが添付を持つ（seq 1 を編集した）ときは、`MemoRepository.findById` で active なメモを読んで添付を解決し、`null` なら `memo: null` とする
+   6. 新しいメッセージが添付を持つ（seq 1 を編集した）ときは、`MemoRepository.findById` で active なメモを読んで添付を解決し、`null` なら `memo: null` とする
+3. 射影して返す
 
 ### トランザクション境界
 

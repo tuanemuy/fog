@@ -9,3 +9,4 @@
 | bot 接続が失効している | 改名する | 認可エラーにならず、改名される | |
 | 画面 A と画面 B が同じ会話を `version` 4 で読み、画面 A で次のメッセージを送った | 画面 B から `expectedVersion: 4` で改名する | `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。タイトルは変わらない | |
 | 会話がある | 空白だけのタイトルで改名する | `BusinessRuleError(EmptyConversationTitle)`。タイトルは変わらない | |
+| 会話がある | 長すぎるタイトルで改名する | `BusinessRuleError(ConversationTitleTooLong)`。タイトルは変わらない | |

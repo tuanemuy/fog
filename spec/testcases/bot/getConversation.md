@@ -4,7 +4,9 @@
 
 | 前提条件 | 操作 | 期待結果 | 実装ステータス |
 |---|---|---|---|
-| 会話が利用者メッセージ（seq 1）と bot の発言（seq 2。ツール呼び出し T0 `search` が `completed`、T1 `post_memo` が `awaitingApproval`）を持つ。要約は無い | 最新から取得する | 見出しと、`seq` 昇順の2件が返り、`digest: null`・`hasOlder: false`。T0 は `input`・`output`・`settledAt` を、T1 は `input` と `status: "awaitingApproval"` を持つ（再読み込み後に承認待ちから続けられる材料がそろう） | |
+| 会話が利用者メッセージ（seq 1）と bot の発言（seq 2。ツール呼び出し T0 `search` が `completed`、T1 `post_memo` が `awaitingApproval`）を持つ。要約は無い | 最新から取得する | 見出しと、`seq` 昇順の2件が返り、`digest: null`・`hasOlder: false`。T0 は `input`・`output`・`settledAt` を、T1 は `input` と `status: "awaitingApproval"`・空の `referencedItems` を持つ（再読み込み後に承認待ちから続けられる材料がそろう） | |
+| `awaitingApproval` のツール呼び出しが2件ある。T1 はメモ M（本文 `"本の感想"`）の `delete`、T2 はトピック P（`"読書"`）に M を出典として作る `create_document` | 取得し、続けて M をゴミ箱へ移してもう一度取得する | 1回目の `referencedItems` は、T1 が M の `bodyHead: "本の感想"`、T2 が P の `name: "読書"` と M の `bodyHead: "本の感想"` を持つ。2回目は、どちらも M の `bodyHead` が `null` になる | |
+| `awaitingApproval` のツール呼び出し T の名前が、記録のあとで目録から外れた | 取得する | 会話が返り、T の `referencedItems` は空である | |
 | メッセージが 6 件ある会話を `coversThroughSeq: 4` で圧縮した | 最新から取得する | `digest` は記録した本文・`coversThroughSeq: 4`・要約を作ったプロバイダ・モデルを持つ。`messages` は seq 1〜6 の6件のまま（要約で画面のメッセージは消えない） | |
 | メッセージが 120 件ある会話 | `limit: 50` で最新から取得し、続けて `beforeSeq: 71`・`limit: 50` で取得する | 1回目は seq 71〜120 が昇順で `hasOlder: true`、2回目は seq 21〜70 が昇順で `hasOlder: true` | |
 | 会話の `alwaysAllowedTools` に `post_memo` と `archive_memo` を記録したあと、`archive_memo` が目録から外れた | 取得する | 見出しの `alwaysAllowedTools` は `["post_memo"]` だけである | |

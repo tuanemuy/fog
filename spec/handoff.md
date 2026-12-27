@@ -24,18 +24,6 @@
 - 効く箇所: usecases/bot.md「ツール実行の業務エラーの記録（Durable Object の RPC 入口）」`classifyToolCallFailure`
 - 読み手の引用: 「会話の側の手順に `BotErrorCode` 以外のコードを投げる部品（`BotActor.forToolCall` が組み立てる identity の `ClientName` など）が加わったときや、AI 操作に重なるコードが足されたときに崩れる」
 
-### `streamTurn` の添付と `messages` の組み合わせ
-
-- 問い: `attachment` が `messages` と独立した引数なので、「`messages` が seq 1 を含まないのに `attachment` が非 null」「`attachment.memoId` が先頭の `FirstUserMessage` の添付と違う」を型が許す。添付の本文を `messages` の先頭に結びつけた直和にするか
-- 効く箇所: domains/bot.md「LlmProviderClient」の `streamTurn`
-- 読み手の引用: 「コメントで縛っている。それでも型の上では、次の2つが書ける」
-
-### 巻き戻しの確認に要る「消える範囲に bot の書き込みがあるか」の読み
-
-- 問い: 古いメッセージを編集・再生成する前に、消える範囲の `completed` の書き込み・削除のツール呼び出しを数える必要がある。ページの読みでは入力と出力（1件の発言でも数十 MB になりうる）まで読むことになる。件数を返す射影の読みを足すか、ページの読みで判定するか
-- 効く箇所: pages/index.md P-15「巻き戻しの確認」と domains/bot.md `ConversationRepository`
-- 読み手の引用: 「ページにはツールの入力と出力（1件の発言でも数十 MB になりうる）が含まれる」
-
 ### 1件の発言だけで RPC の大きさの上限を超えうる
 
 - 問い: ツール呼び出しが 16 件で入力・出力がどれも上限いっぱいだと、発言1件は約 36.8 MB になる。Workers の RPC の大きさの上限（読み手は 32 MiB と理解しているが未確認）を確かめ、超えるならページはツールの出力を含めずに返し、出力は別の読みで引くか
@@ -54,23 +42,11 @@
 - 効く箇所: pages/index.md P-15「保存の失敗」からの回復（ブラウザの実装）
 - 読み手の引用: 「応答を失ったブラウザは `listConversations` を読み直して作られたかを確かめ、作られていなければ送り直す」（usecases/bot.md「冪等」）
 
-### 自動・手動の圧縮で空白だけの要約が返ったとき
-
-- 問い: `compactConversation` が `EmptyDigest` で失敗したとき、ブラウザはプロバイダのエラーとして止まるか、自動の圧縮を飛ばして進むか
-- 効く箇所: domains/bot.md「ブラウザ側のエージェントループ」の「圧縮」
-- 読み手の引用: 「決まっているのは `DigestTooLong`・`contextTooLong`・それ以外のプロバイダのエラー・停止だけ」
-
 ### モデルへ渡す添付メモの本文はいつの写しか
 
-- 問い: `streamTurn` の `attachment` は、会話を読んだ時点の本文か、モデルを呼ぶたびに読み直した最新か（bot が `update_memo` で添付のメモを書き換えたあとの周で違いが出る）
-- 効く箇所: ブラウザのループが `streamTurn` の `attachment` を組み立てるところ
+- 問い: `streamTurn` に渡す最初のメッセージの添付は、会話を読んだ時点の本文か、モデルを呼ぶたびに読み直した最新か（bot が `update_memo` で添付のメモを書き換えたあとの周で違いが出る）
+- 効く箇所: ブラウザのループが `streamTurn` の `messages` を組み立てるところ
 - 読み手の引用: 「`ToolCallResultView` は添付を返さないので、読み直さなければ古い本文が送られ続ける」
-
-### 巻き戻しの確認で数える「bot の書き込み」
-
-- 問い: 種別が書き込み・削除の `completed` のツール呼び出しを数えるか。`update_memo` が `unchanged`（何も書かなかった）で `completed` になったものも数えるか
-- 効く箇所: pages/index.md P-15「巻き戻しの確認」
-- 読み手の引用: 「`newRevision: null` なら何も書かず `result: "unchanged"`」（usecases/memo.md）
 
 ### `saveDigest` の会話の存在の担保
 
@@ -87,11 +63,6 @@
 - 問い: P-15 は会話に加えて、bot の設定（承認モード・システムプロンプト）・キーの登録・有効化を持つ。bot の設定を P-15 の下位画面に分けるか
 - 効く箇所: pages/index.md P-15
 
-### コンテキスト超過のあと、上限の大きいモデルへ切り替えたとき
-
-- 問い: 新しい側から入る分だけを送る条件 (2) は、同じ画面で文脈の上限が大きいモデルへ切り替えたあとも効くか
-- 効く箇所: domains/bot.md「ブラウザ側のエージェントループ」の「圧縮」(2)
-
 ### `getBotSettings` が bot の設定と bot が有効かの2つを返す
 
 - 問い: bot が有効か（identity の bot 接続の有無）を、identity 側の読みに分けるか
@@ -107,6 +78,91 @@
 - 問い: `Conversation.rewind` は、返事の最初でない bot の発言を指す要求を受けるか（ブラウザは返事の最初の発言を指す）
 - 効く箇所: domains/bot.md `Conversation.rewind`
 
+### 出力が無い AI 操作の結果を、何として記録するか
+
+- 問い: `delete` のメモ・ドキュメントは出力が無い（void）。`ToolCallOutput` に入れる文字列を何にするか
+- 効く箇所: usecases/bot.md executeBotToolCall の「実行」の記録
+
+### 一覧からの改名に渡す `version`
+
+- 問い: いま開いて進めている会話を一覧から改名するとき、一覧の古い `version` と、直前の応答の `version` のどちらを渡すか
+- 効く箇所: ブラウザの改名
+
+### ループがシステムプロンプトを読む時点
+
+- 問い: 開いたままの別の画面で設定を変えたとき、いつ読み直すか
+- 効く箇所: ブラウザのループの開始
+
+### rewindConversation の3行目の会話の形
+
+- 問い: `awaitingApproval` を持つ a2 が会話の最後の発言であると書くか
+- 効く箇所: testcases/bot/rewindConversation.md の3行目
+
+### 登録の確認に失敗して入力し直すとき、同意を求め直すか
+
+- 問い: 初めての登録では、同意はまだどこにも保存されていない
+- 効く箇所: キーの登録の画面
+
+### ログアウトの通信が失敗したとき、端末のキーを消すか
+
+- 問い: キーと前回選んだモデルを、サーバーの応答を待たずに消すか
+- 効く箇所: ブラウザのログアウトの操作
+
+### 本文が空のまま止めた bot の発言の送り方
+
+- 問い: 本文が届く前に止めたとき、空の発言を記録するか。記録するなら、次のモデル呼び出しで、空の発言をどう組み立てるか
+- 効く箇所: `streamTurn` の実装
+
+### 要約より後ろのメッセージが1ページに収まらないとき
+
+- 問い: `getConversation` の `limit` は 100 までである。ブラウザは文脈を組み立てる前に、要約の位置か会話の先頭まで読み足すか
+- 効く箇所: ブラウザのループが `streamTurn` の `messages` を組み立てるところ
+
+### `Conversation` の振る舞いがポートの射影型を受ける
+
+- 問い: `rewind` / `editUserMessage` / `compact` が受ける要約の形を、エンティティの側の型にするか
+- 効く箇所: domains/bot.md `Conversation`
+
+### モデル一覧の取得が、一部のプロバイダだけ失敗したとき
+
+- 問い: 複数のプロバイダのキーがあるとき、取得できたプロバイダのモデルだけを選択肢に出すか
+- 効く箇所: ブラウザのモデルの選択（domains/bot.md「ApiKeyStore」）
+
+### 形の合わない会話 ID を渡されたとき
+
+- 問い: getConversation は `ConversationId.create` の `BusinessRuleError` を返すか、不在と同じ `NotFoundError` にするか（画面はどちらも会話の一覧へ戻る）
+- 効く箇所: usecases/bot.md getConversation のエラーケース
+
+### 登録済みのキーで、会話に使えるモデルが0件になったとき
+
+- 問い: モデルを選び直すとき、許可リストで絞った結果が0件なら何を示すか（登録のときは登録を拒む）
+- 効く箇所: ブラウザのモデルの選択（domains/bot.md「ApiKeyStore」）
+
+### タイトルの生成・適用ができないとき
+
+- 問い: 生成に渡すメッセージの範囲をどこまでにし、文脈の上限を超えるときはどうするか。返事のモデルのキーがこの端末に無いとき、生成の失敗と同じに扱うか。`applyGeneratedTitle` がシステムエラー・通信の失敗で終わったとき、会話を読み直すか
+- 効く箇所: ブラウザのタイトルの生成と適用（domains/bot.md「1周の進み方」）
+
+### 書き込みが `BOT_NOT_ENABLED` になったあと、bot の設定を読み直すか
+
+- 問い: `getBotSettings` を読み直して「無効と分かっているあいだ」に入るか
+- 効く箇所: ブラウザの書き込みの失敗の処理
+
+### 再生成する返事の先頭が、まだ読み込んでいないページにあるとき
+
+- 問い: 返事が多くの発言から成ると、画面に見えているのが後ろの方だけのことがある。確認の要否を決める前に、返事の先頭まで読み足すか（「1周の進み方」は、消える範囲は必ず読み込み済みと書いている）
+- 効く箇所: ブラウザの再生成の前の確認（domains/bot.md「1周の進み方」）
+
+### 改名が通信の失敗で終わったとき
+
+- 問い: 会話（一覧からの改名なら一覧）を読み直すか。書き込みの失敗の規則の列挙に改名が無い
+- 効く箇所: ブラウザの改名（domains/bot.md「1周の進み方」）
+
+### 承認待ちに入るときの、出典のメモの引き方
+
+- 問い: `observeTarget` は「本体と同じく `findById`」と書くが、`createDocument` の本体は `listActiveByIds` で引く。どちらで引くか（結果は同じ）
+- 効く箇所: usecases/ai-operations.md「承認待ちで照合する対象の読み方」
+
 ## identity
 
 ### 外部 AI クライアントが bot と同じ表示名を名乗れる
@@ -115,20 +171,57 @@
 - 効く箇所: domains/identity.md の `ClientName` と usecases/memo.md の `ActorView`
 - 読み手の引用: 「I-11（bot とプロバイダ・モデルが残る）には反しないが、『誰が』の表示の信頼性に関わる」
 
+### パスワードリセットの完了で、対象の状態をどの読みで知るか
+
+- 問い: 対象が検証材料を持たないことと、ユーザーが不在であることを、どの読みで確かめるか。`verifyAndConsume` の戻り値はどちらも含まない
+- 効く箇所: usecases/identity.md executePasswordReset の手順4
+
+### `reserveCredential` の「既存の有効な行」の範囲
+
+- 問い: 他の手続きの予約中の行を含むと明記するか。ユースケースとテストケースは、含むものとして `ConflictError` を返す
+- 効く箇所: domains/identity.md「CredentialMappingRepository」の操作の表の `reserveCredential`
+
+### コード名の無い `BusinessRuleError`
+
+- 問い: `ClientName` と、空の `UserId` / `CredentialId` / `AiClientConnectionId` / `providerSubject` に、どのコードを付けるか
+- 効く箇所: identity のエラーコードの定義
+
+### `logout` と `denyAiClientAuthorization` をユースケースとして設けるか
+
+- 問い: サーバー側の処理が presentation 層だけで完結するとき、ユースケースを設けるか
+- 効く箇所: usecases/identity.md の logout と denyAiClientAuthorization
+
+### `CredentialRef` / `CredentialLocator` を直和にするか
+
+- 問い: いまの型は `kind: "sso"` で `usableForLogin: false` を許す。`kind` で分けるか
+- 効く箇所: domains/identity.md の型定義
+
+### `ai_client_connections.scope` に書く値
+
+- 問い: エンティティは scope を持たない。アダプターが `ai` を固定で書くか
+- 効く箇所: database/index.md `ai_client_connections` のアダプター
+
+### ポートの同期契約を型で分けるか
+
+- 問い: UoW に載る同期ポートと、外で呼ぶ非同期ポートを、例外の列挙ではなく型で分けるか
+- 効く箇所: domains/index.md「ポートの同期契約」
+
+### `changeState` と `changeOrigin` を直和にするか
+
+- 問い: 2つは同時に `null` になるが、いまの型は片方だけが `null` の組を許す。1つの直和にまとめるか
+- 効く箇所: domains/identity.md「CredentialMappingRepository」の `CredentialMapping`
+
+### 現在のパスワードが `PlainPassword` の要件に合わないとき
+
+- 問い: 要件違反と `CURRENT_PASSWORD_MISMATCH` のどちらを返すか
+- 効く箇所: usecases/identity.md changePassword の手順1
+
 # 残る反例
 
-予算（読み 32〜34 の3周）に達して止めた時点の、最後の読み（34）の反例。範囲ごとに直し、範囲の読みで反例ゼロを確かめてから実装に入る。
+spec は範囲ごとに Implementation Ready にする。範囲に取りかかる前に、その範囲だけを新しい読み手が読み、反例ゼロを返した範囲を下の表に Ready と記録する。Ready でない範囲は実装に入らない。
 
-## bot（domains/bot.md・database/index.md の会話の表・testcases/bot）
-
-### 最初の返事が利用者の次のメッセージで終わった会話にタイトルが付かない（条件 1）
-
-- 引用: 契約 I-08(b)「(b) の「最初の返事のあと」は、返事（ツールの往復を含む）が終わったあとの意味」、domains/bot.md ユビキタス言語 Reply「利用者メッセージ1件に続く、次の利用者メッセージまでの bot の発言の並び」、domains/bot.md「1周の進み方」「その返事の中でツール呼び出しを持たない発言（`complete`）か停止した発言（`stopped`）を記録した直後に行う」「それ以外の契機では生成しない」
-- 説明: 最初の返事が承認待ち・呼び出し回数の上限・ツール実行中の停止・エラーで止まり、利用者が続けずに次のメッセージを送ると、返事は終わるのにタイトルを生成しない
-- 直す先: domains/bot.md「1周の進み方」のタイトル生成の契機を、Reply の「返事の終わり」（次の利用者メッセージの記録を含む）にそろえ、agentLoop に代表行を足す
-
-### 照合対象の ID の大きさを行サイズの予算が 36 バイトと数える（条件 4）
-
-- 引用: database/index.md「会話の行サイズの予算」「承認待ちの照合の対象（`observed_target_kind` 最大 8 + ID 36 + INTEGER 8 = 52）」、domains/bot.md `ObservedTarget`「`id: string; // AI 操作の入力が指す対象の ID`」、usecases/ai-operations.md「見つからなければ `{ kind, id, absent: true }` を返す」、domains/memo.md `MemoId`（長さの上限が無い）
-- 説明: 対象が見つからないとき、モデルの入力の ID（長さの上限が無い）をそのまま記録するので、行が 2,000,000 バイトの予算を超えうる
-- 直す先: domains/bot.md `ObservedTarget`（`absent` に ID を持たせるか、持たせるなら長さの上限をどこで掛けるか）と database/index.md の予算
+| 範囲 | 状態 | 残る反例 |
+|---|---|---|
+| bot と、bot が使う identity（domains/bot.md・usecases/bot.md・testcases/bot・scenario/bot.md・pages の P-15・database の会話と bot の設定の表。identity 側は domains/index.md・usecases/ai-operations.md・AI クライアント接続（domains/identity.md の該当節、usecases / testcases の approveAiClientAuthorization・denyAiClientAuthorization・enableBot・listAiClientConnections・revokeAiClientConnection・revokeAllAiClientConnections、scenario/account.md の S-AC-04〜S-AC-06、pages の P-13 / P-14、database の `ai_client_connections`）） | Ready | なし |
+| 登録・ログイン・連携・パスワード（domains/identity.md の残り、usecases / testcases の identity の残り、scenario/account.md の残り、pages の P-01〜P-03） | Ready でない | 見つかった反例は直したが、直したあとの読みがまだ。次にこの範囲を変えるときに読む |
+| memo / knowledge / search / trash / export と、それぞれの scenario・pages・testcases | 範囲の読みがまだ | なし |

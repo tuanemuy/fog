@@ -14,10 +14,10 @@
 | 手続きの記録（`recordOperation`）が行われる | 連携を開始する | 同じトランザクションで `resume-link` が投入される。**これが前進の唯一の投入点**であり、投入が無いと途中で落ちた手続きを前進させる契機が失われる | |
 | 別のアカウントが同じ SSO 主体を既に連携している | 連携を追加する | 認証情報側の予約を獲得できず `ConflictError("SSO_IDENTITY_ALREADY_REGISTERED")`。クレデンシャル集合は変わらない | |
 | 自分のアカウントが同じ SSO 主体を既に連携している | もう一度同じ SSO 主体で連携する | 同じく `ConflictError("SSO_IDENTITY_ALREADY_REGISTERED")`。**自分のアカウントで連携済みの場合も重複として拒否する**（冪等な no-op にはしない） | |
+| 予約を獲得したあと、確定の前に予約が自分のものでなくなっている | 連携を追加する | `ConflictError("SSO_IDENTITY_ALREADY_REGISTERED")`。クレデンシャル集合は変わらず、手続きの記録は完了になる | |
 | — | `SsoProvider` に無い provider を指定して連携する | `BusinessRuleError(IdentityErrorCode.UnsupportedSsoProvider)`。連携は成立しない | |
 | — | `providerSubject` に空文字・空白のみを指定して連携する | `BusinessRuleError`（非空制約）。連携は成立しない | |
 | セッションの `userId` に対応するユーザーが不在 | 連携を追加する | `NotFoundError("USER_NOT_FOUND")` | |
-| `User` の取得後 `save` までの間に同一ユーザーが別セッションで更新され version が進んでいる | 連携を追加する | `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。クレデンシャルは追加されない | |
-| `UserSettingsRepository.save` で DB 例外が発生する | 連携を追加する | `SystemError`。ユーザー単位設定側のトランザクションはロールバックされるが、認証情報側で獲得済みの予約は別の物理境界にあるため巻き戻らず中間状態として残る（観測できるのは「その SSO ではまだログインできない」ことだけ） | |
+| `UserSettingsRepository.save` で DB 例外が発生する | 連携を追加する | `SystemError`。ユーザー単位設定側のトランザクションはロールバックされるが、認証情報側で確定済みの写像は別の物理境界にあるため巻き戻らず中間状態として残る（観測できるのは「その SSO ではまだログインできない」ことだけ） | |
 | 中間状態のまま前進不能が確定した | 一様な終端に落ちる | 終端に至った事実が記録として残り、**そのうえで後始末が手続きを巻き戻す** — 手続きの記録が持つ写像材料の全世代へ取り消しが発行され、`reserved` 行も `active` な孤児写像も同じ1つのエントリで解放されるので、**同じ SSO 主体で連携をやり直せる**。手続きの記録は `phase` が完了になるだけで、退避した写像材料は空にされない。**後始末が完走すればジョブは `done` に落ち、operator の受け口には現れない** — 運用へエスカレーションされるのは後始末が焼き切れるか材料を見失った場合だけである（[recovery/index.md](../../recovery/index.md) 段 L1〜L3） | |
 | 連携の手続きが中断したまま退会が始まっている（`account.status` が `active` でない） | 前進のジョブが起きる | **終端モードへ入らない。** 手続きの記録に触れずジョブだけが完了になり、回収は退会側の引き取りが行う。**手続きの記録の `phase` を完了へ倒す実装は、退会側の引き取り述語（未完了の連携 / 解除の行）からその行を外して回収経路を消すのでこのケースで落ちる**（[recovery/index.md](../../recovery/index.md)） | |

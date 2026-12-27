@@ -11,4 +11,5 @@
 | 有効な bot 接続がある。最後のメッセージが利用者メッセージ（bot の返事が記録されていない） | 次のメッセージを送る | `BusinessRuleError(UnexpectedUserMessage)`。何も書かれない | |
 | bot 接続が失効している。最後の bot の発言に `awaitingApproval` のツール呼び出し T がある | 次のメッセージを送る | `ForbiddenError("BOT_NOT_ENABLED")`。メッセージは足されず、T は `awaitingApproval` のまま | |
 | 有効な bot 接続がある | 本文が空のメッセージを送る | `BusinessRuleError(EmptyUserMessage)`。何も書かれない | |
+| 有効な bot 接続がある | 長すぎる本文のメッセージを送る | `BusinessRuleError(UserMessageTooLong)`。何も書かれない | |
 | 会話が別の画面で削除された | その会話に送る | `NotFoundError("CONVERSATION_NOT_FOUND")` | |

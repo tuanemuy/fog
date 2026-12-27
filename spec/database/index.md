@@ -91,7 +91,7 @@ trash / export ドメインは自前のテーブルを持たない（ADR-004）�
 - `reset_version` を `credential_version` で代用しない。侵害と復旧のあいだにパスワード変更が1回でも挟まると、失効させたい接続が対象から外れるためである
 - **ドメイン側の口は `AccountStore` である**（domains/identity.md）。名前は `*Store` だが**この表は後述の非集約ストア9つには入らない** — OCC の `version` を持つ集約ルート側であり、`User` 集約に畳まないことと非集約であることは別である
 - `session_epoch` / `reset_version` の前進は単調増加カウンタの更新なので、`version` の条件を付けない単独文で書き、`version` も進めない（`ai_client_connections.last_used_at` と同じ扱い）
-- **`version` 列は保持するが、本 spec の範囲では `version` を条件に含む更新を発行する操作が無い。** `AccountStore` の5メソッド（`find` / `advanceSessionEpoch` / `advanceResetVersion` / `initializeCallerBinding` / `beginDeletion`。domains/identity.md）はいずれも `version` を読まず進めない。**新設の2つも `version` と `updated_at` の扱いは既存の前進メソッドと同じである** — `version` は進めず、`updated_at` には書き込みのたびに現在時刻を書く。列を落とさないのは、「集約ルートは `version` を持つ」という全数（後述の OCC の表）を崩さないためである。**`version` を条件に含まないだけで、条件付き更新そのものは存在する** — 下の `status` の遷移がそれである
+- **`version` 列は保持するが、本 spec の範囲では `version` を条件に含む更新を発行する操作が無い。** `AccountStore` の5メソッド（`find` / `advanceSessionEpoch` / `advanceResetVersion` / `initializeCallerBinding` / `beginDeletion`。domains/identity.md）はいずれも `version` を読まず進めない。`find` 以外の4つは、`updated_at` に書き込みのたびに現在時刻を書く。列を落とさないのは、「集約ルートは `version` を持つ」という全数（後述の OCC の表）を崩さないためである。**`version` を条件に含まないだけで、条件付き更新そのものは存在する** — 下の `status` の遷移がそれである
 - **`caller_token` と `status` の書き手を確定させる。** **`caller_token` を書くのはアカウントの初期化1箇所だけである**（新規登録 saga の phase 2 = `initialize-account` が業務書き込みと同じ `transactionSync` で書く。`spec/usecases/identity.md` の `registerWithPassword` 手順5 / `registerOrLoginWithSso` 手順4）。**消すのは退会の完走時だけである**（上の列定義）。**書かないと、認証情報側からこの DO へ発行する操作（放棄・写像の削除・逆引きの記録）の束縛が照合規則により全経路で拒否側へ倒れる**
 - **`status` の `deleting` への遷移を書く経路は2つで、これが全数である** — (1) 退会の起点（**退会 saga そのものは本 spec の範囲外であり、投入点は実装が DO の RPC 側で決める**）と、(2) **新規登録 saga が終端したときのアカウント候補の放棄**（`abandon-account`。`status='active'` を条件に含む条件付き更新であり、効果とガードの評価順序の正本は [recovery/index.md](../recovery/index.md)）。`deleted` への遷移と `deleted_at` は退会の完走が書く
 
@@ -154,7 +154,7 @@ identity の `AiClientConnection`。「認可の事実」であり、トーク�
 | `revoked_at` | INTEGER | nullable |
 | `last_used_at` | INTEGER | nullable。`recordUsage` による単独 UPDATE（`version` を進めない後勝ち更新） |
 | `created_at_reset_version` | INTEGER | NOT NULL。**作成時点の `account.reset_version`**。リセット完了時の自動失効はこの値と現在値の比較で決まる |
-| `version` | INTEGER | NOT NULL（OCC。設定画面からの二重解除操作の競合を検出する対象そのもの） |
+| `version` | INTEGER | NOT NULL（OCC） |
 | `created_at` | INTEGER | NOT NULL |
 | `updated_at` | INTEGER | NOT NULL |
 
@@ -175,7 +175,7 @@ CHECK (
 | `acc_active_bot_uq` | UNIQUE (`kind`) WHERE `kind = 'bot' AND status = 'active'` | 有効な bot 接続が高々1つであることの防衛線と、`findActiveBot`（`WHERE kind = 'bot' AND status = 'active'`） |
 
 - `findById(id)` / `findActiveById(id)` はいずれも PK 引き（後者は `status = 'active'` 条件を足す）。追加インデックス不要
-- **有効な bot 接続の一意性の一次的な担保は `enableBot` である**（同じ `transactionSync` の中で `findActiveBot` が空であることを読んでから INSERT する）。`acc_active_bot_uq` は防衛線であり、違反は `SystemError(DatabaseError)` にマップする（domains/identity.md）。**`findActiveBot` の述語は索引の部分述語と同じ2項で書く** — プランナが部分索引を選ぶのは、`WHERE` が部分述語を含意すると判定できるときだけである
+- `acc_active_bot_uq` の違反は `SystemError(DatabaseError)` にマップする（有効な bot 接続の一意性の規則は domains/identity.md「AiClientConnection」の不変条件）。**`findActiveBot` の述語は索引の部分述語と同じ2項で書く** — プランナが部分索引を選ぶのは、`WHERE` が部分述語を含意すると判定できるときだけである
 - bot 接続の失効は種類を問わない既存の経路（個別の失効・すべて失効・リセット完了時の自動失効・PITR 復旧時の全件 `revoked`）で起きる。bot 専用の失効経路は無い
 - `recordUsage` は `UPDATE ... SET last_used_at = ? WHERE id = ? AND status = 'active'` の単独文。OCC 対象外（version 不変）
 - **失効の権威はこの行である。** 失効を別の場所へ配送する経路は無く、次のリクエストの DO 内ガードが `status` と `account.status` を直接読む
@@ -543,15 +543,13 @@ CHECK (seq <> 1 OR role = 'user')
 
 | カラム | 型 | 制約 |
 |---|---|---|
-| `id` | TEXT | PK。サーバーが採番する（`IdGenerator`）。**bot のツール呼び出しへの実行・承認・拒否・失敗の記録の冪等キーである**（サーバー採番。クライアントは作らない。冪等の判定は [usecases/bot.md](../usecases/bot.md) 共通事項「冪等」） |
+| `id` | TEXT | PK。サーバーが採番する（`IdGenerator`）。**bot のツール呼び出しへの実行・承認・拒否の冪等キーである**（サーバー採番。クライアントは作らない。冪等の判定は [usecases/bot.md](../usecases/bot.md) 共通事項「冪等」） |
 | `message_id` | TEXT | NOT NULL, FK → `conversation_messages.id` ON DELETE CASCADE。ツール呼び出しを含む発言（`role = 'assistant'`） |
 | `conversation_id` | TEXT | NOT NULL, FK → `conversations.id` ON DELETE CASCADE。`message_id` の会話と同じ値（複製）。終端していない呼び出しの絞り込みと、ID の所属の確認に使う |
 | `ordinal` | INTEGER | NOT NULL, CHECK (`ordinal BETWEEN 0 AND 15`)。発言の中の順 |
 | `tool` | TEXT | NOT NULL。AI 操作の名前。**値の集合の CHECK を置かない** — 書く値は書く時点の目録の名前（`AiOperation.create`）で、記録済みの値は `RecordedToolName` で読む（現在の目録に縛らない。domains/bot.md「RecordedToolName / RecordedProvider」） |
 | `status` | TEXT | NOT NULL, CHECK (`status IN ('requested','awaitingApproval','completed','failed','rejected','cancelled')`) |
-| `observed_target_kind` | TEXT | nullable。`awaitingApproval` のときだけ非 NULL を取りうる。CHECK (`observed_target_kind IN ('memo','document','topic')`)。承認待ちに入った時点の書き込みの対象の種類（domains/bot.md `ObservedTarget`） |
-| `observed_target_id` | TEXT | nullable。`observed_target_kind` と同時に非 NULL。対象の ID |
-| `observed_target_version` | INTEGER | nullable。`observed_target_kind` が NULL なら NULL。承認待ちに入った時点の対象の `version`。対象が見つからなかった（`ObservedTarget` の `absent`）ときは NULL |
+| `observed_target_version` | INTEGER | nullable。`awaitingApproval` のときだけ非 NULL を取りうる。承認待ちに入った時点の、書き込みの対象の `version`（domains/bot.md `ToolCallState` の `observedTargetVersion`） |
 | `rejection_reason` | TEXT | nullable。`rejected` のときだけ非 NULL を取りうる（理由なしの拒否は NULL）。500 文字以下は VO で検証 |
 | `error_kind` | TEXT | nullable。`failed` のときだけ非 NULL。CHECK (`error_kind IN ('business','notFound','conflict','validation')`) |
 | `error_code` | TEXT | nullable。`failed` のときだけ非 NULL（空文字を取りうる） |
@@ -567,32 +565,26 @@ CHECK (
   (status = 'requested'
     AND settled_at IS NULL AND rejection_reason IS NULL
     AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL
-    AND observed_target_kind IS NULL) OR
+    AND observed_target_version IS NULL) OR
   (status = 'awaitingApproval'
     AND settled_at IS NULL AND rejection_reason IS NULL
     AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL) OR
   (status IN ('completed','cancelled')
     AND settled_at IS NOT NULL AND rejection_reason IS NULL
     AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL
-    AND observed_target_kind IS NULL) OR
+    AND observed_target_version IS NULL) OR
   (status = 'failed'
     AND settled_at IS NOT NULL AND rejection_reason IS NULL
     AND error_kind IS NOT NULL AND error_code IS NOT NULL AND error_message IS NOT NULL
-    AND observed_target_kind IS NULL) OR
+    AND observed_target_version IS NULL) OR
   (status = 'rejected'
     AND settled_at IS NOT NULL
     AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL
-    AND observed_target_kind IS NULL)
-),
-CHECK (
-  (observed_target_kind IS NULL
-    AND observed_target_id IS NULL AND observed_target_version IS NULL) OR
-  (observed_target_kind IS NOT NULL
-    AND observed_target_id IS NOT NULL)
+    AND observed_target_version IS NULL)
 )
 ```
 
-- **`observed_target_*` は承認待ちを離れるときに NULL に戻す。** 終端の状態は照合の対象を持たない（domains/bot.md `ToolCallState`）。`awaitingApproval` で3列がすべて NULL なのは対象の無い操作だけである。種類と ID が非 NULL で `observed_target_version` が NULL なのは、承認待ちに入った時点で対象が見つからなかった操作（`absent`）である
+- **`observed_target_version` は承認待ちを離れるときに NULL に戻す。** 終端の状態は照合の対象を持たない（domains/bot.md `ToolCallState`）。`awaitingApproval` で `observed_target_version` が NULL なのは対象の無い操作だけである
 
 インデックス:
 
@@ -673,14 +665,14 @@ CHECK (
 | 行 | 大きな列 | 大きな列以外の最大バイト数 | 内訳 |
 |---|---|---|---|
 | `conversation_messages` | `text` | 約 422 | ID 群 3 本（`id` / `conversation_id` / `attachment_memo_id`）× 36 = 108 + INTEGER 列 2 本 × 8 = 16 + `role` 最大 9 + `provider` 最大 9 + `model` 64 文字 × 4 = 256 + `completion` 最大 8 + ヘッダ 16 |
-| `conversation_tool_calls` | `input` | 約 179 + max(52, 2,000, 10 + `error_code` + `error_message`) | ID 群 3 本 × 36 = 108 + INTEGER 列 3 本 × 8 = 24 + `tool` 最大 15 + `status` 最大 16 + ヘッダ 16 = 179。**承認待ちの照合の対象（`observed_target_kind` 最大 8 + ID 36 + INTEGER 8 = 52）と、`rejected` の理由（500 文字 × 4 = 2,000）と、`failed` のエラー（`error_kind` 最大 10 + コード + メッセージ）は CHECK で排他なので、最も大きいものだけを数える** |
+| `conversation_tool_calls` | `input` | 約 179 + max(8, 2,000, 10 + `error_code` + `error_message`) | ID 群 3 本 × 36 = 108 + INTEGER 列 3 本 × 8 = 24 + `tool` 最大 15 + `status` 最大 16 + ヘッダ 16 = 179。**承認待ちの照合の対象（INTEGER 8）と、`rejected` の理由（500 文字 × 4 = 2,000）と、`failed` のエラー（`error_kind` 最大 10 + コード + メッセージ）は CHECK で排他なので、最も大きいものだけを数える** |
 | `conversation_tool_outputs` | `content` | 約 60 | `tool_call_id` 36 + `truncated` 8 + ヘッダ 16。`content` は 500,000 バイトが上限なので、行は最大 500,060 バイト（予算の 25%） |
 | `bot_settings` | `system_prompt_text` | 約 69 | `approval_mode` 最大 14 + `system_prompt_kind` 最大 7 + INTEGER 列 4 本 × 8 = 32 + ヘッダ 16。本文は 20,000 文字 × 4 = 80,000 バイトが上限なので、行は最大約 80,069 バイト |
 | `conversations` | `title` | 約 184 | `id` 36 + `always_allowed_tools` 最大 100（目録の書き込み・削除の名前すべての JSON 配列。現行7種で 100 バイト）+ INTEGER 列 4 本 × 8 = 32 + ヘッダ 16 |
 | `conversation_digests` | `text` | 約 333 | `conversation_id` 36 + INTEGER 列 2 本 × 8 = 16 + `provider` 最大 9 + `model` 64 文字 × 4 = 256 + ヘッダ 16。本文は 100,000 文字 × 4 = 400,000 バイトが上限なので、行は最大約 400,333 バイト |
 
 - **ツール呼び出しの入力と出力を同じ行に置かないのはこの予算のためである。** 入力はドキュメント本文（`DocumentBody` の 400,000 文字。JSON に直列化すると 1,600,000 バイトを超えうる）を含みうるので、出力の 500,000 バイトと合わせると予算を超える。**限界: 上限いっぱいの本文を持つ入力は `ToolCallInput` の 1,800,000 バイトを超えることがあり、bot からは記録できない**（domains/index.md「AI 操作の本体と入口」の bot の入口の例外）
-- **大きな列の上限（domains/bot.md の各 VO が正本）と予算の照合**: `UserMessageText` 20,000 文字（80,000 バイト）/ `AssistantMessageText` 100,000 文字（400,000 バイト）/ `ConversationTitle` 100 文字（400 バイト）/ `ToolCallInput` 1,800,000 バイト / `ToolCallError` の `code` 64 文字・`message` 1,000 文字（合わせて 4,256 バイト）。最も大きい `conversation_tool_calls` の行は 1,800,000 + 179 + max(52, 2,000, 10 + 4,256) = 1,804,445 バイトで、予算に約 195,000 バイト（約 10%）の予備を残す。`conversation_messages` の行は最大 400,422 バイト、`conversation_digests` の行は最大 400,333 バイト、`conversations` の行は最大 584 バイト
+- **大きな列の上限（domains/bot.md の各 VO が正本）と予算の照合**: `UserMessageText` 20,000 文字（80,000 バイト）/ `AssistantMessageText` 100,000 文字（400,000 バイト）/ `ConversationTitle` 100 文字（400 バイト）/ `ToolCallInput` 1,800,000 バイト / `ToolCallError` の `code` 64 文字・`message` 1,000 文字（合わせて 4,256 バイト）。最も大きい `conversation_tool_calls` の行は 1,800,000 + 179 + max(8, 2,000, 10 + 4,256) = 1,804,445 バイトで、予算に約 195,000 バイト（約 10%）の予備を残す。`conversation_messages` の行は最大 400,422 バイト、`conversation_digests` の行は最大 400,333 バイト、`conversations` の行は最大 584 バイト
 - **名前とプロバイダの列の最大は、書く時点の値オブジェクトが受ける値から数えた値であり、型から導けない。** `tool` の 15 バイトと `always_allowed_tools` の 100 バイトは目録から、`provider` の 9 バイトは `Provider` から数えた。記録済みの値は現在の集合に縛らないが、書く値はつねに書く時点の集合に入るので、目録に長い名前や書き込み・削除の操作を足すとき、`Provider` に長い値を足すときは、この予算を合わせて直す
 - **`listMessagePage` の1ページの総バイト数の上限（運用値）は、1件の発言では破れうる。** 1ページは最低1件を返すので、ツール呼び出し 16 件ぶんの入力と出力（それぞれ上の上限まで）を持つ1件の発言はそのまま返る
 
@@ -743,7 +735,7 @@ Alarm ジョブの多重化テーブル。1 DO につき Alarm は1本しか持�
 
 **全数表は [async/index.md](../async/index.md) が持つ。** `kind` の一覧・所有 DO クラス・投入点（全数）・類型・用途・consumer・冪等性キーは同表が正本であり、本ファイルは物理形に専念する。**`kind` を足したときに直すのは同ファイルの全数表1つである。**
 
-**種別は11種で、所有 DO クラスの内訳は User Data 6 種 / Identity Directory 5 種である。** **投入点の欄を落とさない**という不変条件は全数表側が持つ — 投入点を同じ表に持たせることで、**投入されるが二度と起きないジョブ**を欄の空白として検出できるようにするためである（投入点の無い再武装ジョブは1回完走した時点で恒久的に停止する）。**ユースケースから投入する 7 種は、いずれもそのジョブが待つ状態を書くのと同じトランザクション**の中で `enqueueJob` する。残る4種は経路が違う — `reindex` / `migrate-bulk` はユースケースからは投入せず（スキーマ移行の適用側が投入する）、`rotate-encryption` は operator 経路の起動による。`finalize-withdrawal` は退会のユースケースが本 spec に存在しない（`spec/inventory/domain.md` の `AccountStore` の項）ため、投入点は実装が DO の RPC 側で決める。
+**種別は11種で、所有 DO クラスの内訳は User Data 6 種 / Identity Directory 5 種である。** **投入点の欄を落とさない**という不変条件は全数表側が持つ — 投入点を同じ表に持たせることで、**投入されるが二度と起きないジョブ**を欄の空白として検出できるようにするためである（投入点の無い再武装ジョブは1回完走した時点で恒久的に停止する）。**ユースケースから投入する 7 種は、いずれもそのジョブが待つ状態を書くのと同じトランザクション**の中で `enqueueJob` する。残る4種は経路が違う — `reindex` / `migrate-bulk` はユースケースからは投入せず（スキーマ移行の適用側が投入する）、`rotate-encryption` は operator 経路の起動による。`finalize-withdrawal` は退会のユースケースが本 spec に存在しない（domains/identity.md「AccountStore」）ため、投入点は実装が DO の RPC 側で決める。
 
 - **類型は3つ（同期実行 / Outbox event / local job）で、local job はさらに3つのサブ類型（期限処理 / チェックポイント分割を要する一括処理 / cross-DO saga の前進）に分かれ、11種を漏れなく1回ずつ覆う。** 判定規則と全数表は async/index.md が持つ。**`kind` を足したら `spec/async/index.md` の全数表を直し、投入点欄も同時に埋める**
 - **完了時に自分を再武装する5種は `purge-trash` / `sweep-reservations` / `sweep-reset-tokens` / `sweep-orphan-mapping` / `rotate-encryption` であり、これが全数である**（サブ類型からは導けない — 前3種は期限処理、`sweep-orphan-mapping` は cross-DO saga の前進、`rotate-encryption` は一括処理である）。完了トランザクションの中で自分の駆動源（`min(purge_after)` などの時刻、または残件の有無）を読み直し、残件があれば `pending` へ戻す。**残件が無いときだけ `done` にする**。この再武装が無いと、1回完走した時点で dormant な DO が二度と起きない。**残る6種は完走したら `done` で終わりであり、次の起動は投入点からの再投入だけが張る**（上の収束規則 (3)）
@@ -978,8 +970,8 @@ DO ごとのメタ情報。単一行。
 - **終端の後始末が終わるまで予約行を消さない。** `locators` / `candidate_user_id` / `caller_token` を持つコーディネーター予約行は、**中断した saga を回収するための唯一の材料**であり、期限切れ掃除（`sweep-reservations`）がこれを先に消すと材料が失われる。**消すのは後始末の最終段だけであり、その段は `jobs` 行を終端へ落とすのと同じ `transactionSync` で消す**（段の順序と材料の寿命の正本は [recovery/index.md](../recovery/index.md)）。**掃除に先を越されないことは予約 TTL の不等式が担保する** — 右辺は「前進のバックオフ上限に達するまでの総経過時間 + 後始末のバックオフ上限に達するまでの総経過時間」の2項 + マージンであり、実値は運用設計が定める（不等式の正本は [recovery/index.md](../recovery/index.md)）
 - **lookup の世代順序（stub 選択アダプターの契約）。** canonical からの解決（`findByEmail` / `findBySsoIdentity` を含む未認証経路の全部）は、**stub 選択アダプター（request Worker）が keyring の active → previous の順に各世代の locator を導出して bucket を引き、最初にヒットした行を使う**（単一世代では1回に退化する。DO facade・リポジトリの signature は変わらず、各 bucket の中では従来どおり PK 引きである）。**両世代とも外れた場合は、active をもう1回だけ再プローブしてから「未登録」と扱う** — 逐次2プローブは原子でないので、active の空振りと previous の空振りの間に移送（import → 移送元削除）が完走すると、登録済みの行を両世代とも取り逃す窓がある。移送の宛先は（巻き戻し中を含め）常に active なので、再プローブ1回でこの窓は閉じる。**リセット依頼はこの順序でヒットした世代の bucket で依頼一式（窓の判定・行の解決・発行・イベント行）を完結させ、どの世代にもヒットしなければ active 世代で完結させる** — 未移送の利用者の依頼が previous 側に、未登録宛の依頼が active 側に落ち、4ケースの一様性（同じ bucket の中で1トランザクション）はどの世代でも保たれる。**ローテーション中に限り、この世代プローブの回数差（active でヒット = 1回 / それ以外 = 2回）が窓の外で観測できる時間側の残差になる** — 受容し、[rotation/index.md](../rotation/index.md)「受容した残余」に列挙する。機構の検証は TC-keyRotation-035 / 036 / 040 が担う
 - **予約の書き込み（3箇所）には2つの規約が掛かる**（正本は [rotation/index.md](../rotation/index.md)）— (i) **予約の世代ガード**: 自 bucket の写像世代が鍵コミットメントの active 世代と一致しなければ拒否する（保存済みの世代つき座標を再駆動する saga が previous 世代へ行を作る経路を塞ぐ。`previousCount = 0` の恒久性の成立条件）。(ii) **退役証明の無効化**: 予約行を書く同じトランザクションで、増えた行が属する世代の `rotation_checkpoints` 行を削除する
-- **この表を読み書きする口は UoW コンテキストの3メンバーで全数である** — 読みの `credentialMappingReader`（導出済み locator 引きと `credential_id` 引き）、手続きの6段を持つ `credentialMappingWriter`、照合結果を書き戻す `credentialAttemptRecorder` である。**したがって書き込み経路は 6 + 1 = 7 つで、これが全数である**（各操作の名前・効果・冪等性と3規則の正本は [domains/identity.md](../domains/identity.md)）。**期限切れ掃除（`sweep-reservations`）と鍵ローテーションの移送は同じ行に対してアダプターが行うので口を通らない**（`jobs` / `outbox_events` と同じ形）
-- **OCC の `version` を持たない。** 書き込みはすべて単一の CAS 文で直列化されており、同じ行に対する「読んで判断して書く」がリクエストを跨がない。**述語に入る列の全数は [domains/identity.md](../domains/identity.md) の3規則が持つ**。汎用の OCC を重ねると CAS 条件と `version` のどちらが権威かが二重になる。**したがって `CredentialMappingRepository` は `ExpectedVersion` を取らない**（domains/identity.md）
+- **ユースケースがこの表を読み書きする口は、UoW コンテキストの3メンバーである** — 読みの `credentialMappingReader`（導出済み locator 引きと `credential_id` 引き）、手続きの各段を持つ `credentialMappingWriter`、照合結果を書き戻す `credentialAttemptRecorder` である。各操作の名前・効果・冪等性と3規則、口を通らない書き込みの定義の場所は、[domains/identity.md](../domains/identity.md)「CredentialMappingRepository」が正本である
+- **OCC の `version` を持たない。** 書き込みはすべて単一の CAS 文で直列化されており、同じ行に対する「読んで判断して書く」がリクエストを跨がない。**述語に入る条件は [domains/identity.md](../domains/identity.md) の操作の表が持つ**。汎用の OCC を重ねると CAS 条件と `version` のどちらが権威かが二重になる。**したがって `CredentialMappingRepository` は `ExpectedVersion` を取らない**（domains/identity.md）
 - 検証材料の照合そのものはこの表を読むアダプターでは行わない。計算は `PasswordHasher` が担い、実行位置はトランザクションの外である
 
 ### password_reset_tokens
@@ -1031,7 +1023,7 @@ DO ごとのメタ情報。単一行。
 | `rrw_expires_idx` | (`expires_at`) | `sweep-reset-tokens` の期限切れ窓行の掃除（`prt_expires_idx` と同じ役割・同じ形） |
 
 - **窓キーの導出。この節が導出規則の正本であり、他のファイルはここを参照する。** `windowKey` は **bucket 選択のために canonical の全長 HMAC を既に計算しているアダプター（Identity Directory の stub を選ぶ側）が、その同じ値を DO facade へプリミティブとして渡し**、ユースケースが窓と合成して組み立てる。**導出鍵はその stub 選択アダプターの中にあり、ユースケースにもポートにも渡らない。** facade が受け取る HMAC は server-side で導出された値であって外部入力ではないので、`AGENTS.md`「Input validation」の第3の検証点にはならない（**クライアントからは受け取らない**）。合成は keyed な再導出を行わない（鍵付きの部分は HMAC 側で済んでいる）ので、`transactionSync` の中に暗号処理を持ち込まない
-  - **facade が受け取る全長 HMAC は、同じ DO の中で `credential_mappings` の PK 引き（`CredentialMappingRepository.findByEmail`。domains/identity.md）にも同じ値が使われる。DO 側は HMAC を導出せず、facade から受け取った値を使う。** 「写像鍵は DO の中に無い」という上の帰属と、`findByEmail` が DO の中で PK `(kind, hmac)` を引くこと（`spec/inventory/adapter.md` の `ADP-identity-004`）は、これで両立する — **DO が持たないのは鍵であって HMAC の値ではない。** ポートの signature は `email: Email` のままであり、**HMAC を返すドメインポートも、canonical から HMAC を導く DO 内の経路も足さない**（domains/identity.md `PasswordResetThrottlePort` の「導出主体」）。`requestPasswordReset` は手順2 の `claimWindow` と手順3 の `findByEmail` で**同じ1つの値**を使う
+  - **facade が受け取る全長 HMAC は、同じ DO の中で `credential_mappings` の PK 引き（`CredentialMappingRepository.findByEmail`。domains/identity.md）にも同じ値が使われる。DO 側は HMAC を導出せず、facade から受け取った値を使う。** 「写像鍵は DO の中に無い」という上の帰属と、`findByEmail` が DO の中で PK `(kind, hmac)` を引くことは、これで両立する — **DO が持たないのは鍵であって HMAC の値ではない。** ポートの signature は `email: Email` のままであり、**HMAC を返すドメインポートも、canonical から HMAC を導く DO 内の経路も持たない**。`requestPasswordReset` は手順2 の `claimWindow` と手順3 の `findByEmail` で**同じ1つの値**を使う
   - **合成は一方向である必要はない。** したがって `window_key` と `outbox_events.aggregate_id` は canonical の全長 HMAC を逐語で含みうる。これを受け入れられるのは次の5つによる — (i) 同じ DO の `credential_mappings.hmac` が登録済みクレデンシャルについて同じ値を既に恒久的に持っており、**DO 内部の読み手にとって新しい相関材料ではない**、(ii) 窓行は `sweep-reset-tokens` が掃除する、(iii) **DO の外へ出る経路（Queue メッセージ）には `aggregate_id` を載せない**、(iv) **`list-quarantined-events` も `aggregate_id` を返さない**、(v) **未登録 canonical については (i) も (ii) も効かない**（(i) の限定は登録済みクレデンシャルまで、(ii) の射程は窓行まで）ので、その宛先の全長 HMAC を DO 内部に恒久的に残しうるのは `quarantined` のイベント行だけになるが、**そこに残ることを受け入れられるのは、`window_key` を導いた写像鍵が DO の中に無い**（この項の本文 / async/index.md の衛生規則）**ことと、(iii)/(iv) が外への出口を閉じていることによる。** **(iii) か (iv) のどちらかを緩めるなら、合成を一方向にする（全長 HMAC と窓を連結したうえで一方向ハッシュを1回通す）ところまで戻る** — 緩めた側では窓で切れない仮名が DO の外へ出る
     - **(v) の帰結として、隔離が一斉に起きると「他にどこにも記録の無いアドレス」の全長 HMAC が DO 内部に蓄積する。** 隔離行は恒久保持なので自動では減らず、**減らす手段は operator 経路の再駆動と明示削除の2つだけである**（「operator 専用 maintenance 経路」/ 「物理境界」の 10 GB の項と同じ全数）。10 GB の算入と同じく、これを明示的な運用制約として引き受ける
 - **登録の有無に関係なく行を作る。** 4ケース（登録済み / 未登録 / SSO 専用 / スロットル中）のどれでも**同じ1文で読み、同じ1文で書く。行の有無が観測可能な差にならないことが、この表を新設した理由そのものである**

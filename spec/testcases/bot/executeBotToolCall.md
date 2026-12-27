@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 有効な bot 接続がある。承認モードは `askEveryWrite`。`search` のツール呼び出し T が `requested` | T を実行する | T は `completed` になり、`output` に検索結果が入る。`replayed: false`。会話の `version` が1進み、`updatedAt` は操作時刻。bot 接続の `lastUsedAt` は操作時刻になる（読み取りは承認なしで実行される） | |
 | 有効な bot 接続がある。承認モードは `askEveryWrite`、会話の `alwaysAllowedTools` は空。`post_memo` のツール呼び出し T が `requested` | T を実行する | T は `awaitingApproval` になり、メモは投稿されない。会話の `version` が1進み、bot 接続の `lastUsedAt` は変わらない | |
-| 有効な bot 接続がある。承認モードは `askDeletesOnly`。同じ発言の `post_memo` の T1 と `delete` の T2 が `requested` | T1、T2 をそれぞれ実行する | T1 は `completed` になりメモが投稿される。T2 は `awaitingApproval` になり、対象は消えない | |
+| 有効な bot 接続がある。承認モードは `askDeletesOnly`。同じ発言の `post_memo` の T1 と `delete` の T2 が `requested` | T1、T2 をそれぞれ実行する | T1 は `completed` になりメモが投稿される。T2 は `awaitingApproval` になり、対象は消えず、返る `referencedItems` は対象の現在の値を持つ | |
 | 有効な bot 接続がある。承認モードは `neverAsk`。メモ M を対象にした `delete` のツール呼び出し T が `requested` | T を実行する | T は `completed` になり、M はゴミ箱に入る（人間のゴミ箱画面から復元できる）。ゴミ箱の保持期限の起床も同じスコープで投入される | |
 | 有効な bot 接続がある。承認モードは `askEveryWrite`。会話 C1 の `alwaysAllowedTools` は `{ post_memo }`。C1 に `post_memo` の T1 と `update_memo` の T2、別の会話 C2 に `post_memo` の T3 が `requested` | T1、T2、T3 をそれぞれ実行する | T1 は承認なしで `completed`。T2 と T3 は `awaitingApproval` | |
 | `askEveryWrite` のときに `post_memo` の T を記録し、実行の前に承認モードを `neverAsk` に変えた | T を実行する | 承認なしで `completed` になる | |
@@ -26,3 +26,4 @@
 | 有効な bot 接続がある。承認モードは `neverAsk`。名前 `archive_memo` のツール呼び出し T が `requested` で、`archive_memo` は記録のあとで目録から外れた | T を実行する | T は `failed`（`error.kind: "validation"`・`error.code: "UNKNOWN_AI_OPERATION"`）で、`replayed: false`。AI 操作は何も実行されず、fog の業務データは変わらない。会話の `version` が1進み、bot 接続の `lastUsedAt` は変わらない | |
 | 有効な bot 接続がある。承認モードは `neverAsk`。`post_memo` のツール呼び出し T が入力 `{ "body": "買い物" }` で `requested` で、記録のあとで `post_memo` の入力スキーマに必須の項目が足された | T を実行する | T は `failed`（`error.kind: "validation"`・`error.code: "TOOL_INPUT_SCHEMA_VIOLATION"`、`error.message` は違反の要約）で、`replayed: false`。メモは投稿されず、fog の業務データは変わらない。会話の `version` が1進み、bot 接続の `lastUsedAt` は変わらない | |
 | 有効な bot 接続がある。承認モードは `askEveryWrite`。メモ M を対象にした `update_memo` の T が `requested` で、記録のあとで `update_memo` の入力スキーマが変わり、記録した入力が合わなくなった | T を実行する | T は承認待ちにならず `failed`（`error.code: "TOOL_INPUT_SCHEMA_VIOLATION"`）になる。M は変わらない | |
+| 有効な bot 接続がある。承認モードは `askEveryWrite`。メモ M はゴミ箱内で、M を対象にした `update_memo` の T1 と、M を出典に含む `create_document` の T2 が `requested` | ユースケースを直接呼んで T1、T2 をそれぞれ実行する | どちらも AI 操作と同じ `NotFoundError` が投げられ、承認待ちにならない。何も書かれない | |

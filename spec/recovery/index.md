@@ -4,7 +4,7 @@ cross-DO saga の前進ジョブが前進不能に達したときの**終端の�
 
 - 関連: [database/index.md](../database/index.md)（`jobs` / `credential_mappings` / `operations` / `account` の物理形、operator 専用 maintenance 経路、migration ゲート） / [async/index.md](../async/index.md)（3類型の全数表。**本ファイルは新しい `kind` も `event.type` も足さない**） / [domains/identity.md](../domains/identity.md)（`CredentialMappingRepository` の操作表） / [usecases/identity.md](../usecases/identity.md)（各 saga の手順） / [rotation/index.md](../rotation/index.md)（2世代並存中の見送り。本ファイルは単一世代を前提に書き、世代の数え方だけをあちらから借りる）
 - 役割分担: **本ファイルが終端の段・回収の手順・材料の寿命・不変条件の正本である。** `kind` の全数は async/index.md、物理形は database/index.md が持ち、二重に持たない。**`abandon-account` / `cancel-reservation` の呼び出し規約は本ファイルが持つ**（spec/ 側に saga の RPC エントリの全数表は無く、operator 専用経路の全数だけが database/index.md にある）
-- 層の帰属: **後始末の段は前進の段と同じ層に属し、本ファイルはその帰属を新しく決めない。** 帰属を分けられないのは、**前進を実行するか後始末を実行するかを行ごとに決めるのがジョブ本体そのものだから**である（下の「段の選択規則」）。`resume-*` の前進側は台帳上アダプター（DO のジョブランナー）にしか行を持たない既存の状態にあり、**後始末もそれに揃えて `spec/inventory/adapter.md` に置く。** そう置ける根拠は、**判断の実体が段の外にあること**である — 「放棄してよいか」は `abandon-account` の評価順序が、「その行に触れてよいか」は `cancel-reservation` と S4 / L3 / C1 の CAS 述語が持ち、**段が持つのは順序と失敗の扱いだけである。** **`purge-trash` と扱いが違うのは、`purge-trash` が「ゴミ箱の期限切れを消す」という業務判断そのものを段の中に持つのに対し、`resume-*` の段は判断をすべて RPC エントリと CAS 述語の側へ出していて順序と失敗の扱いしか持たないからである** — 台帳の行は判断の置き場に立つ。この扱いの差を自覚したうえで据え置き、**saga のジョブ本体の層帰属そのものを見直すかは実装が決める**（既存の帰属の据え置きであり、新しく生じた論点ではない）
+- 層の帰属: **後始末の段は前進の段と同じ層に属し、本ファイルはその帰属を新しく決めない。** 帰属を分けられないのは、**前進を実行するか後始末を実行するかを行ごとに決めるのがジョブ本体そのものだから**である（下の「段の選択規則」）。`resume-*` の前進側はアダプター（DO のジョブランナー）が持ち、**後始末もアダプターに置く。** そう置ける根拠は、**判断の実体が段の外にあること**である — 「放棄してよいか」は `abandon-account` の評価順序が、「その行に触れてよいか」は `cancel-reservation` と S4 / L3 / C1 の CAS 述語が持ち、**段が持つのは順序と失敗の扱いだけである。** **`purge-trash` と扱いが違うのは、`purge-trash` が「ゴミ箱の期限切れを消す」という業務判断そのものを段の中に持つのに対し、`resume-*` の段は判断をすべて RPC エントリと CAS 述語の側へ出していて順序と失敗の扱いしか持たないからである**
 
 ## 前提（本ファイルは再検討しない）
 
@@ -185,7 +185,7 @@ cross-DO saga の前進ジョブが前進不能に達したときの**終端の�
 | `abandon-account` | User Data DO | S2 | **下の評価順序（6段）が全数である。** `callerToken` の定数時間比較は3段目に置く（破壊的な作用と完走の検出はその後ろにある） | **`abandoned` / `already-completed` / `nothing-to-abandon` の3分岐で、これが全数である**（束縛の失敗はここに畳まず `SystemError`） |
 | `cancel-reservation` | Identity Directory bucket | S3 / S4 / L2 | **`callerToken` の一致と、行の `credential_id` が引数 locator の `credentialId` と一致すること**の2条件で、**どちらも削除の CAS 述語そのものである**。対象行は引数の locator の PK で特定し、**`status` も `operation_id` も条件に含めない** | **「成功」1値でこれが全数である**（消した／無かった／束縛が一致せず触れなかった、を区別しない） |
 
-- **「使う段」欄は後始末の側の全数であって、`cancel-reservation` の呼び出し元の全数ではない。** **退会側の引き取り段も同じエントリを発行する** — `operations` の `kind IN ('link','unlink')` の行に `phase='done'` を書く段がそれであり、下の「退会側への要求」の2点目が課す。**呼び出し元はこの2群で全数であり、どちらも Alarm 駆動である**（後始末の段は `resume-signup` / `resume-link`、引き取り段は `finalize-withdrawal` / `sweep-orphan-mapping`）。operator が直接叩く経路はどちらにも無い
+- **「使う段」欄は後始末の側の全数であって、`cancel-reservation` の呼び出し元の全数ではない。** **退会側の引き取り段も同じエントリを発行する** — `operations` の `kind IN ('link','unlink')` の行に `phase='done'` を書く段がそれであり、下の「退会側への要求」の2点目が課す。**SSO の初回登録も、2本目の予約に敗れたときに、先に勝った予約を同じ要求の中で返すために発行する**（usecases/identity.md の `registerOrLoginWithSso` の手順3）。**呼び出し元はこの3群で全数である。** 前の2群は Alarm 駆動（後始末の段は `resume-signup` / `resume-link`、引き取り段は `finalize-withdrawal` / `sweep-orphan-mapping`）、3つ目だけが要求の中である。operator が直接叩く経路はどれにも無い
 
 ### 引数と応答（全数）
 
@@ -354,10 +354,6 @@ cross-DO saga の前進ジョブが前進不能に達したときの**終端の�
 | `spec/testcases/identity/registerWithPassword.md` | 終端時の期待結果（放棄して同じメールで登録をやり直せる）と、終端の落ち先が後始末の結果で分かれること |
 | `spec/testcases/recovery/sagaRecovery.md` | 本ファイルの全数表・段・材料の寿命・不変条件の検証 |
 | `spec/testcases/rotation/keyRotation.md` | 世代ガードに拒否された saga の期待結果が**即 `poison` ではなく終端モードへの突入**であること（後始末の段と材料の扱いは本ファイルが正本であると明示していること） |
-| `spec/inventory/adapter.md` | 終端モードで書く列 / 段（S・L・C）/ RPC 2本のガードと応答 / operator 導線2本 / migration ゲートの初期化分岐（**台帳は逐語で写す設計なので、写しが最も多い適用先である**） |
-| `spec/inventory/domain.md` | `cancelReservation` の効果（`status` を問わない削除とリセットトークン行の同時削除）と束縛の2条件 / `promoteVerifier` の条件2つ / `deleteMapping` の束縛 |
-| `spec/inventory/usecase.md` | 終端後に利用者がやり直せること |
-| `spec/inventory/test.md` | 新設テストケースの台帳行 |
 | `spec/manual-tests/account.md` | 終端モードの観測点と、利用者の再操作による回復 |
 | `spec/index.md` | 成果物の一覧に本ファイルが載っていること |
 | `spec/manual-tests/index.md` | マニュアルテストの件数（本ファイルの追加で1件増えた）と spec バージョン |

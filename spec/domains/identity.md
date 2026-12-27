@@ -242,11 +242,11 @@ export const AiClientConnection = {
 
 - `status: "revoked"` は終端状態。失効した接続を再有効化することはできない。再利用したい場合は新しい認可フローで新しい接続を作る（S-AC-06 エッジケース。`revoke` が `ActiveAiClientConnection` しか受けないことで型保証）。**bot 接続も同じで、止まった bot は `enableBot` が新しい接続を作って再開する**
 - `kind` は生成時に固定され、以後の遷移で書き換わらない
-- **有効な bot 接続（`kind: "bot"` かつ `status: "active"`）は同時に高々1つである。** 担保するのは `enableBot` で、`findActiveBot()` が `null` であることを確かめてから `insert` する（確認と書き込みは同じトランザクションの中にあり、ユーザー単位で直列化される）。DB の部分一意索引は防衛線であり、違反は `SystemError(DatabaseError)` になる（[database/index.md](../database/index.md) の `ai_client_connections`）
+- **有効な bot 接続（`kind: "bot"` かつ `status: "active"`）は同時に高々1つである。** 担保するのは `enableBot` で、`findActiveBot()` が `null` であることを確かめてから `insert` する（確認と書き込みは同じトランザクションの中にあり、ユーザー単位で直列化される）。`AiClientConnectionRepository.insert` の拒否は防衛線である
 - 失効の規則（個別の失効・すべて失効・リセット完了時の自動失効・PITR 復旧時の全件失効）は種類を区別しない。bot 接続にも同じ規則がそのまま掛かり、bot だけの失効規則は無い
 - **接続が与えるスコープは種類を問わず `AiScope` である。** bot 接続も `ai` スコープであり、bot が実行できるのは AI 操作の目録の操作だけである（domains/index.md「権限の非対称性」）
 - `createdAtResetVersion` は生成時に固定され、以後の遷移で書き換わらない。**リセット完了を契機とする自動失効の対象は `createdAtResetVersion` が前進前の `resetVersion` と等しい接続だけ**であり、それより後に作られた接続は残る（通常のパスワード変更では `resetVersion` が動かないので対象が空になる）
-- `lastUsedAt` は `connectedAt` 以降の日時（`recordUsage` が単調に進める）
+- `lastUsedAt` は `connectedAt` 以降の日時
 - 失効済み接続に紐づくトークンでの API 呼び出しは認可エラーになる。この判定はアダプター（認可ミドルウェア）が `AiClientConnectionRepository.findActiveById` の結果に基づいて行う
 - **bot はトークンを持たない。** bot の入口は認証済みセッションに加えて、`AiClientConnectionRepository.findActiveBot` が有効な bot 接続を返すことをリクエストごとに確かめる。返さなければ、bot 接続を要する操作（domains/bot.md「bot 接続を要する操作」）は認可エラーになる
 
@@ -257,7 +257,7 @@ export const AiClientConnection = {
 ```
 
 - 生成: `oauth` は OAuth 認可画面での許可（S-AC-05）。「拒否する」の場合は接続エンティティを一切作らない（拒否の事実はドメインに残さず、アダプターがプロトコル上の拒否応答を返すのみ）。`bot` は `enableBot`（有効な bot 接続が無いときだけ作る）
-- 失効しても行は残す（設定画面の一覧に「解除済み」を出すかは UI の判断だが、監査可能性のため事実は保持する）
+- 失効しても行は残す（監査可能性のため事実は保持する。画面の一覧に出す接続は pages P-13 が定める）
 
 ## 値オブジェクト
 
@@ -334,7 +334,7 @@ export const AiClientConnection = {
 - バリデーション: 1以上の整数であること（S-ST-01 異常系「0以下等は保存できない」）。違反は `IdentityErrorCode.InvalidTrashRetentionDays`
 - 既定値: `TrashRetentionDays.default()` が 30 を返す
 - 等価性: 数値一致
-- trash ドメインが保持期限の計算（`softDeletedAt + retentionDays` 経過でハードデリート対象）に利用する。**定義は identity のこの VO の一箇所のみ**であり、trash 側に同概念の VO（旧 `RetentionDays`）やエラーコードを重複定義しない（依存方向は trash → identity で循環しない）
+- trash ドメインが保持期限の計算（`softDeletedAt + retentionDays` 経過でハードデリート対象）に利用する。**定義は identity のこの VO の一箇所のみ**であり、trash 側に同概念の VO やエラーコードを定義しない（依存方向は trash → identity で循環しない）
 
 ### Actor
 
@@ -358,16 +358,16 @@ export type Actor = UserActor | AiClientActor;
 
 - バリデーション: 構成する各値オブジェクトの生成時バリデーションに委ねる。`Actor.user(userId)` / `Actor.aiClient(userId, connectionId, clientName)` のファクトリを提供する
 - 等価性: `kind` と全フィールドの一致
-- `clientName` をスナップショットとして持つのは、リビジョン履歴の「どのAIが」表示（S-AI-04）を接続エンティティへの再問い合わせなしに成立させるため。接続が失効・改名されても当時の名前で記録が残る
-- **`clientName` は接続の `clientName` をそのまま写すとは限らない。** `oauth` の接続では接続の `clientName` を写す。**`bot` の接続では、ツール呼び出しを含む発言のプロバイダ・モデルから bot ドメインが組み立てた `fog bot · {プロバイダ表示名} · {モデル名}` を入れる**（domains/bot.md「BotActor」）。プロバイダ・モデルは bot の概念なので、組み立ては identity に置かない（identity は bot に依存しない）。リビジョンの「誰が」に bot と使ったプロバイダ・モデルが残る
+- `clientName` をスナップショットとして持つのは、リビジョン履歴の「どのAIが」表示（S-AI-04）を接続エンティティへの再問い合わせなしに成立させるため。接続が失効しても当時の名前で記録が残る
+- **`clientName` は接続の `clientName` をそのまま写すとは限らない。** `oauth` の接続では接続の `clientName` を写す。**`bot` の接続では、ツール呼び出しを含む発言のプロバイダ・モデルから bot ドメインが組み立てた名前を入れる**（domains/bot.md「BotActor」）。プロバイダ・モデルは bot の概念なので、組み立ては identity に置かない（identity は bot に依存しない）。リビジョンの「誰が」に bot と使ったプロバイダ・モデルが残る
 
 ### TokenScope
 
 権限の非対称性を型で表現する。**ai スコープにはハードデリート・ゴミ箱操作・履歴閲覧の権限が存在しない**（要件 4.5 / 5.2）。「AI に権限フラグを false で持たせる」のではなく、権限の型自体を分けることで、AI トークンにこれらの権限を与えるコードを書けなくする。
 
 ```ts
-/** ai スコープに許される操作 */
-export type AiPermission = "read" | "write";
+/** ai スコープに許される操作の種別。目録（AiOperationCatalog）の種別そのもの */
+export type AiPermission = AiOperationKind;
 
 /** human スコープに許される操作。AiPermission の上位集合 */
 export type HumanPermission =
@@ -389,7 +389,6 @@ export const TokenScope = {
 };
 ```
 
-- `AiPermission` と AI 操作の種別の対応: 読み取りは `read`、書き込みと削除（ソフトデリート）は `write` である。ai スコープに `hardDelete` / `trash` / `history` は無い
 - `Actor` との対応は固定: `UserActor` ⇔ `HumanScope`、`AiClientActor` ⇔ `AiScope`
 - ハードデリート・ゴミ箱・履歴のユースケースを AI から排除する二層防壁（型による強制と、配線分離＋AI 操作の目録）と、AI 側の入口ごとの Actor の解決元は、domains/index.md「権限の非対称性」が定める
 
@@ -428,13 +427,11 @@ export const AiOperation = {
   kindOf: (name: AiOperationName): AiOperationKind;
   /** 種別が K に含まれる名前ならその型に絞って返し、含まれなければ null */
   narrow: <K extends AiOperationKind>(name: AiOperationName, kinds: readonly K[]): AiOperationNameOf<K> | null;
-  /** read → "read"、write / delete → "write" */
-  permissionOf: (name: AiOperationName): AiPermission;
 };
 ```
 
 - **名前は MCP のツール名と同じである。** ハードデリート・ゴミ箱・履歴の操作は目録に無い（要件 4.5）
-- 種別 `delete` はソフトデリート（ゴミ箱へ移す）であり、権限としては `write` に含まれる
+- 種別 `delete` はソフトデリート（ゴミ箱へ移す）である
 - 目録が持つのは名前と種別だけである。名前から本体（memo / knowledge / search のユースケース）への対応と、各操作の説明・入力スキーマの原本は application 層に置き、目録の名前に従う（domains/index.md「AI 操作の本体と入口」）
 - AI 操作を足す・外すのは、この目録の1行の追加・削除である。許可リスト・ディスパッチャ・bot の承認の種別は名前の型から導くので、目録と食い違うと型エラーになる。会話に記録済みの名前は目録に縛らない（domains/bot.md「RecordedToolName / RecordedProvider」）ので、目録から操作を外しても過去の会話は読める。**限界: 名前の長さから数えた会話の行の予算（[database/index.md](../database/index.md)「会話の行サイズの予算」の `conversation_tool_calls.tool` と `conversations.always_allowed_tools`）は型から導けず、目録に長い名前や書き込み・削除の操作を足すときに合わせて直す**
 - 等価性: 名前の文字列一致
@@ -444,7 +441,7 @@ export const AiOperation = {
 なし。
 
 - パスワードの照合・ハッシュ化は暗号計算であり `PasswordHasher` ポートに置く
-- メール一意性・SSO主体一意性の検証はリポジトリへの問い合わせを伴うため、登録ユースケースが行う
+- メール一意性・SSO主体一意性は、予約の獲得が判定する（「CredentialMappingRepository」のエラーケース）
 - 複数エンティティにまたがるビジネスロジックは現状存在しない
 
 ## ポート
@@ -467,7 +464,7 @@ export const AiOperation = {
 
 ```ts
 export interface CredentialMappingRepository {
-  /** canonical 化済みのメールアドレスから解決する。登録時の一意性検証・パスワードログイン・リセット依頼に使う */
+  /** canonical 化済みのメールアドレスから解決する。パスワードログイン・リセット依頼に使う */
   findByEmail(email: Email): CredentialMapping | null;
 
   /** SSO 主体で解決する。SSO ログイン時の既存アカウント判定に使う */
@@ -486,7 +483,7 @@ export interface CredentialMappingRepository {
   | フィールド | 意味 |
   |---|---|
   | `credentialId` | 世代に依存しないクレデンシャルの同一性（`CredentialId`） |
-  | `userId` | 写像先のユーザー |
+  | `userId` | 写像先のユーザー。予約のままの行では未確定で `null` |
   | `kind` | `"email"` / `"sso"` |
   | `usableForLogin` | 単独でログイン手段として成立するか。判定はこちら側が権威で、`CredentialRef` と `CredentialLocatorStore` はその結果を写す |
   | `credentialVersion` | クレデンシャルの世代番号。パスワードの差し替えごとに1つ進み、ログイン時の到達性検査で `CredentialLocatorStore` 側の値と一致することを要求する |
@@ -502,7 +499,7 @@ export interface CredentialMappingRepository {
 - **脱出経路は2本ある。** (i) パスワードリセットの完走は `failedAttempts` に影響されない別経路であり、完走時に `failedAttempts` を 0 に、`nextAttemptAllowedAt` を過去へ戻す（`promoteVerifier`）。(ii) SSO は別クレデンシャルなのでカウンタが独立しており、**パスワードの制限が SSO ログインを巻き込まない**
 
 - エラーケース:
-  - 一意性違反 → `ConflictError("EMAIL_ALREADY_REGISTERED")` / `ConflictError("SSO_IDENTITY_ALREADY_REGISTERED")`。**事前チェックではなく予約の獲得で判定する**（同時登録のレースはこちらで捕捉される）
+  - 一意性違反 → `ConflictError("EMAIL_ALREADY_REGISTERED")` / `ConflictError("SSO_IDENTITY_ALREADY_REGISTERED")`。**一意性は予約の獲得だけで判定し、そのための事前の読み取りを置かない** — 事前の読みは既に過ぎた瞬間について答えるので、同時登録のレースを捕捉できない
   - DB 例外 → `SystemError(DatabaseError)`
   - 該当なしはエラーではなく `null`
 - **登録・変更・解除の手順そのものは単一のメソッドに畳めない。** 認証情報側とユーザー単位設定側の2つを跨ぐため、順序と再開の規則を持つ手続きとして usecases/identity.md に書く。**ただし各段が呼ぶ書き込み操作の名前と契約はここで固定する** — 畳まないことと契約を書かないことは別である。
@@ -510,16 +507,18 @@ export interface CredentialMappingRepository {
   | 操作 | 段 | 効果 | 冪等性・条件 |
   |---|---|---|---|
   | `reserveCredential` | 予約の獲得 | canonical に対する予約行を書き、`credentialId` を確定する | 既存の有効な行があれば `ConflictError`。同じ手続き ID の再送は同じ行に収束する |
+  | `commitSaga` | 登録の手続きが完走へ向かう印 | 登録の起点の予約行に `saga_committed` の印を書く。印のある行を期限切れ予約の掃除（`sweep-reservations`）が消さない（[recovery/index.md](../recovery/index.md)） | 同じ手続き ID の予約行か有効な写像にだけ効く。既に印のある行にも成立する（冪等） |
   | `activateReservation` | 予約の確定 | 予約行を有効な写像へ昇格し、写像先の `userId` を確定する | 同じ手続き ID の行にだけ効く |
   | `cancelReservation` | 予約の取り消し・終端した手続きの回収 | **呼び出し元が保存済みの座標で名指しした写像行**を取り除く。**`status` も手続き ID も条件に含めない**（敗北した予約行だけでなく、終端した手続きが残した有効な写像行も対象になり、**手続き ID は別の手続きが上書きしうる可変の値なので条件に使えない**）。**束縛は2つで、これが全数である** — 呼び出し元束縛の不透明値の一致と、**行のクレデンシャル識別子が名指しした座標のものと一致すること**である（後者を落とすと、同じ canonical が空いた後に別の手続きが取り直した行を消す）。**同じトランザクションでその `credentialId` 宛のリセットトークン行も全削除する**（写像を失ったトークン行を残さない。`deleteMapping` と同じ規則） | 「無ければ成功」の冪等操作で、**応答は「成功」1値。束縛の2条件は削除の CAS 述語そのものであり、不一致は「行に触れない」ことを既に意味するので、行が無い場合と区別しない**（区別すると呼び出し元へ他アカウントの行の存在が漏れ、失敗と読んだ後始末が恒久再試行に落ちる。`abandon-account` が不一致をエラーへ倒すのとは逆であり、その理由も含めて正本は [recovery/index.md](../recovery/index.md)） |
-  | `beginCredentialChange` | 検証材料の差し替え開始 | 新しい検証材料を保留として書き、`changeState` を `"pending"` に、`changeOrigin` を起点の値にする。**同じトランザクションでそのクレデンシャル宛の未使用リセットトークンをすべて無効化する** | 旧検証材料での照合はこの瞬間から拒否される |
-  | `promoteVerifier` | 検証材料の昇格 | 保留の検証材料を正本にし、`credentialVersion` を**呼び出し元が渡す値**へ揃え（正常系では `CredentialLocatorStore.advanceCredentialVersion` の戻り値。**`'advanced'` からの再開では phase 2 を再発行せず、`CredentialLocatorStore.findByCredentialId` で読み直した現在値** — `advanceCredentialVersion` は冪等でないので再発行は版を1つ余分に進める。正本は [recovery/index.md](../recovery/index.md)）、`changeState` / `changeOrigin` を `null` へ戻す。**同じトランザクションで `failedAttempts` を 0 に、`nextAttemptAllowedAt` を過去へ戻す**（濫用抑止からの脱出経路） | **条件は2つで、これが全数である** — `changeState` が `"advanced"` であることと、**行の手続き ID が呼び出し元の手続きの値と一致すること**。**後者は読み取り時点の確認では代用できない**（読みと書きのあいだにユーザー単位設定側への RPC が挟まるので、その窓で後勝ちに差し替えられた他の手続きの保留材料を昇格させてしまう）。一致しなければ0行で、呼び出し元は「自分の残渣はもう無い」と読む（正本は [recovery/index.md](../recovery/index.md)） |
+  | `beginCredentialChange` | 検証材料の差し替え開始 | 新しい検証材料を保留として書き、`changeState` を `"pending"` に、`changeOrigin` を起点の値にする。**同じトランザクションでそのクレデンシャル宛の未使用リセットトークンをすべて無効化する** | 条件は起点で分かれる。**`"password-change"`** は、ほかの変更が進行中でなく（`changeState` が `null`）、`credentialVersion` が現在パスワードを照合したときの値のままであること。**`"reset"`** は、消費したトークンの束縛材料（`changeAuthToken`）がまだ有効であること — `changeState` は問わず、進行中の変更を後勝ちで差し替える。どちらの起点の開始も、そのクレデンシャルの束縛材料をすべて無効にする。条件に合わなければ行に触れず `false` を返し、呼び出し元は `ConflictError("OPTIMISTIC_LOCK_FAILURE")` にする。成立すると、旧検証材料での照合はこの瞬間から拒否される |
+  | `markCredentialChangeAdvanced` | 反映済みの記録 | ユーザー単位設定側への反映が成功したあとに、`changeState` を `"pending"` から `"advanced"` へ進める | `changeState` が `"pending"` で、行の手続き ID が呼び出し元の手続きの値と一致すること。`false` の扱いは `promoteVerifier` と同じ |
+  | `promoteVerifier` | 検証材料の昇格 | 保留の検証材料を正本にし、`credentialVersion` を**呼び出し元が渡す値**へ揃え（正常系では `CredentialLocatorStore.advanceCredentialVersion` の戻り値。**`'advanced'` からの再開では phase 2 を再発行せず、`CredentialLocatorStore.findByCredentialId` で読み直した現在値** — `advanceCredentialVersion` は冪等でないので再発行は版を1つ余分に進める。正本は [recovery/index.md](../recovery/index.md)）、`changeState` / `changeOrigin` を `null` へ戻す。**同じトランザクションで `failedAttempts` を 0 に、`nextAttemptAllowedAt` を過去へ戻す**（濫用抑止からの脱出経路） | **条件は2つで、これが全数である** — `changeState` が `"advanced"` であることと、**行の手続き ID が呼び出し元の手続きの値と一致すること**。**後者は読み取り時点の確認では代用できない**（読みと書きのあいだにユーザー単位設定側への RPC が挟まるので、その窓で後勝ちに差し替えられた他の手続きの保留材料を昇格させてしまう）。一致しなければ0行で、呼び出し元がユースケースなら、別の手続きに差し替えられたものとして `ConflictError("OPTIMISTIC_LOCK_FAILURE")` にし、ジョブなら「自分の残渣はもう無い」と読んで終わる（ジョブの扱いの正本は [recovery/index.md](../recovery/index.md)） |
   | `deleteMapping` | 解除・退会 | 対象 `credentialId` の写像行と、そのクレデンシャル宛のリセットトークン行を消す。**対象は `userId` で束縛し、呼び出し元束縛の不透明値の一致も必須ガードに持つ** | 「無ければ成功」の冪等操作。**`userId` が未確定の予約行には発行できない**（束縛の片方が成立しないため）。**これが、終端した手続きの回収に本メソッドではなく `cancelReservation` を使う理由である**（正本は [recovery/index.md](../recovery/index.md)） |
 
-  **これらは `CredentialMappingRepository` のメソッドではない。** 手続きの各段が認証情報側へ発行する操作であり、`find*` の3本のようにドメイン型を返す読み取りとは性質が違う。**置き場は認証情報側の `UnitOfWorkContext` に生やす書き込み口（`CredentialMappingWriter`）であり、読みのポートとは分ける** — 「写像行への書き込み口は UoW コンテキストが全数である」という規約をこの表にもそのまま掛けるためである（列と CAS の書式は `spec/database/index.md` が持つ）。**6操作には次の3規則が掛かり、これが全数である。**
+  **これらは `CredentialMappingRepository` のメソッドではない。** 手続きの各段が認証情報側へ発行する操作であり、`find*` の3本のようにドメイン型を返す読み取りとは性質が違う。**置き場は認証情報側の `UnitOfWorkContext` に生やす書き込み口（`CredentialMappingWriter`）であり、読みのポートとは分ける** — 「写像行への書き込み口は UoW コンテキストが全数である」という規約をこの表にもそのまま掛けるためである（列と CAS の書式は `spec/database/index.md` が持つ）。**表の操作には次の3規則が掛かり、これが全数である。**
 
-  1. **各操作は単一の CAS 文である。** 述語に入るのは `operation_id` / `change_state` / `status` / `saga_committed` / `caller_token` / `credential_id` のいずれかで、**汎用 OCC の `version` は使わない**（この表は `version` 列を持たない）。**matched-row count を読み戻すのは、答えが呼び出し元へ届く4操作だけである** — `activateReservation` / `beginCredentialChange` / `promoteVerifier` は戻り値の `boolean` として、`reserveCredential` は 0 行を `ConflictError` へ翻訳するために読み戻す。**`cancelReservation` / `deleteMapping` は読み戻さない** — 束縛の条件は削除の CAS 述語そのものなので、読み戻して得られる「当たらなかった」は「行が無い」と「束縛が合わない」のどちらかであり、この2つを区別しないと決めたのが規則2 の `void` 側である。区別しないと決めた答えは、読み戻しても捨てるほかない
-  2. **戻り値の意味は2つに揃える** — `boolean` は「CAS が行に当たったか」であり（`activateReservation` / `beginCredentialChange` / `promoteVerifier`）、`void` は「当たったかを返さないと決めた」である（`reserveCredential` / `cancelReservation` / `deleteMapping`。`reserveCredential` は敗北を `ConflictError` で返すので戻り値を持たない）
+  1. **各操作は単一の CAS 文である。** 述語は、対象の行を引く鍵と、表に挙げたその操作の条件だけで組み、**汎用 OCC の `version` は使わない**（この表は `version` 列を持たない）。**matched-row count を読み戻すのは、答えが呼び出し元へ届く操作だけである** — `commitSaga` / `activateReservation` / `beginCredentialChange` / `markCredentialChangeAdvanced` / `promoteVerifier` は戻り値の `boolean` として、`reserveCredential` は 0 行を `ConflictError` へ翻訳するために読み戻す。**`cancelReservation` / `deleteMapping` は読み戻さない** — 束縛の条件は削除の CAS 述語そのものなので、読み戻して得られる「当たらなかった」は「行が無い」と「束縛が合わない」のどちらかであり、この2つを区別しないと決めたのが規則2 の `void` 側である。区別しないと決めた答えは、読み戻しても捨てるほかない
+  2. **戻り値の意味は2つに揃える** — `boolean` は「CAS が行に当たったか」であり（規則1 で読み戻しを戻り値にする操作）、`void` は「当たったかを返さないと決めた」である（`reserveCredential` / `cancelReservation` / `deleteMapping`。`reserveCredential` は敗北を `ConflictError` で返すので戻り値を持たない）
   3. **同じトランザクションへ巻き込む副作用は操作の一部であって呼び出し元の責務ではない**（`cancelReservation` / `deleteMapping` のリセットトークン行の全削除、`beginCredentialChange` の未使用トークンの全無効化、`promoteVerifier` の濫用抑止カウンタのリセット）
 
   **`usableForLogin` は列を持たず導出する。** 権威は `coordinate.kind` が `'sso'` であることと `passwordVerifier` の有無であり（`credential_locators.usable_for_login` の定義と同じ規則）、**この2つを持つ操作は値を引数に取らない。**
@@ -532,11 +531,11 @@ export interface CredentialMappingRepository {
 
   逆引き（`CredentialLocatorStore.record`）へ写す値は、呼び出し元が同じ2つの材料から導く。第2の権威になる列も引数も足さない。
 
-  **中間状態のあいだは旧新どちらのパスワードでもログインできない**（fail closed）。前進不能が確定した場合の終端は一様である（記録を残して運用へエスカレーションする）。**終端の具体的な手順の正本は [recovery/index.md](../recovery/index.md) である** — 要点は3つで、**(i) `changeState` が `'pending'`（ユーザー単位設定側への反映が未了）なら手続きを巻き戻す**（`pendingVerifier` / `changeState` / `changeOrigin` を `null` へ戻し、旧検証材料を正本のまま残す）、**(ii) `'advanced'`（反映済み）なら巻き戻さない**（ユーザー単位設定側が版を進めているので、認証情報側だけを戻すと到達性検査の版照合が外れて新しい締め出しを作る）、**(iii) 巻き戻しは `changeOrigin` で分岐しない**（戻す先は「依頼が無かった状態」であり起点によらず同じである。起点で分かれるのは巻き戻した後に利用者が自力で完走できるかだけで、`'reset'` は旧パスワードを知らないぶん**リセットの再依頼**で回復する）。
+  **中間状態のあいだは旧新どちらのパスワードでもログインできない**（fail closed）。**前進不能が確定した場合の終端の手順と、運用へエスカレーションする条件の正本は [recovery/index.md](../recovery/index.md) である** — 要点は3つで、**(i) `changeState` が `'pending'`（ユーザー単位設定側への反映が未了）なら手続きを巻き戻す**（`pendingVerifier` / `changeState` / `changeOrigin` を `null` へ戻し、旧検証材料を正本のまま残す）、**(ii) `'advanced'`（反映済み）なら巻き戻さない**（ユーザー単位設定側が版を進めているので、認証情報側だけを戻すと到達性検査の版照合が外れて新しい締め出しを作る）、**(iii) 巻き戻しは `changeOrigin` で分岐しない**（戻す先は「依頼が無かった状態」であり起点によらず同じである。起点で分かれるのは巻き戻した後に利用者が自力で完走できるかだけで、`'reset'` は旧パスワードを知らないぶん**リセットの再依頼**で回復する）。
 
-#### 照合結果の報告（7つめの書き込み口）
+#### 照合結果の報告
 
-**ログイン照合と現在パスワード照合の結果を写像行へ書き戻す操作は、上の6操作のどれでもない。** 手続きの段ではないので `CredentialMappingWriter` には入れず、**`CredentialAttemptRecorder`（1メソッド）として UoW コンテキストの独立したメンバーに置く。** 読み1 + 書き6 + 報告1 で、写像行を読み書きする口はこれが全数である。
+**ログイン照合と現在パスワード照合の結果を写像行へ書き戻す操作は、上の表の操作のどれでもない。** 手続きの段ではないので `CredentialMappingWriter` には入れず、**`CredentialAttemptRecorder`（1メソッド）として UoW コンテキストの独立したメンバーに置く。** ユースケースが写像行を読み書きする口は、読み（`CredentialMappingReader`）・上の表の書き込み（`CredentialMappingWriter`）・この報告で全数である。アダプターのジョブと運用の操作は、口を通らずに同じ行を書く。その書き込みは、期限切れ予約の掃除と手続きの後始末の段（S4 / C1）を [recovery/index.md](../recovery/index.md) が、鍵ローテーションの移送と再暗号化を [rotation/index.md](../rotation/index.md) が定める。
 
 ```ts
 export type CredentialAttemptOutcome =
@@ -569,7 +568,7 @@ export interface CredentialAttemptRecorder {
 - **request Worker 側** — canonical から locator を導き、keyring の順に bucket を選ぶ（lookup の世代順序の正本は `spec/database/index.md`）
 - **bucket の中** — `CredentialMappingReader` が locator を不透明な写像材料として受け取って行を引く。メソッドは `findByLocator(kind, mapping)` と `findByCredentialId(credentialId)` の2本で、どちらも同期契約である
 
-読みが返すのは `CredentialMappingRecord`（= `CredentialMapping` + `passwordVerifier` + `sealedCanonical`）である。**ドメイン型に載せない2つを、行の随伴情報として同じ戻り値へ載せる** — 検証材料の照合は Durable Object の外で、canonical の復号はトランザクションの外で行うので、どちらも行がトランザクションを出るときに同行しなければならない。`CredentialMapping` 自身は上の9フィールドのまま動かない。**検証材料が bucket の外へ出るのはログインの行解決の応答1本だけである** — ポートの戻り値の型は2本で共通だが、境界を越える面はそれ以外に検証材料を載せない。
+読みが返すのは `CredentialMappingRecord`（= `CredentialMapping` + `passwordVerifier` + `sealedCanonical`）である。**ドメイン型に載せない2つを、行の随伴情報として同じ戻り値へ載せる** — 検証材料の照合は Durable Object の外で、canonical の復号はトランザクションの外で行うので、どちらも行がトランザクションを出るときに同行しなければならない。`CredentialMapping` 自身は、この2つを持たない。**検証材料が bucket の外へ出るのは、パスワードを照合するための読みの応答だけである** — ログインの行解決（`loginWithPassword`）と、現在パスワードの照合（`changePassword`）である。ポートの戻り値の型は2本で共通だが、境界を越える面はそれ以外に検証材料を載せない。
 
 **ポートを跨ぐ2つの型をここに置く。** どちらもドメインは中身を解釈しない。
 
@@ -636,10 +635,12 @@ export interface AccountStore {
 ```
 
 - **`sessionEpoch` を進める操作は4つだけである** — パスワードの変更、パスワードリセットの完了、SSO 連携の解除、退会。**SSO 連携の追加では進めない**（認証手段が増えるだけで既存セッションの信頼性が下がらないため）
+- **本人が操作を続けるもの（パスワードの変更・パスワードリセットの完了・SSO 連携の解除）では、presentation 層が前進のあとに本人の新しいセッションを確立する。** 失効するのはそれ以外のセッションだけであり、本人は再ログインを挟まない。**確立するのはユースケースが成功を返したときだけである** — 世代の前進が確定したあとに認証情報側の段が失敗したら、ユースケースはその失敗を返し、本人のセッションも確立しない。操作の残りはジョブが完走させ（[recovery/index.md](../recovery/index.md)）、本人はそのあとログインし直す
 - **`resetVersion` はリセットの完了だけで進む。** 通常のパスワード変更・SSO の連携と解除では進めない。AI クライアント接続の自動失効の射程がこの値で決まるので、`sessionEpoch` で代用しない（侵害と復旧のあいだにパスワード変更が1回でも挟まると、失効させたい接続が対象から外れる）
-- **セッションの照合そのものはアダプター（認証ミドルウェア）の責務である。** ドメインが持つのは「世代を進める」という遷移と、その値が失効の唯一の権威であるという規則だけである。**照合が成立する形は3点で固定する** — (i) セッショントークンは**発行時点の `sessionEpoch` を署名対象の payload に載せて運ぶ**（載せないと突き合わせる相手が無い）、(ii) 認証ミドルウェアは署名と期限の検証を通したあとに `find()` の `sessionEpoch` を読み、**DO 側が大きければ未認証として扱う**、(iii) **セッションが拒否される理由を呼び出し元へ返さない**（署名不正・期限切れ・世代不一致・**トークンが指す DO が未初期化**（アカウントが無い）の4つはどれも同じ「未認証」で、区別するとアカウントの存在とその身に起きたことが漏れる。4つ目だけは基盤側のエラーとして届くので、**認証ミドルウェアは `NOT_INITIALIZED` に限って未認証へ畳む**。**セッションの発行側は非対称で畳まない** — 載せる世代が取れないことは失効ではなく壊れた不変条件なので `SystemError(DataIntegrityError)` で落ちる）。**この読みはリクエストごとに走り、キャッシュしない** — キャッシュは失効が効かない窓そのものである
+- **セッションの照合そのものはアダプター（認証ミドルウェア）の責務である。** ドメインが持つのは「世代を進める」という遷移と、その値が失効の唯一の権威であるという規則だけである。**照合が成立する形は3点で固定する** — (i) セッショントークンは**発行時点の `sessionEpoch` を署名対象の payload に載せて運ぶ**（載せないと突き合わせる相手が無い）、(ii) 認証ミドルウェアは署名と期限の検証を通したあとに `find()` を読み、**`status` が `"active"` でないか、`sessionEpoch` が DO 側のほうが大きければ、未認証として扱う**、(iii) **セッションが拒否される理由を呼び出し元へ返さない**（署名不正・期限切れ・世代不一致・`status` が `"active"` でない・**トークンが指す DO が未初期化**（アカウントが無い）はどれも同じ「未認証」で、区別するとアカウントの存在とその身に起きたことが漏れる。未初期化だけは基盤側のエラーとして届くので、**認証ミドルウェアは `NOT_INITIALIZED` に限って未認証へ畳む**。**セッションの発行側は非対称で畳まない** — 載せる世代が取れないことは失効ではなく壊れた不変条件なので `SystemError(DataIntegrityError)` で落ちる）。**この読みはリクエストごとに走り、キャッシュしない** — キャッシュは失効が効かない窓そのものである
 - **`find` 以外の4メソッドは `ExpectedVersion` を取らず `version` も進めない。** 単調増加カウンタの前進であって設定の更新ではないので、OCC の条件を付けない単独文で書く（`ai_client_connections` の `recordUsage` と同じ扱い。`spec/database/index.md`）
-- **`AccountState` は `version` を持たず、本ポートは `save` に相当するメソッドも持たない。** `account` テーブルは OCC の `version` 列を保持するが、**本 spec の範囲には `version` を条件に含む更新を発行する操作が無い**（`beginDeletion` は条件付き更新だが、条件は `version` ではなく `status` である）。`status` を型に残すのは、ログインとリセットのガードが `"active"` であることを読む側の権威だからである
+- **`AccountState` は `version` を持たず、本ポートは `save` に相当するメソッドも持たない。** `account` テーブルは OCC の `version` 列を保持するが、**本 spec の範囲には `version` を条件に含む更新を発行する操作が無い**（`beginDeletion` は条件付き更新だが、条件は `version` ではなく `status` である）。`status` を型に残すのは、下のガードが読む権威だからである
+- **`status` が `"active"` でない利用者を拒むのは、リクエストごとの2つのガードであり、これが全数である** — セッションの照合（上の項。未認証になる）と、AI アクセストークンの照合（認可エラーになる）。ログイン・SSO ログイン・パスワードリセットの完了は `status` を読まず、拒否の結果も持たない。そこで確立したセッションは、次のリクエストの照合で未認証になる
 - **`status` の `"deleting"` への遷移は `beginDeletion` が書く。** 呼び出す経路は2つで、これが全数である — **(1) 退会の起点**（退会 saga そのものは本 spec の範囲外である）と、**(2) 新規登録 saga が終端したときのアカウント候補の放棄**（効果と束縛の評価順序の正本は [recovery/index.md](../recovery/index.md) の `abandon-account`）。**`"deleted"` への遷移と完了処理は退会の完走が行い、そちらは本 spec の範囲外である**
 - **呼び出し元束縛の不透明値（`account.caller_token`）の書き手も本ポートの射程にある。** **書くのはアカウントの初期化1箇所だけ**（`registerWithPassword` の手順5 / `registerOrLoginWithSso` の手順4。値は登録 saga の起点が採番してユーザー単位設定側へ渡す）、**消すのは退会の完走時だけ**である。**この値が書かれていないと、認証情報側からユーザー単位設定側へ発行する操作（放棄・写像の削除・逆引きの記録）の束縛がすべて成立しない** — 照合規則（`NULL`・空・規定長未満は照合の前に不一致）により常に拒否側へ倒れる。物理形は `spec/database/index.md` の `account` 表が持つ
 - **`advanceResetVersion()` の戻り値は前進後の値である。** 失効の射程となる前進前の値はこの戻り値から導き、**`find()` で読み直さない** — 読み直しと前進を分けると、並行実行で射程がずれる
@@ -727,10 +728,10 @@ export interface AiClientConnectionRepository {
 - **`findActiveById` は `userId` を取らない。** AI クライアントトークンは `userId` を自己完結で運ぶので、対象の Durable Object は呼び出し前に確定している
 - **失効の権威は本リポジトリが読む `status` である。** 失効を別ストアへ伝播させる経路は存在せず、次のリクエストのガードが直接読む
 - **`findActiveBot` はリクエストごとに読み、キャッシュしない**（bot の入口の判定。キャッシュは失効が効かない窓そのものである）。クエリ要件は「種類が `bot` かつ有効」の1条件で、結果は高々1件である
-- **`insert` は有効な bot 接続の一意性を確かめない。** 確かめるのは呼び出し側（`enableBot`）で、同じトランザクションの中で `findActiveBot()` が `null` であることを読んでから呼ぶ。2件目の有効な bot 接続を書こうとすると DB の部分一意索引で `SystemError(DatabaseError)` になる（正常系では到達しない）
+- `insert` は、2件目の有効な bot 接続を `SystemError(DatabaseError)` で拒む（一意性の規則は「AiClientConnection」の不変条件。正常系では到達しない）
 - `listByUserId` は種類を問わず全件を返す（bot 接続も接続一覧に種類つきで並ぶ）
 - エラーケース:
-  - `save` の OCC 不一致 → `ConflictError("OPTIMISTIC_LOCK_FAILURE")`（例: 一覧画面の二重解除操作）
+  - `save` の OCC 不一致 → `ConflictError("OPTIMISTIC_LOCK_FAILURE")`
   - DB 例外 → `SystemError(DatabaseError)`
   - `findActiveById` は失効済みを `null` として返す。「失効済み」と「存在しない」を区別しない（外部に接続の存在有無を漏らさない）
   - `findById` は不在を `null` として返す（存在の有無も漏らさない）
@@ -754,7 +755,7 @@ export interface PasswordHasher {
 ### PasswordResetTokenPort
 
 - 目的: パスワードリセットトークンの発行・検証・消費（S-AC-07）。トークンの形式・署名・保存方式はアダプターの責務。ドメイン/アプリケーションは不透明文字列として扱う
-- **置き場は認証情報側（Identity Directory）である。** `issue` も `verifyAndConsume` も、トークン行が認証情報側にあることから行き先が決まる。**`issue` が `userId` を引数に取ることは置き場の根拠にならない** — トークンから対象を引ける形にしておかないと、リセットリンクを踏んだ未認証リクエストが誰のものか決められないからである
+- **置き場は認証情報側（Identity Directory）である。** `issue` も `verifyAndConsume` も、トークン行が認証情報側にあることから行き先が決まる。リセットリンクを踏む未認証リクエストは利用者を特定できないので、対象はトークンから引く
 
 ```ts
 export interface PasswordResetTokenPort {
@@ -785,10 +786,10 @@ export interface PasswordResetTokenPort {
 
 - **`issue` は生トークンと `tokenId` の両方を返す。** 生トークンは**アダプターの外へ出るが、ユースケースはこれを読まない・保持しない・どこへも渡さない**（現状の読み手は0件であり、送信時は送信材料 RPC が `tokenId` から導出し直す。**URL の組み立てとメール本文のレンダリングは RPC の側では行わない** — それは `MailSender` アダプターの責務である。下の `MailSender`）。返し続けるのは、payload の必須項目である `tokenId` を同じ戻り値で得るためである — **`tokenId` を返さない形にすると、ユースケースが payload の必須項目を手に入れる経路が無くなる**
 - **したがって `token` は「戻り値に居るが読み手が0件の値」である。** ログ・DTO・イベント payload・Queue メッセージのいずれにも載せない。**この禁止は signature が守ってくれないので、実装レビューの確認項目として残す**（`spec/async/index.md`「payload と `terminal_reason` の衛生規則」）
-- **`mintDecoyTokenId` は「送らない側」（未登録 / SSO 専用）の payload に置くデコイを採る唯一の口である。** 行を1つも書かず、`verifyAndConsume` で解決できる値も返さない
+- **`mintDecoyTokenId` は「送らない側」（「ユースケース（概要）」の requestPasswordReset）の payload に置くデコイを採る唯一の口である。** 行を1つも書かず、`verifyAndConsume` で解決できる値も返さない
 - **4ケース（登録済み / 未登録 / SSO 専用 / スロットル中）で `tokenId` の生成器が同一であることが契約である。** `issue` が返す `tokenId` と `mintDecoyTokenId` が返す値は、同じ CSPRNG・同じ長さ・同じ符号化で採る。**生成器が割れると、送らない側の payload だけが別の形になり、payload そのものが列挙オラクルになる**
 - **`IdGenerator` を使わない。** ユースケースが使える唯一の採番口である `container.idGenerator.next()` は UUIDv7 等の**時刻由来**の値で、`token_id` の生成規則（連番・rowid・時刻由来を使わない。`spec/database/index.md`）と正面から食い違う。デコイ側だけがそれを使うと上記の割れがそのまま起きるので、**両方をこのポートに閉じる**
-- **同期契約である。** メソッドが3つに増えても domains/index.md の `Promise` 例外2件（`PasswordHasher` / `MailSender`）は動かない
+- **同期契約である**（domains/index.md「ポートの同期契約」）
 - **発行は対象クレデンシャル単位である。** 同じクレデンシャルに新しいトークンを発行すると、そのクレデンシャル宛の未使用トークンはすべて置き換わる（古いリンクは以後効かない）
 - **クレデンシャルの解除・パスワードの変更でも、そのクレデンシャル宛の未使用トークンは同じトランザクションで無効化する**（解除したのにリセットリンクが生きている状態を作らない）
 - エラーケース:
@@ -813,12 +814,10 @@ export interface PasswordResetThrottlePort {
 - **メソッドは1つだけであり、これが全数である。** 判定と計上を2メソッドに分けない — 分けると「4ケース（登録済み / 未登録 / SSO 専用 / スロットル中）が一様に落ちる」が2つの呼び出しの組み合わせの性質になり、呼び出し順序を誤ると一様性が静かに壊れる。1メソッドなら**単一の呼び出しの性質**として書ける
 - **戻り値の `boolean` が「イベント行を書くか」と「リセットトークンを発行するか」の両方を決める唯一の分岐である。** 発行判断と窓判定は同じ1つの分岐であって、2つの独立した条件ではない
 - **`windowKey` は呼び出し側が導出して渡す** — 対象 canonical の全長 HMAC と依頼の窓から決定的に導く（**導出規則の正本は `spec/database/index.md` の `reset_request_windows` の節**）。**クライアントからは受け取らない。** ポートは導出鍵を知らない
-- **導出主体は次のとおりである。** `windowKey` は **bucket 選択のために canonical の全長 HMAC を既に計算しているアダプター（Identity Directory の stub を選ぶ側）が、その同じ値を DO facade へプリミティブとして渡し**、ユースケースが窓と合成して組み立てる。**導出鍵はその stub 選択アダプターの中にあり、ユースケースにもポートにも渡らない。** facade が受け取る HMAC は server-side で導出された値であって外部入力ではないので、`AGENTS.md`「Input validation」の第3の検証点にはならない（**クライアントからは受け取らない**）。合成は keyed な再導出を行わない（鍵付きの部分は HMAC 側で済んでいる）ので、`transactionSync` の中に暗号処理を持ち込まない
-  - **HMAC を返すドメインポートは足さない。** bucket 選択のために既に計算されている値を捨てて計算し直さないので、本ファイルのポートの数え上げも domains/index.md の `Promise` 例外2件（`PasswordHasher` / `MailSender`）も動かない
-  - **「導出鍵が DO の中に無い」は「HMAC の値が DO の中に無い」ではない。** facade が受け取る全長 HMAC は、同じ DO の中で `CredentialMappingRepository.findByEmail` が `credential_mappings` の PK `(kind, hmac)` を引くのにも**同じ値**が使われる（正本は `spec/database/index.md`「窓キーの導出」）。`findByEmail` の signature は `email: Email` のまま動かず、**DO 側は canonical から HMAC を導出せず、facade から受け取った値を使う**
-- **窓の長さは引数に現れないが、2層が同じ値を読む。** 呼び出し側は `windowKey` の合成（HMAC + 窓）のために、アダプターは窓行の `expires_at`（窓の終端 + 猶予）の算出のために、それぞれ窓の長さを知る必要がある。**正本は単一の設定値であり、`spec/database/index.md` の `reset_request_windows` の節が持つ**（実値の確定は運用設計が持つ）。**2箇所に別々の定数を置かない** — アダプター側が短いと、まだ有効な窓の行が `sweep-reset-tokens` に消され、`claimWindow` が同じ窓で2度目の `true` を返す（同節が写像鍵の世代跨ぎに限って明示的に許容している破れが、設定ミスで恒常化する）
+- **窓の長さは引数に現れない。** `windowKey` の合成（呼び出し側）と窓行の期限の算出（アダプター）は、同じ1つの設定値を読む（正本は同じ節）
+- **HMAC を返すドメインポートは足さない。** 呼び出し側が受け取る HMAC は、bucket を選ぶアダプターが計算済みの値である（同じ節の「窓キーの導出」）
 - **登録の有無に関係なく行を作る。** 行の有無が観測可能な差にならないことが、このポートを置いた理由そのものである
-- **同期契約である**（`transactionSync` の中で呼ぶ）。domains/index.md の `Promise` 例外2件は動かない
+- **同期契約である**（`transactionSync` の中で呼ぶ。domains/index.md「ポートの同期契約」）
 - エラーケース:
   - ストア障害 → `SystemError`
 
@@ -842,7 +841,7 @@ export interface MailSender {
 
 - **`providerIdempotencyKey` は at-least-once 下で重複メールを止める唯一の機構である。** 配送は少なくとも1回であり、同じ `event.id` が2回届いてどちらも呼び出しガードを通る経路が正常系として存在する（async/index.md）。抑止は配送状態（`status`）ではなくこのキーが担うので、**引数として受け取れない signature では機構そのものが成立しない**
 - **値は consumer が組み立てず、送信材料 RPC の応答として発行元 DO から受け取る**（`event.id` から DO 側で決定的に導く。async/index.md）。`outbox_events` の列ではない
-- **引数が1つ増えても、非同期ポートの例外は `PasswordHasher` / `MailSender` の2件のまま動かない**（domains/index.md「ポートの同期契約」）。例外の判定基準は「実装できる API が非同期しか無いか」であって引数の数ではない
+- **非同期契約である**（domains/index.md「ポートの同期契約」の例外）
 - **呼ぶのは Alarm ジョブではなく、request Worker の `queue()` ハンドラ（mail consumer）である**。consumer は `identity.passwordResetRequested` のメッセージを受けて発行元 Identity Directory bucket へ**送信材料 RPC** を打ち、応答が `send` のときだけ本ポートを呼ぶ（`nothing-to-send` なら no-op して ack する）。**宛先の復号と生トークンの導出は DO の中に閉じたまま**であり、`to` / `resetToken` は RPC の応答としてのみ consumer に渡り、どこにも永続化されない（async/index.md「送信材料 RPC」）
 - **`send` が持つのは宛先・生リセットトークン・`providerIdempotencyKey` の3つである。URL の組み立てとメール本文のレンダリングは本ポートのアダプター（request Worker）の責務**であり、DO はテンプレートも base URL も持たない。**DO の中に閉じるのは復号と HMAC 導出であって、レンダリングではない**（`AGENTS.md` の「CPU-bound work は request Worker」）。上の signature に本文を受け取る引数が無いのはこの帰結である
 - **リセット URL の base URL は Worker の設定値（環境変数）だけから取り、リクエスト由来のホスト情報（`Host` / `X-Forwarded-Host` / `Origin` など）からは導かない。** consumer は `queue()` ハンドラで動くので受信リクエストがそもそも存在しないが、規則として書く — 導くと攻撃者が制御するホストへ生トークンを載せたリンクをメールさせられる（リセットリンクのポイズニング）。**リセット画面からの Referer 送出の抑止と、リダイレクト時にトークンを引き継がないことは presentation 側の要件であり、実装が担う。**
@@ -861,7 +860,7 @@ export interface MailSender {
 | `EventId` | 不透明な非空文字列 | 形式（UUIDv7 等）は `IdGenerator` の責務。ドメインは形式を知らない |
 | イベント draft | `{ type, payload, occurredAt, aggregateId }` | **`EventId` を持たない。** ドメインが identity-less な draft を返し、アプリケーション層（UoW 実装）が採番して付ける |
 | イベント | draft + `{ id: EventId }` | UoW が `outbox_events` へ書く形 |
-| ファクトリ / 遷移の戻り値 | `{ entity, eventDrafts }` | **イベントを発行する**ファクトリ / 遷移だけがこの形を採り、状態遷移とイベントの発生を1つの戻り値で表す。**本 spec に該当する遷移は無い** — `registerWithPassword` / `addCredential` / `removeCredential` 等はすべて `): User;` のままであり、memo.md / knowledge.md の「状態遷移は次状態のエンティティだけを返す」も動かない。将来イベントを発行する遷移が現れたときの契約である |
+| ファクトリ / 遷移の戻り値 | `{ entity, eventDrafts }` | **イベントを発行する**ファクトリ / 遷移だけがこの形を採り、状態遷移とイベントの発生を1つの戻り値で表す。**本 spec に該当する遷移は無い** — `registerWithPassword` / `addCredential` / `removeCredential` 等はイベントを発行せず、すべて次状態の `User` だけを返す |
 
 - **ドメインは `IdGenerator` にも時計にも触らない。** `occurredAt` は引数として受けた `now` を使う
 - **登録口は UoW コンテキストの `enqueueEvent(drafts)` 1つだけ**であり、ドメインポートではない（domains/index.md）。ユースケースが draft を渡し、`outbox_events` への INSERT は業務データの書き込みと同じ `transactionSync` の中で起きる
@@ -913,7 +912,7 @@ export function passwordResetRequestedDraft(input: {
 - ★ registerOrLoginWithSso — SSO でのログイン。初回は自動でアカウント作成（S-AC-02）。ただし IdP から得たメールが既存アカウントのものと一致する場合は自動リンクせず `EMAIL_ALREADY_REGISTERED` の明示エラーとし、UI はパスワードログインへの導線を示す。**スコープ外なのは「サインイン時の自動リンク」だけ**であり、利用者が設定画面から明示的に開始する SSO 連携の追加は `linkSsoCredential` が担う
 - ★ loginWithPassword — メールアドレスとパスワードでログイン（S-AC-03）。失敗理由は特定しない
 - ★ logout — セッションの破棄（S-AC-04。セッション自体はアダプター管理）
-- ★ requestPasswordReset — リセット依頼。トークン発行とメール送信。登録有無を明かさない（S-AC-07）。**SSO 専用アカウント（メールのクレデンシャルがログイン手段になっていない）にはトークンを発行せずメールも送らない**（未登録メールと同じ扱い。判定は「クレデンシャルの有無」ではなく「パスワードの検証材料の有無」で行う）。レスポンスはいずれの場合も「登録されていれば送信された」旨のみとし、登録有無・認証方式を明かさない（S-AC-07 の情報漏えい防止と同じ扱い）
+- ★ requestPasswordReset — リセット依頼。トークン発行とメール送信。登録有無を明かさない（S-AC-07）。**トークンを発行してメールを送る（送る側）のは、パスワードの検証材料を持ち、`userId` が確定したクレデンシャルがあるときだけである。** それ以外 — 未登録、SSO 専用アカウント（メールのクレデンシャルが検証材料を持たない）、登録の途中で予約のままの行 — は、どれも同じ「送らない側」である。レスポンスはいずれの場合も「登録されていれば送信された」旨のみとし、登録有無・認証方式を明かさない（S-AC-07 の情報漏えい防止と同じ扱い）
 - ★ executePasswordReset — リセット実行。トークン検証・消費と新パスワード設定（S-AC-07）。トークン検証後の対象クレデンシャルが万一パスワードの検証材料を持たない場合は、防衛的に `BusinessRuleError(IdentityErrorCode.PasswordNotSupported)` とする（requestPasswordReset が SSO 専用アカウントにトークンを発行しないため、正常運用ではこの分岐に到達しない）
 - ★ changePassword — ログイン中のパスワード変更。現在パスワードの照合を伴う。パスワードのクレデンシャルを持つアカウントのみ（S-AC-07）
 - ★ approveAiClientAuthorization — OAuth 認可の許可。種類 `oauth` の AiClientConnection を作成する（S-AC-05）

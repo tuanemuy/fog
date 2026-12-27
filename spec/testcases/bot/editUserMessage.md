@@ -11,4 +11,5 @@
 | 有効な bot 接続がある | bot の発言の ID を指して編集する | `ValidationError("NOT_A_USER_MESSAGE")`。何も消えない | |
 | 画面 A と画面 B が同じ会話を `version` 8 で読み、画面 A で次のメッセージを送った | 画面 B から `expectedVersion: 8` で編集する | `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。何も消えない | |
 | 有効な bot 接続がある | u3 を空の本文に編集する | `BusinessRuleError(EmptyUserMessage)`。スコープごと巻き戻り、u3 と a4 は残る | |
+| 有効な bot 接続がある | u3 を長すぎる本文に編集する | `BusinessRuleError(UserMessageTooLong)`。スコープごと巻き戻り、u3 と a4 は残る | |
 | bot 接続が失効している | u3 を編集する | `ForbiddenError("BOT_NOT_ENABLED")`。何も消えない | |

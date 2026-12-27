@@ -7,7 +7,7 @@ fog に内蔵された AI（bot）との会話と、bot の設定を管理する
 
 ## ドメイン境界に関する前提
 
-- **bot は AI クライアントの一種である。** bot の接続（bot 接続）は identity の `AiClientConnection`（種類 `bot`）であり、本ドメインは持たない。本ドメインは接続を `AiClientConnectionId` と `AiClientActor` で参照する（依存方向 bot → identity）
+- **bot は AI クライアントの一種である。** bot の接続（bot 接続）は identity の `AiClientConnection`（種類 `bot`）であり、本ドメインは持たない。有効な bot 接続を引数で受けて Actor を組み立てるだけである（「BotActor」。依存方向 bot → identity）
 - **bot が呼べる操作は identity の AI 操作の目録（`AiOperationCatalog`）の操作である。** 本ドメインは名前と種別を目録から参照するだけで、独自の名前の集合を持たない（domains/identity.md「AiOperationCatalog」）
 - **会話の添付は memo の `MemoId` を ID で参照するだけである**（依存方向 bot → memo）。本文の写しを持たない。メモがゴミ箱に入っても、ハードデリートされても、会話の行は変わらない
 - **AI 操作そのものは本ドメインに無い。** bot がツールとして呼ぶ AI 操作（メモ・ドキュメント・トピックの読み書きと検索）は memo / knowledge / search のユースケースが持つ。本ドメインが持つのは「どの AI 操作を呼び、その呼び出しがどう終わったか」の記録と、実行の前に承認が要るかの判定だけである
@@ -25,7 +25,7 @@ fog に内蔵された AI（bot）との会話と、bot の設定を管理する
 | Bot | bot | fog に内蔵された AI エージェント。利用者のブラウザで動き、利用者自身の API キーでプロバイダを呼び、AI クライアントとして fog を読み書きする |
 | Conversation | 会話 | bot とのやり取りの単位。利用者が新しく始め、一覧から開き直せる。**「セッション」とは呼ばない**（認証セッションと衝突するため） |
 | Conversation Message | メッセージ | 会話を構成する発言。`user`（利用者）か `assistant`（bot）のどちらか。bot のメッセージを「bot の発言」と呼ぶ |
-| Reply | 返事 | 利用者メッセージ1件に続く、次の利用者メッセージまでの bot の発言の並び（ツールの呼び出しと結果の往復を含む）。再生成は返事を単位にし、その返事の最初の bot の発言から作り直す |
+| Reply | 返事 | 利用者メッセージ1件に続く、次の利用者メッセージまでの bot の発言の並び（ツールの呼び出しと結果の往復を含む。1件以上）。ツール呼び出しを持たない発言か停止した発言の記録、または次の利用者メッセージの記録で終わる。再生成は返事を単位にし、その返事の最初の bot の発言から作り直す |
 | Attachment | 添付 | 会話の最初の利用者メッセージに付くメモへの ID 参照（「この投稿について相談」） |
 | AI Operation | AI 操作 | identity の目録が定める、AI クライアントに許された操作。bot はこれをツールとして呼ぶ |
 | Tool Call | ツール呼び出し | bot の発言に含まれる、AI 操作1回の要求と、その実行の記録 |
@@ -141,25 +141,13 @@ export type ConversationDigest = Readonly<{
 #### ツール呼び出し
 
 ```ts
-/**
- * 承認待ちに入った時点の、書き込みの対象の見え方。照合にだけ使うスナップショット。
- * 対象が見つかれば version を、見つからなければ（ゴミ箱・不在）absent を持つ
- */
-export type ObservedTarget =
-  | Readonly<{
-      kind: "memo" | "document" | "topic";
-      id: string;       // AI 操作の入力が指す対象の ID
-      version: number;  // その時点の対象の version
-    }>
-  | Readonly<{
-      kind: "memo" | "document" | "topic";
-      id: string;
-      absent: true;
-    }>;
-
 export type ToolCallState =
   | Readonly<{ status: "requested" }>
-  | Readonly<{ status: "awaitingApproval"; observedTarget: ObservedTarget | null }>
+  /**
+   * observedTargetVersion は承認待ちに入った時点の、書き込みの対象の version。照合にだけ使う。null は対象の無い操作。
+   * どの対象かは持たない（ツール呼び出しの入力が決め、入力は記録のあと変わらない）
+   */
+  | Readonly<{ status: "awaitingApproval"; observedTargetVersion: number | null }>
   | Readonly<{ status: "completed"; output: ToolCallOutput; settledAt: Date }>
   | Readonly<{ status: "failed"; error: ToolCallError; settledAt: Date }>
   | Readonly<{ status: "rejected"; reason: RejectionReason | null; settledAt: Date }>
@@ -191,11 +179,11 @@ export type OpenToolCall = ToolCall & Readonly<{ state: OpenToolCallState }>;
 requested ──(実行・名前が目録に無い)──→ failed（kind: "validation"）
 requested ──(実行・入力が現在の入力スキーマに合わない)──→ failed（kind: "validation"）
 requested ──(実行・承認不要)──→ completed | failed
-requested ──(実行・承認が要る)──→ awaitingApproval（対象の見え方を記録）
-requested ──(実行・承認が要る・対象の読みが業務エラー)──→ failed（RPC 入口が記録する）
+requested ──(実行・承認が要る)──→ awaitingApproval（対象の版を記録）
+requested ──(実行・承認が要る・入力が指す項目が見つからないか、その ID が規則に反する)──→ failed（RPC 入口が記録する）
 awaitingApproval ──approve（名前が目録に無い）──→ failed（kind: "validation"）
 awaitingApproval ──approve（入力が現在の入力スキーマに合わない）──→ failed（kind: "validation"）
-awaitingApproval ──approve（待つあいだに対象の版が進んだ・見つからなかった対象が見つかるようになった）──→ failed（kind: "conflict"）
+awaitingApproval ──approve（待つあいだに対象の版が進んだ）──→ failed（kind: "conflict"）
 awaitingApproval ──approve──→ completed | failed
 awaitingApproval ──reject──→ rejected（理由は任意）
 requested | awaitingApproval ──(利用者が次のメッセージを送る)──→ cancelled
@@ -203,7 +191,8 @@ requested | awaitingApproval ──(利用者が次のメッセージを送る)�
 
 - 終端は `completed | failed | rejected | cancelled` の4つである。**終端の4つはどれもツールの結果としてモデルへ返す**（ブラウザがプロバイダの形に組み立てる）
 - `completed` は AI 操作の出力を、`failed` は AI 操作の業務エラー・入力スキーマへの不適合・目録に無い名前・承認待ちのあいだの書き換えのどれかを、`rejected` は任意の理由を持つ。`cancelled` は何も持たない
-- **承認待ちのあいだに対象が書き換わったら、承認されても実行せず、競合としてモデルへ返す。** 書き換わったかは対象の版（`version`）で照合する。**版は対象へのどんな変更でも進み、トピックでは配下へのドキュメントの作成も含む（domains/knowledge.md の `Topic` の `version`）。これも競合に数える** — bot は対象を読み直して提案し直す。対象のある AI 操作は、承認待ちに入るときに対象のその時点の見え方を `observedTarget` に記録する。見つかれば `version` を、見つからなければ（ゴミ箱・不在）`absent` を持つ。`null` は対象の無い操作だけである。**待ちに入った時点で見つからなかった対象が、承認の時点で見つかる（ゴミ箱から復元された等）のも書き換わったことに数える** — 復元のあとの編集を、それより前の内容に基づく提案で上書きしないためである。承認で実行する直前に対象を読み直し、`ToolCallProgress.checkObservedTarget` が `changed` なら、実行せずに `failed`（`ToolCallError.targetChanged()`）を記録する。同じ発言の複数の承認待ちが同じ対象を指し、先に承認した方が対象を書き換えたときも競合になる（あとの提案は書き換える前の内容に基づくため）。承認を経ない実行（承認不要・常に許可）は待ちが無いので照合しない。どの操作が対象を持ち、入力のどの値が対象を指すかは、入力スキーマの原本とともに application 層が持つ（[usecases/ai-operations.md](../usecases/ai-operations.md)）
+- **承認待ちのあいだに対象が書き換わったら、承認されても実行せず、競合としてモデルへ返す。** 書き換わったかは対象の版（`version`）で照合する。**版は対象へのどんな変更でも進み、トピックでは配下へのドキュメントの作成も含む（domains/knowledge.md の `Topic` の `version`）。これも競合に数える** — bot は対象を読み直して提案し直す。対象のある AI 操作は、承認待ちに入るときに対象のその時点の `version` を `observedTargetVersion` に記録する。承認で実行する直前に対象を読み直し、`ToolCallProgress.checkObservedTarget` が `changed` なら、実行せずに `failed`（`ToolCallError.targetChanged()`）を記録する。同じ発言の複数の承認待ちが同じ対象を指し、先に承認した方が対象を書き換えたときも競合になる（あとの提案は書き換える前の内容に基づくため）。承認を経ない実行（承認不要・常に許可）は待ちが無いので照合しない。どの操作が対象を持ち、入力のどの値が対象を指すかは、入力スキーマの原本とともに application 層が持つ（[usecases/ai-operations.md](../usecases/ai-operations.md)）
+- **入力が指す項目（対象・作成先・出典）が見つからない書き込みは、承認を求めずに失敗させる。** 許可しても必ず失敗するからである。承認待ちに入るときの読みが AI 操作の本体と同じ不在のエラーを投げ、AI 操作の業務エラーとして記録される（[usecases/ai-operations.md](../usecases/ai-operations.md)「承認待ちで照合する対象の読み方」）
 - **入力スキーマへの適合は、記録する時点の transport 境界で確かめる**（domains/index.md「AI 操作の本体と入口」）。境界は各ツール呼び出しを「適合した」か「適合しない（違反の要約）」に分けて渡し、適合しないものは記録の時点で `failed` になる（`ToolCall.recordInvalidInput`）。発言全体は拒否しない
 - **記録した入力は、実行する時点で現在の入力スキーマで型に戻す**（domains/index.md「AI 操作の本体と入口」）。承認待ちに入るとき（照合する対象を入力から読む）もこの時点に含む。記録のあとで同じ名前の入力スキーマが変わって合わなくなったときは、AI 操作を呼ばずに `failed`（`ToolCallError.invalidInput(violation)`）を記録する。名前が目録から外れたとき（「RecordedToolName / RecordedProvider」）と同じく、投げずに記録する
 - 巻き戻しで消える範囲のツール呼び出しは、遷移せずにメッセージごと消える
@@ -326,7 +315,7 @@ export const ToolCall = {
 };
 
 export const ToolCallTransition = {
-  awaitApproval: (current: RequestedState, observedTarget: ObservedTarget | null): AwaitingApprovalState;
+  awaitApproval: (current: RequestedState, observedTargetVersion: number | null): AwaitingApprovalState;
   complete: (current: OpenToolCallState, output: ToolCallOutput, now: Date): Extract<ToolCallState, { status: "completed" }>;
   fail: (current: OpenToolCallState, error: ToolCallError, now: Date): Extract<ToolCallState, { status: "failed" }>;
   reject: (current: AwaitingApprovalState, reason: string | null, now: Date): Extract<ToolCallState, { status: "rejected" }>;
@@ -421,7 +410,7 @@ export const BotSettings = {
 
 ## 値オブジェクト
 
-すべて `unique symbol` によるブランド型＋`create` ファクトリで実装し、不正値は `BusinessRuleError<BotErrorCode>` を throw する。等価性は特記なき限り値の完全一致。他ドメインの型は ID・Actor・有効な bot 接続・AI 操作の目録の参照だけである（`UserId` / `AiClientConnectionId` / `ClientName` / `AiClientActor` / `ActiveBotConnection` / `AiOperationCatalog` / `AiOperationName` / `AiOperationNameOf` / `AiOperation` は identity、`MemoId` は memo）。
+すべて `unique symbol` によるブランド型＋`create` ファクトリで実装し、不正値は `BusinessRuleError<BotErrorCode>` を throw する。等価性は特記なき限り値の完全一致。他ドメインの型は ID・Actor・有効な bot 接続・AI 操作の目録の参照だけである（`UserId` / `ClientName` / `AiClientActor` / `ActiveBotConnection` / `AiOperationCatalog` / `AiOperationName` / `AiOperationNameOf` / `AiOperation` は identity、`MemoId` は memo）。
 
 ### ConversationId / ConversationMessageId / ToolCallId
 
@@ -487,6 +476,7 @@ export const RecordedProvider = {
 - **記録済みの名前とプロバイダは、現在の目録・`Provider` に縛らない。** 書く時点では目録（`AiOperation.create`）と `Provider` で検証し、読むときは検証し直さない（`RecordedProvider` は表示と Actor 名のためのスナップショットで、接続の `clientName` と同じ扱いである）。目録から操作を外しても、プロバイダを外しても、過去の会話は読める
 - **記録した名前を目録に戻すのはドメインの関数だけである。** ユースケースは `RecordedToolName.resolve` を呼ばず、次の関数の結果に従う
   - 実行と承認（`ToolCallProgress.decide` / `decideApproval`）は、目録に戻せなければ `unknownOperation` を返す。ユースケースは AI 操作を呼ばずに `failed`（`ToolCallError.unknownOperation()`）を記録する
+  - 承認待ちの入力が指す項目の射影（`ToolCallProgress.awaitingOperation`）は、承認待ちでないか目録に戻せなければ `null` を返す。ユースケースは項目を読まずに空にする
   - 「常に許可」（`Conversation.allowAlways`）は、目録に戻せて種別が書き込み・削除に絞れた名前（`AiOperation.narrow(name, ["write", "delete"])`）だけを足し、そうでなければ会話をそのまま返す
 - `Conversation.alwaysAllowedTools` は名前を `ApprovableAiOperationName` で持ち、再水和で目録に無い名前と、種別が書き込み・削除でなくなった名前を落とす（記録の中身ではなく、以後の判定に使う集合だからである）
 
@@ -527,7 +517,7 @@ export const ToolCallOutput = {
 ```
 
 - `content` は UTF-8 で **500,000 バイト以下**。超える出力は切り詰め（domains/index.md「文字数の単位」）、`truncated: true` を持つ
-- ブラウザがモデルへ返すのも記録した（切り詰め後の）出力である。`truncated` が真なら、切り詰めたことを添えて返す（domains/index.md「AI 操作の本体と入口」の bot の入口の例外）。最新の発言だけでモデルのコンテキストの上限を超えるときは、モデルへ送る分をさらに切り詰める（「圧縮」）
+- ブラウザがモデルへ返すのも記録した（切り詰め後の）出力である。`truncated` が真なら、切り詰めたことを添えて返す（domains/index.md「AI 操作の本体と入口」の bot の入口の例外）。最新の発言だけでモデルの文脈の上限を超えるときは、モデルへ送る分をさらに切り詰める（「圧縮」）
 
 ### ToolCallError
 
@@ -614,7 +604,7 @@ export function requiresApproval(
 
 ### ToolCallProgress
 
-- 責務: ツール呼び出しへの要求（実行・承認と拒否・失敗の記録）を、現在の状態から「記録済みを返す」「遷移する」「受けない」のどれにするかを決める
+- 責務: ツール呼び出しへの要求（実行・承認・拒否）を、現在の状態から「記録済みを返す」「遷移する」「受けない」のどれにするかを決める
 - 依存するポート: なし（純関数）
 
 ```ts
@@ -635,10 +625,6 @@ export type RejectionDecision =
   | Readonly<{ action: "notAwaitingApproval" }>                     // requested
   | Readonly<{ action: "reject"; current: AwaitingApprovalState }>;
 
-export type FailureRecordDecision =
-  | Readonly<{ action: "replay" }>                                  // 終端
-  | Readonly<{ action: "record"; current: OpenToolCallState }>;
-
 export const ToolCallProgress = {
   /**
    * 実行の要求。requested なら RecordedToolName.resolve で名前を目録に絞り、
@@ -650,22 +636,21 @@ export const ToolCallProgress = {
   ): ExecutionDecision;
   /** 承認の要求。awaitingApproval なら RecordedToolName.resolve で名前を目録に絞る */
   decideApproval: (toolCall: ToolCall): ApprovalDecision;
+  /** 承認待ちのツール呼び出しの操作。承認待ちでないか、RecordedToolName.resolve で目録に戻せなければ null */
+  awaitingOperation: (toolCall: ToolCall): AiOperationName | null;
   /** 拒否の要求。AI 操作を呼ばないので名前を目録に戻さない */
   decideRejection: (toolCall: ToolCall): RejectionDecision;
   /**
-   * 承認で実行する直前の照合。currentVersion は対象の現在の version（見つからなければ null）。
-   * changed になるのは、observedTarget が version を持ち currentVersion が非 null で値が違うときと、
-   * observedTarget が absent で currentVersion が非 null のときだけ
+   * 承認で実行する直前の照合。currentVersion は対象の現在の version（対象の無い操作は null）。
+   * observedTargetVersion と違えば changed
    */
   checkObservedTarget: (current: AwaitingApprovalState, currentVersion: number | null): "unchanged" | "changed";
-  /** AI 操作の業務上の失敗を記録する要求 */
-  decideFailureRecord: (toolCall: ToolCall): FailureRecordDecision;
 };
 ```
 
-- **終端済みへの要求は、どれも記録済みの状態を返して何も書かない**（ツール呼び出しの ID で冪等）
+- **終端済みへの実行・承認・拒否の要求は、どれも記録済みの状態を返して何も書かない**（ツール呼び出しの ID で冪等）
 - 承認待ちのツール呼び出しへの実行の要求も `replay` である（承認カードを出し直すだけで、承認モードの判定をやり直さない）
-- `checkObservedTarget` は、承認の時点で対象が見つからない（ゴミ箱・ハードデリート）ときは、記録が `version` を持つか `absent` かに依らず `unchanged` を返す。照合せずに AI 操作を呼び、AI 操作の不在のエラーで失敗させる（「ツール呼び出し」の承認待ちのあいだの書き換え）
+- 承認の時点で入力が指す項目が見つからない（ゴミ箱・ハードデリート）ときは、対象の読みが AI 操作と同じ不在のエラーを投げるので、`checkObservedTarget` には至らず、AI 操作の業務エラーとして失敗する
 - まだ承認待ちになっていない（`requested`）ツール呼び出しへの承認・拒否は `notAwaitingApproval` で、ユースケースは `ConflictError("TOOL_CALL_NOT_AWAITING_APPROVAL")` にする
 - **「この会話では常に許可」は承認の選択であり、承認した AI 操作の成否に依らず会話に残る**（AI 操作が業務エラーで失敗したときも、失敗の記録と同じスコープで `allowAlways` を適用する）
 
@@ -891,7 +876,7 @@ export interface BotSettingsRepository {
 
 **この3つはドメインポートではない。** 利用者のブラウザで動き、サーバーでは動かず、UoW コンテキストに現れない。したがって domains/index.md「ポートの同期契約」の列挙（`PasswordHasher` / `MailSender`）を開かない。非同期であってよい。本ドメインが定めるのは差し替え可能性のための契約だけである。
 
-**置き場所は presentation 層（apps/web のブラウザで動く部分）であり、サーバー側のポートの `domain/bot/ports/` ではない。** 契約はドメインの型（`ConversationMessage` など）と application 層の原本（`AiToolDefinition`）を使うが、presentation 層から内向きに依存するので依存の向きに反しない。
+**置き場所は presentation 層（apps/web のブラウザで動く部分）であり、サーバー側のポートの `domain/bot/ports/` ではない。** 契約はドメインの型（`Provider`・`ModelName` など）と、application 層の原本（`AiToolDefinition`）・共通出力射影（`MessageView`。[usecases/bot.md](../usecases/bot.md)）を使うが、presentation 層から内向きに依存するので依存の向きに反しない。
 
 #### LlmProviderClient
 
@@ -922,9 +907,8 @@ export interface LlmProviderClient {
     model: ModelName;
     systemPrompt: string;
     digest: string | null;                              // 会話の要約（あれば）
-    messages: readonly ConversationMessage[];          // 要約より後ろのメッセージ。プロバイダに依存しない形
-    omitsOlderMessages: boolean;                        // messages が要約より後ろのメッセージの古い側を省いたものか（「圧縮」の新しい側から入る分だけ送るとき）
-    attachment: Readonly<{ memoId: MemoId; body: string | null }> | null; // seq 1 が要約の範囲に入ったとき、または古い側を省いて seq 1 を送らないときは null。null の body は「削除されたメモ」
+    messages: readonly MessageView[];                   // 要約より後ろのメッセージ。プロバイダに依存しない形
+    omitsOlderMessages: boolean;                        // 要約より後ろのメッセージの古い側か、要約を省いたか（「圧縮」）。要約を省いたときは digest を null にする
     tools: readonly AiToolDefinition[];                 // MCP / REST と共有する原本（名前・説明・入力スキーマ）。要約・タイトルの生成では空
     signal: AbortSignal;
   }>): AsyncIterable<TurnEvent>;
@@ -932,8 +916,9 @@ export interface LlmProviderClient {
 ```
 
 - `AiToolDefinition` は目録の操作の名前・説明・入力スキーマであり、application 層が持つ原本をそのまま渡す。プロバイダのツール定義の形への変換は本ポートの実装が行う
-- **エラーは投げずに値で返す。** 7 分類のどれかに必ず落とす（利用者に区別して示すため）
-- `streamTurn` はプロバイダに依存しない形のメッセージを各社の形へ組み立てる。ツール呼び出しの終端4状態は、どれもツールの結果として組み立てる
+- **エラーは投げずに値で返す。** 7 分類のどれかに必ず落とす（利用者に区別して示すため）。キーの認証の失敗と、キーの権限の不足は `invalidKey` である。**ほかのどの分類にも当たらない失敗（選んだモデルが無い・使えない、リクエストが不正として断られた等）は `providerUnavailable` に落とす**
+- **`finished` の `reason` に当たらない終わり方（安全上の理由による拒否・打ち切り等）は、`finished` を流さず `invalidResponse` で失敗させる。** モデルの文脈の上限に達して生成が途中で終わったときは、出力の上限で切れたのと同じ `maxTokens` である
+- `streamTurn` はプロバイダに依存しない形のメッセージを各社の形へ組み立てる。ツール呼び出しの終端4状態は、どれもツールの結果として組み立てる。利用者メッセージの添付は、メモの本文（`memo` が `null` なら「削除されたメモ」であること）をそのメッセージに添えて組み立てる
 - **要約は、利用者の役の最初のターンとして組み立てる。** 要約があるか `omitsOlderMessages` が真なら、利用者の役の最初のターンに、要約（あれば）、より前のメッセージを省いた印（真のとき）の順に置く。`messages` はこのターンのあとに続くので、利用者・bot のどちらの役から始まってもよい（利用者の役から始まることを求めるプロバイダの条件は、最初のターンが満たす）。`messages` の先頭が利用者メッセージなら、最初のターンと同じターンにまとめてよい
 - 要約・タイトルの生成（ツールを渡さない呼び出し）では、会話のツールの呼び出しと結果をテキストに直して送る
 - 思考の署名など、保存しないプロバイダ固有の要素を往復させる必要がある使い方（Anthropic の extended thinking など）はしない
@@ -941,7 +926,7 @@ export interface LlmProviderClient {
 - `signal` の中断（利用者の停止）では `failed` を流さずに終わる。中断した呼び出しをどう扱うかは呼び出し側が決める（返事の生成は「1周の進み方」、要約は「圧縮」）
 - プロバイダ別の条件:
   - **Anthropic**: API オリジンは `https://api.anthropic.com`。全リクエストに `anthropic-dangerous-direct-browser-access: true` を付ける
-  - **OpenAI**: API オリジンは `https://api.openai.com`。生成 API の認証失敗はブラウザから応答を読めない（CORS ヘッダーが付かない）。**応答を読めない失敗は `listModels` を呼び直し、401 なら `invalidKey`、それ以外（成功・読めない失敗）は `network` に分類する。** プロバイダ側の CORS 障害もここで `network` になる
+  - **OpenAI**: API オリジンは `https://api.openai.com`。生成 API の認証失敗はブラウザから応答を読めない（CORS ヘッダーが付かない）。**応答を読めない失敗は `listModels` を呼び直し、応答を読める失敗ならその分類（401 なら `invalidKey`）、成功か読めない失敗なら `network` に分類する。** プロバイダ側の CORS 障害もここで `network` になる
   - **Google**: API オリジンは `https://generativelanguage.googleapis.com`。クライアントへのキー配置を公式は非推奨にしているが、利用者自身のキー（BYOK）なので受け入れる（[ADR-007](../adr/007-bot.md)）
 - **接続先は CSP の `connect-src` が自オリジンと、登録したすべての実装の `apiOrigin` に限る**
 
@@ -969,7 +954,8 @@ export interface ApiKeyStore {
 - **キーをサーバーへのリクエストに載せない。** サーバーはキーを保持も中継もしない
 - 同意はプロバイダ・端末ごとに得る（メモ・ドキュメントの内容がそのプロバイダへ送られることへの同意）。キーのプロバイダは同意の値からだけ決まる。**登録し直しでは、`getConsent` が返す同意があればそれを `put` に渡し、同意を求め直さない**（同意はキーと同じくログアウトでしか消えない）
 - **キーの登録は `LlmProviderClient.listModels` の成功を条件にする。** キー無効・ネットワーク障害で失敗したとき、またはモデルファミリーの許可リストで絞った結果が0件のときは `put` を呼ばない（理由を区別して示す）
-- **モデルファミリーの許可リスト**は、fog がプロバイダごとに持つモデル ID のパターンと、ファミリーごとのコンテキストの上限の組である。tool use に対応しないモデルのファミリーは載せない。自動の圧縮はこの上限を使う（「圧縮」）
+- **使い始める手順は、キーの登録（`put` まで）を終えてから bot を有効にする（`enableBot`）。** 登録が成立しなければ `enableBot` を呼ばない。`enableBot` が失敗してもキーは消さず、有効にする操作だけをやり直せる
+- **モデルファミリーの許可リスト**は、fog がプロバイダごとに持つモデル ID のパターンと、ファミリーごとの文脈の上限の組である。tool use に対応しないモデルのファミリーは載せない。自動の圧縮はこの上限を使う（「圧縮」）
 - **モデルの選択肢は、選ぶときにも `LlmProviderClient.listModels` を呼んで得て、モデルファミリーの許可リストで絞る。** `ModelName.create` を通らない ID は選択肢に出さない。取得が失敗したときは選んでいるモデルを変えず、失敗の分類（`ProviderError`）を区別して示す
 
 #### ModelPreferenceStore
@@ -1012,11 +998,13 @@ export type ResumePoint =
 
 export const ResumePoint = {
   /** 会話の最後のメッセージから、次にすることを決める（純関数） */
-  of: (last: ConversationMessage): ResumePoint;
+  of: (last: MessageView): ResumePoint;
 };
 ```
 
-**最初に選ばれているモデルは、会話を開いたときはその会話の最後の bot の発言のプロバイダ・モデル（bot の発言が無ければ、その端末で前回選んだモデル）、新しい会話ではその端末で前回選んだモデル（`ModelPreferenceStore.get`）である。** 最初に選ばれるモデルが今の許可リストに当たらない（またはこの端末にそのプロバイダのキーが無い）ときは選ばず、モデルを選んでいない状態で始め、利用者に選ばせる。
+**最初に選ばれているモデルは、会話を開いたときはその会話の最後の bot の発言のプロバイダ・モデル（bot の発言が無ければ、その端末で前回選んだモデル）、新しい会話ではその端末で前回選んだモデル（`ModelPreferenceStore.get`）である。** 最初に選ばれるモデルが無いとき、今の許可リストに当たらないとき、この端末にそのプロバイダのキーが無いときは選ばず、モデルを選んでいない状態で始め、利用者に選ばせる。モデルが選ばれていないあいだにキーを登録したら、同じ規則でもう一度決める。この判定にプロバイダのモデル一覧は使わない（取得しない）。一覧から消えていたモデルは選ばれたまま始まり、呼んだときの失敗（`providerUnavailable`）で分かる。
+
+**本節の `AgentLoopPolicy` と `ResumePoint` は、ブラウザ側のポートと同じく presentation 層に置く**（`ResumePoint.of` が application 層の射影 `MessageView` を受けるため）。
 
 ### 1周の進み方
 
@@ -1028,20 +1016,28 @@ export const ResumePoint = {
 
 **出力の上限で切れた発言（`finished` の `maxTokens`）は、ツール呼び出しを持たず本文だけなら `complete` として記録し、利用者の番にする。ツール呼び出しを持つときは `invalidResponse` と同じに扱う（「記録できない発言」）。** `streamTurn` は途中で切れたツール呼び出しを `toolCall` として流さず、`invalidResponse` で失敗させる。要約の生成が出力の上限で切れたら、要約が長すぎて記録できない（`DigestTooLong`）のと同じに扱い（「圧縮」）、タイトルの生成が切れたら生成の失敗として扱う
 
-**タイトルの生成は、未命名の会話で最初の返事が終わったとき、つまりその返事の中でツール呼び出しを持たない発言（`complete`）か停止した発言（`stopped`）を記録した直後に行う**（`streamTurn` をその発言のプロバイダ・モデルでツールなしで呼び、`applyGeneratedTitle` で適用する）。最初の返事がプロバイダのエラー・記録できない発言・呼び出し回数の上限・承認待ちで止まっているあいだは生成せず、「続ける」や承認で返事が終わったときに行う。編集・再生成で最初の返事を作り直したときも、会話が未命名ならもう一度行う。それ以外の契機では生成しない。タイトルの生成はループの外で走り、利用者の停止の対象ではない。生成に失敗したとき・空のときは適用せず、画面は最初の利用者メッセージの先頭で代える。`ConversationTitle` の規則に合わない生成結果（長すぎる・改行を含む）は、失敗と同じに扱う（適用しない）
+**タイトルの生成は、未命名の会話で最初の返事が終わった（「ユビキタス言語」の Reply）直後に行う**（`streamTurn` をその返事の最後の bot の発言のプロバイダ・モデルでツールなしで呼び、`applyGeneratedTitle` で適用する）。編集・再生成で最初の返事を作り直したときも、会話が未命名ならもう一度行う。それ以外の契機では生成しない。タイトルの生成はループの外で走り、利用者の停止の対象ではない。生成に失敗したとき・空のときは適用せず、画面は最初の利用者メッセージの先頭で代える。`ConversationTitle` の規則に合わない生成結果（長すぎる・改行を含む）は、失敗と同じに扱う（適用しない）
 
-ループが止まるのは、発言がツール呼び出しを持たない・利用者が停止した・プロバイダのエラー・記録できない発言・会話への書き込みの失敗（競合・認可・不在・システムエラー）・呼び出し回数の上限・承認待ちのどれかのときである。**プロバイダのエラーと記録できない発言で止まったとき、末尾は bot の番（`ResumePoint` の `botTurn`）であり、利用者は「続ける」で進める。** 「続ける」は「開き直したとき」の「続ける」と同じ操作である
+ループが止まるのは、発言がツール呼び出しを持たない・利用者が停止した・プロバイダのエラー（コンテキスト超過は「圧縮」のやり直しのあと）・記録できない発言・会話への書き込みの失敗（競合・認可・不在・システムエラー・通信の失敗）・呼び出し回数の上限・承認待ち・会話の画面を離れた、のどれかのときである。**プロバイダのエラーと記録できない発言で止まったとき、末尾は bot の番（`ResumePoint` の `botTurn`）であり、利用者は「続ける」で進める。** 「続ける」は「開き直したとき」の「続ける」と同じ操作である
+
+**既にある会話への書き込み（利用者のメッセージの送信・編集、再生成の巻き戻し、bot の発言・ツールの実行・承認・拒否・要約の記録）が競合・認可・システムエラー・通信の失敗で終わったら、ブラウザは記録できなかった発言・要約を捨てて会話を読み直し、`ResumePoint.of` が決める状態に戻る。** 通信の失敗では、サーバーに記録されたかをブラウザは知れないためである。自動ではやり直さない。会話が不在なら会話の一覧へ戻る。読み直しも失敗したら、その旨を示し、読み直しをやり直せるようにする。利用者のメッセージの送信・編集では、書いた本文を失わずに残す。ただし、読み直した会話の末尾が同じ本文の利用者メッセージなら、記録されていたとみなして残さない。新しい会話の作成の失敗は、[usecases/bot.md](../usecases/bot.md)「共通事項」の冪等が定める
+
+**ループは、その会話の画面を開いているあいだだけ動く。** fog の中で別の会話・別の画面へ移ると、画面を閉じたときと同じく止まる。流れていた本文と作りかけの要約は記録せずに捨て、次のツールの実行にも進まない（実行中だった1件はサーバーで最後まで実行される）。走っていたタイトルの生成も捨てる。本節の「その画面のあいだ」も、1つの会話の画面を開いてから離れるまでを指す
+
+**編集・再生成で消える範囲に、`completed` で、読み取りの操作と分かるもの以外のツール呼び出しがあるときは、巻き戻す前に利用者へ確認する**（目録に戻せない名前は、読み取りと分からないので数える。何も変えなかった `update_memo` も数える）。やめれば `editUserMessage`・`rewindConversation` を呼ばない。消える範囲は指したメッセージから末尾までで、画面は新しい側から読み込むので、必ず読み込み済みである
 
 **ブラウザは1つの会話への書き込みを直列化し、各応答の `version` を次の書き込みの `expectedVersion` に引き継ぐ。** 自動生成タイトルの適用（`applyGeneratedTitle`）もこの列に並ぶ。`expectedVersion` を受けるユースケース（[usecases/bot.md](../usecases/bot.md) のユースケース一覧）はどれも、記録済みの状態を返すかの判定より前に `expectedVersion` で照合される（[usecases/bot.md](../usecases/bot.md)「共通事項」の OCC）。そのため別の画面の書き込みが挟まると、この画面の次の書き込みは `ConflictError("OPTIMISTIC_LOCK_FAILURE")` になり、ブラウザは会話を読み直す
 
-**bot が無効と分かっているあいだ（`getBotSettings` の `botEnabled` が偽）は、ブラウザはモデルを呼ぶ操作（送信・続ける・圧縮・タイトルの生成）を始めない。** モデル呼び出しは利用者のキーで課金されるので、書き込みより前に止める。最初の書き込みの認可エラー（「bot 接続を要する操作」）は最後の砦である
+**返事の生成・ツールの実行・圧縮のどれかが動いているあいだ、ブラウザはその会話の送信・編集・再生成・手動の圧縮・続ける・承認・拒否を受け付けない。** 受け付けて後から送る列も持たない。タイトルの生成はこれに当たらない
+
+**bot が無効と分かっているあいだ（`getBotSettings` の `botEnabled` が偽）と、モデルが選ばれていないあいだは、ブラウザはモデル呼び出しを伴う操作（送信・編集・再生成・続ける・承認・拒否・手動の圧縮）を始めない。** サーバーへの書き込みも行わない。モデル呼び出しは利用者のキーで課金され、編集・再生成は先に会話を巻き戻すので、書き込みより前に止める。bot が無効と分かっているあいだは、タイトルの生成も始めない（タイトルの生成は返事のモデルを使うので、モデルの選択には依らない）。bot が無効のとき、最初の書き込みの認可エラー（「bot 接続を要する操作」）は最後の砦である
 
 ### 呼び出し回数の上限
 
 - **利用者の1回の送信（会話の開始・メッセージの送信・編集・再生成）に対して、ループがモデルを呼ぶのは `MAX_MODEL_CALLS_PER_RUN`（20）回までである。** 20 回目の発言を記録してそのツール呼び出しを終えたあと、次の周に入る前に止め、「続ける」を出す
 - 「続ける」は数を 0 に戻し、次の 20 回を許す。下記「開き直したとき」の「続ける」と同じ操作である
 - **承認・拒否は数を戻さない。** 承認待ちで止まったループは、承認・拒否のあと同じ数のまま次の周へ進む。再読み込みでブラウザが数を失ったあとは 0 から数える
-- 数はブラウザのループだけが持ち、サーバーに記録しない。圧縮とタイトルの生成のためのモデル呼び出しは数えない
+- 数はブラウザのループだけが持ち、サーバーに記録しない。圧縮とタイトルの生成のためのモデル呼び出しと、コンテキスト超過で捨ててやり直した1回目の呼び出し（「圧縮」）は数えない
 
 ### 開き直したとき
 
@@ -1061,16 +1057,19 @@ export const ResumePoint = {
 
 ### 圧縮
 
-- **自動**: ブラウザはモデルを呼ぶ前に文脈（システムプロンプト ＋ 要約 ＋ その後ろのメッセージ）の大きさを見積もり、選んでいるモデルのコンテキストの上限に近いときに先に圧縮する。上限はモデルファミリーの許可リストがファミリーごとに持つ値である（「ApiKeyStore」）。「近い」の割合はブラウザ側の運用値である
+- **自動**: ブラウザは返事を生成するモデル呼び出しの前に文脈（システムプロンプト ＋ 要約 ＋ その後ろのメッセージ）の大きさを見積もり、選んでいるモデルの**文脈の上限**に近いときに先に圧縮する。「近い」の割合はブラウザ側の運用値である
+- **文脈の上限は、モデルファミリーの許可リストがファミリーごとに持つ値である（「ApiKeyStore」）。返事の生成か要約（自動・手動を問わない）がコンテキスト超過（`contextTooLong`）で失敗したら、ブラウザはそのモデルの上限を、失敗した呼び出しで送った文脈（要約なら材料）の見積もりより小さい値に下げる。** 見積もりか許可リストの値が外れていたためである。下げ幅はブラウザ側の運用値である。下げた上限はモデルごとに、その画面のあいだだけ覚え、会話には記録しない
 - **手動**: 利用者が会話の画面で圧縮を選ぶ
 - 要約は、そのとき選んでいるモデルで、利用者のキーでブラウザが作る（`streamTurn` をツールなしで呼ぶ。要約の指示文は fog が固定する）。材料は既存の要約と、その `coversThroughSeq` より後ろのメッセージである。**どこまでを要約するか（`coversThroughSeq`）は、自動・手動とも、末尾が終端していないツール呼び出しを持つ発言か返事の無い利用者メッセージならその1つ前、そうでなければ末尾までとする。** 前者は `Conversation.compact` の条件（終端していないツール呼び出しを持つ発言を範囲に含めない）であり、後者はいま送った依頼を要約に入れず、原文のままモデルへ届けるためである。範囲の終わりは bot の発言でもよい — 要約のあとに送るメッセージがどの役から始まっても、`streamTurn` が要約を利用者の役の最初のターンとして組み立てる（「LlmProviderClient」）。1回の送信のあとのツールの往復の途中（利用者メッセージが現れない区間）でも圧縮できる
 - **範囲の規則で選べるメッセージが無いとき、または選べる最後のメッセージが既存の要約の `coversThroughSeq` より先へ進まないときは、圧縮しない（モデルを呼ばない）。** 手動の圧縮は選べない。自動の圧縮は飛ばし、圧縮を終えたあとと同じく進む
 - 作った要約は `compactConversation` で記録する（`expectedVersion` は「1周の進み方」の直列化の規則による）
 - **要約の生成中に利用者が停止したら、要約を記録せず（`compactConversation` を呼ばず）、ループも止まる。** 会話は変わらない
-- **要約が `DigestText` の上限を超えて記録できない（`DigestTooLong`）ときは、その圧縮がコンテキスト超過（`contextTooLong`）で失敗したのと同じに扱う。** 要約は会話に残さない
+- **要約が `DigestText` の上限を超えて記録できない（`DigestTooLong`）ときは、その圧縮がコンテキスト超過（`contextTooLong`）で失敗したのと同じに扱う。** 要約は会話に残さない。空の要約（`EmptyDigest`）は、プロバイダのエラーの `invalidResponse` と同じに扱う
 - **自動の圧縮がコンテキスト超過（`contextTooLong`）以外のプロバイダのエラーで失敗したときは、そのプロバイダのエラーとして扱う。** ループはモデル呼び出しに進まずに止まり、エラーの種類を区別して示す（「1周の進み方」のプロバイダのエラーと同じ）。手動の圧縮の失敗も、種類を問わずそのプロバイダのエラーとして示す
-- **新しい側から入る分だけのメッセージを送り、送れていないメッセージがあることを示して新しい会話をすすめるのは、返事を生成するモデル呼び出しが次のどちらかに当たるときだけである。** (1) 圧縮したあと（範囲が進まず自動の圧縮を飛ばしたときを含む）でも見積もりで入らない。(2) その画面で、この会話への直前のモデル呼び出し（返事の生成か要約。自動・手動を問わない）がコンテキスト超過（`DigestTooLong` を含む。上記）で失敗した。(2) のときは自動の圧縮を飛ばす。(2) はブラウザがその画面のあいだだけ覚え、会話には記録しない。自動の圧縮がコンテキスト超過で失敗したときは、そのまま (2) で返事の生成へ進む。このとき `streamTurn` に `omitsOlderMessages` を真で渡す。送るメッセージがどこから始まっても、先頭の組み立て（要約・省いた印）は `streamTurn` が行う
-- **最新の発言だけでもモデルのコンテキストの上限を超えるときは、ブラウザはその発言のツールの出力を、モデルへ送る分だけ上限に収まるまで切り詰め直し、切り詰めたことを添えて送る。** 記録した出力は変えない
+- **返事の生成がコンテキスト超過で失敗したら、ループを止めずに、下げた上限で同じ周を頭（「1周の進み方」1）から1回だけやり直す。** 流れていた本文は捨てる。やり直しても超過したとき、または圧縮も省略も切り詰めもできず送る内容が小さくならないときは、プロバイダのエラーとして止まる。超過して捨てた1回目の呼び出しは呼び出し回数の上限に数えず、やり直した呼び出しは数える
+- **自動の圧縮は、その画面で同じモデルの要約（自動・手動を問わない）がコンテキスト超過で失敗していて、材料がそのときより小さくなっていなければ飛ばす。** 同じ失敗を繰り返さないためである。手動の圧縮はこのときも選べる。自動の圧縮がコンテキスト超過で失敗したときは、止まらずに返事の生成へ進む
+- **圧縮を終えたか飛ばしたあとも文脈の見積もりが上限を超えるときは、古い側から順に省いて、入る分だけを送る。** 省く順は、要約より後ろのメッセージを古いほうから、それでも入らなければ要約である。最後のメッセージと、後ろに送るメッセージが無い要約は省かない。**1つでも省いたときだけ、`streamTurn` に `omitsOlderMessages` を真で渡し、送れていないメッセージがあることを示して新しい会話をすすめる。** 省くものが無ければそのまま送る
+- **最新の発言だけでも文脈の上限を超えるときは、ブラウザはその発言のツールの出力を、モデルへ送る分だけ上限に収まるまで切り詰め直し、切り詰めたことを添えて送る。** 記録した出力は変えない
 
 ### 記録できない発言
 
@@ -1086,7 +1085,7 @@ export const ResumePoint = {
 - bot の発言の追記は、そのツール呼び出し（`requested` と、記録の時点で `failed` のもの）の記録と同じスコープで確定する
 - 利用者メッセージの編集は、巻き戻しと新しいメッセージの追記と、要約の破棄（`discardDigest` が真のとき）を同じスコープで確定する。再生成の巻き戻しも要約の破棄と同じスコープで確定する
 - 圧縮は、要約の置き換えとルートの更新を同じスコープで確定する
-- **ツールの実行（承認による実行を含む）は、AI 操作の書き込みとツール呼び出しの記録を同じスコープで確定する**（domains/index.md「AI 操作の本体と入口」）。AI 操作が業務エラーで失敗したら、そのスコープは巻き戻る。**失敗の記録は、実行のスコープが終わったあとに別のスコープで行う** — ユースケースは業務エラーを捕まえずに投げ、Durable Object の RPC 入口がそれを直列化して AI 操作の失敗として記録するものかを分類し（[usecases/bot.md](../usecases/bot.md)「ツール実行の業務エラーの記録（Durable Object の RPC 入口）」）、記録するものだけを失敗の記録（`recordToolCallFailure`）として新しいスコープで行う。そのスコープは `ToolCallProgress.decideFailureRecord` で終端済みなら何も書かず、そうでなければ `failed` と、承認で「この会話では常に許可」が選ばれていれば `allowAlways` を確定する。2つのスコープは入れ子にしない
+- **ツールの実行（承認による実行を含む）は、AI 操作の書き込みとツール呼び出しの記録を同じスコープで確定する**（domains/index.md「AI 操作の本体と入口」）。AI 操作が業務エラーで失敗したら、そのスコープは巻き戻る。**失敗の記録は、実行のスコープが終わったあとに別のスコープで行う** — ユースケースは業務エラーを捕まえずに投げ、Durable Object の RPC 入口がそれを直列化して AI 操作の失敗として記録するものかを分類し（[usecases/bot.md](../usecases/bot.md)「ツール実行の業務エラーの記録（Durable Object の RPC 入口）」）、記録するものだけを失敗の記録（`recordToolCallFailure`）として新しいスコープで行う。2つのスコープは、あいだにほかの要求を挟まずに続けて行う。失敗の記録のスコープは `failed` と、承認で「この会話では常に許可」が選ばれていれば `allowAlways` を確定する。2つのスコープは入れ子にしない
 - **目録に無い名前と、現在の入力スキーマに合わない入力と、承認待ちのあいだの書き換えによる `failed` は、実行のスコープの中で記録する。** どれも AI 操作を呼ばずに決まり、投げずに記録するので、別のスコープを要らない。承認で「この会話では常に許可」が選ばれていれば、`allowAlways` も同じスコープで適用する
 
 ## ユースケース（概要）
