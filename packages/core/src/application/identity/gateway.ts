@@ -1,5 +1,6 @@
 import type { AccountState } from "@repo/core/domain/identity/ports/accountStore";
 import type {
+  CredentialChangeAuthorization,
   CredentialChangeOrigin,
   CredentialChangeState,
   CredentialKind,
@@ -96,9 +97,8 @@ export type BeginCredentialChangeDto = Readonly<{
   /** Carried into the `resume-credential-change` payload; the bucket does not know the owner otherwise. */
   userId: string;
   pendingVerifier: string;
-  origin: CredentialChangeOrigin;
-  changeAuthToken: string | null;
-}>;
+}> &
+  CredentialChangeAuthorization;
 
 export type ApplyCredentialChangeDto = Readonly<{
   credentialId: string;

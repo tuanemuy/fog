@@ -122,7 +122,9 @@ export async function changePassword({
     credentialId: emailCredential.credentialId,
     operationId: container.idGenerator.next(),
     pendingVerifier,
-    origin: "password-change",
-    changeAuthToken: null,
+    authorization: {
+      origin: "password-change",
+      observedCredentialVersion: record.credentialVersion,
+    },
   });
 }

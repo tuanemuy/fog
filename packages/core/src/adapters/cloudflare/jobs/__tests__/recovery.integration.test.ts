@@ -661,7 +661,7 @@ describe("resume-credential-change in terminal mode: C1", () => {
         userId,
         pendingVerifier: "fake$pending",
         origin: "password-change",
-        changeAuthToken: null,
+        observedCredentialVersion: 1,
       }),
     ).toBe(true);
     const key = `resume-credential-change:${operationId}`;

@@ -6,7 +6,7 @@ import { createHmacSessionCodec } from "@repo/core/adapters/webcrypto/hmacSessio
 import { createSsoStateCodec } from "@repo/core/adapters/webcrypto/ssoStateCodec";
 import type { ServerEnv } from "@repo/core/application/di/serverCloudflare";
 import type { RequestContainer } from "@repo/core/application/di/types";
-import { ConflictError } from "@repo/core/application/errors";
+import { ConflictError, ValidationError } from "@repo/core/application/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE_NAME } from "@/presentation/sessionCookie";
 
@@ -265,6 +265,28 @@ describe("callback", () => {
     expect(response.headers.get("location")).toBe(
       "/signup?sso_error=email_registered",
     );
+    expect(
+      cookiesOf(response).some((c) => c.startsWith(SESSION_COOKIE_NAME)),
+    ).toBe(false);
+  });
+
+  it("starts no session for an unreachable subject and returns to the origin as failed", async () => {
+    mocks.registerOrLoginWithSso.mockRejectedValue(
+      new ValidationError("INVALID_CREDENTIALS", "unreachable"),
+    );
+    const { state, cookie } = await start();
+    const code = encodeDevCode({
+      providerSubject: "sub-1",
+      email: "a@example.com",
+    });
+    const response = await handleSso(
+      new Request(
+        `${APP_URL}/auth/sso/google/callback?code=${code}&state=${state}`,
+        { headers: { cookie } },
+      ),
+      env,
+    );
+    expect(response.headers.get("location")).toBe("/login?sso_error=failed");
     expect(
       cookiesOf(response).some((c) => c.startsWith(SESSION_COOKIE_NAME)),
     ).toBe(false);

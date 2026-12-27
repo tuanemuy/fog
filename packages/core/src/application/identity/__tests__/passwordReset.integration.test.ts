@@ -13,7 +13,10 @@ import {
   TEST_PASSWORD,
 } from "@repo/core/adapters/cloudflare/__tests__/testContainer";
 import type { IdentityDirectoryDurableObject } from "@repo/core/adapters/cloudflare/identityDirectoryDurableObject";
-import { isValidationError } from "@repo/core/application/errors";
+import {
+  isConflictError,
+  isValidationError,
+} from "@repo/core/application/errors";
 import { PASSWORD_RESET_REQUESTED } from "@repo/core/domain/identity/passwordResetRequested";
 import { describe, expect, it } from "vitest";
 import { changePassword } from "../changePassword";
@@ -194,6 +197,20 @@ async function materialsFor(
   const envelope = await stub.getResetMailMaterials({ eventId, ownerToken });
   if (!envelope.ok) throw new Error(envelope.error.message);
   return envelope.value;
+}
+
+/** Requests a reset, relays it, and takes the raw token the mail would carry. */
+async function resetTokenFor(
+  container: ReturnType<typeof createTestContainer>,
+  email: string,
+): Promise<string> {
+  await requestPasswordReset({ container, input: { email } });
+  await wakeBucket(email);
+  const [event] = (await bucketState(email)).outbox;
+  if (!event) throw new Error("the reset request appended no event");
+  const materials = await materialsFor(email, event.id, event.owner_token);
+  if (materials.kind !== "send") throw new Error("the guard answered nothing");
+  return materials.resetToken;
 }
 
 describe("password reset — request, delivery guard, completion", () => {
@@ -436,7 +453,7 @@ describe("resume-credential-change — the fallback re-drives a change the reque
         userId,
         pendingVerifier,
         origin: "password-change",
-        changeAuthToken: null,
+        observedCredentialVersion: 1,
       }),
     ).toBe(true);
     expect((await bucketState(email)).mapping?.change_state).toBe("pending");
@@ -491,7 +508,7 @@ describe("resume-credential-change — the `advanced` branch", () => {
         userId,
         pendingVerifier,
         origin: "password-change",
-        changeAuthToken: null,
+        observedCredentialVersion: 1,
       }),
     ).toBe(true);
     // Phase 2 applied and phase 3a recorded; the request died before 3b.
@@ -621,6 +638,65 @@ describe("changePassword", () => {
       isValidationError,
       "INVALID_CREDENTIALS",
     );
+  });
+
+  it("loses to a change or a reset completed after the current password was verified", async () => {
+    const container = createTestContainer();
+    const winners = {
+      change: async (userId: string, _email: string) =>
+        changePassword({
+          container,
+          input: {
+            userId,
+            currentPassword: TEST_PASSWORD,
+            newPassword: "the-winning-password",
+          },
+        }),
+      reset: async (_userId: string, email: string) => {
+        await executePasswordReset({
+          container,
+          input: {
+            token: await resetTokenFor(container, email),
+            newPassword: "the-winning-password",
+          },
+        });
+      },
+    };
+    for (const win of Object.values(winners)) {
+      const email = uniqueEmail();
+      const { userId } = await registerTestUser(container, { email });
+      const hasher = container.passwordHasher;
+      const racing = {
+        ...container,
+        passwordHasher: {
+          verify: hasher.verify.bind(hasher),
+          hash: async (password: Parameters<typeof hasher.hash>[0]) => {
+            await win(userId, email);
+            return hasher.hash(password);
+          },
+        },
+      };
+      await expectCode(
+        changePassword({
+          container: racing,
+          input: {
+            userId,
+            currentPassword: TEST_PASSWORD,
+            newPassword: "the-late-password",
+          },
+        }),
+        isConflictError,
+        "OPTIMISTIC_LOCK_FAILURE",
+      );
+      expect(
+        (
+          await loginWithPassword({
+            container,
+            input: { email, password: "the-winning-password" },
+          })
+        ).userId,
+      ).toBe(userId);
+    }
   });
 });
 

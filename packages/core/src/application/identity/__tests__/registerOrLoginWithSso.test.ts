@@ -1,7 +1,15 @@
 import type { MappingLocator } from "@repo/core/domain/identity/ports/credentialMappingRepository";
 import { describe, expect, it } from "vitest";
-import { ConflictError, isConflictError } from "../../errors";
-import type { LoginCredentialDto, ReserveCredentialDto } from "../gateway";
+import {
+  ConflictError,
+  isConflictError,
+  isValidationError,
+} from "../../errors";
+import type {
+  CredentialLocatorDto,
+  LoginCredentialDto,
+  ReserveCredentialDto,
+} from "../gateway";
 import {
   registerOrLoginWithSso,
   ssoCanonicalOf,
@@ -41,6 +49,15 @@ const KNOWN: LoginCredentialDto = {
   passwordVerifier: null,
 };
 
+const KNOWN_LOCATOR: CredentialLocatorDto = {
+  credentialId: "cred-sso",
+  kind: "sso",
+  mapping: "g1:b3:hmac-sso",
+  credentialVersion: 1,
+  usableForLogin: true,
+  label: "google",
+};
+
 describe("ssoCanonicalOf", () => {
   it("joins provider and subject with U+0000, so no subject can collide across providers", () => {
     expect(ssoCanonicalOf("google", "abc")).toBe("google\u0000abc");
@@ -55,6 +72,7 @@ describe("registerOrLoginWithSso", () => {
     const calls: GatewayCall[] = [];
     const gateway = recordingGateway(calls, {
       resolveSsoIdentity: async () => KNOWN,
+      findCredentialLocator: async () => KNOWN_LOCATOR,
     });
     const result = await registerOrLoginWithSso({
       container: makeContainer(gateway),
@@ -65,7 +83,34 @@ describe("registerOrLoginWithSso", () => {
       },
     });
     expect(result).toEqual({ userId: "user-known", isNewUser: false });
-    expect(calls.map((c) => c.name)).toEqual(["resolveSsoIdentity"]);
+    expect(calls.map((c) => c.name)).toEqual([
+      "resolveSsoIdentity",
+      "findCredentialLocator",
+    ]);
+  });
+
+  it.each([
+    ["is gone from the account's reverse index", null],
+    ["is behind its version there", { ...KNOWN_LOCATOR, credentialVersion: 2 }],
+  ])("refuses a known subject whose credential %s", async (_case, locator) => {
+    const calls: GatewayCall[] = [];
+    const gateway = recordingGateway(calls, {
+      resolveSsoIdentity: async () => KNOWN,
+      findCredentialLocator: async () => locator,
+    });
+    await expectCode(
+      registerOrLoginWithSso({
+        container: makeContainer(gateway),
+        input: {
+          provider: "google",
+          providerSubject: "abc",
+          email: "a@example.com",
+        },
+      }),
+      isValidationError,
+      "INVALID_CREDENTIALS",
+    );
+    expect(calls.some((c) => c.name === "reserveCredential")).toBe(false);
   });
 
   it("signs an unknown subject up with two reservations, the subject as coordinator", async () => {

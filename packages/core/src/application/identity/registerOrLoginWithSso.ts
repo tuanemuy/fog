@@ -1,8 +1,10 @@
 import { BusinessRuleError } from "@repo/core/domain/error";
 import { IdentityErrorCode } from "@repo/core/domain/identity/errorCode";
 import { Email, SsoProvider } from "@repo/core/domain/identity/valueObject";
+import { ValidationError } from "../errors";
 import type { ServiceArgs } from "../types";
 import { newCallerToken } from "./callerToken";
+import { isCredentialReachable } from "./credentialReachability";
 import { runSignupSaga } from "./signupSaga";
 
 export type RegisterOrLoginWithSsoInput = Readonly<{
@@ -36,7 +38,8 @@ export function requireProviderSubject(providerSubject: string): string {
 }
 
 /**
- * S-AC-02. A known subject logs in with no write; an unknown one signs up
+ * S-AC-02. A known subject logs in with no write, unless its credential is
+ * unreachable (`INVALID_CREDENTIALS`); an unknown one signs up
  * through the registration saga with two reservations — the subject (the
  * coordinator, usable for login) and the address (a uniqueness hold only,
  * `usableForLogin: false`). An address already held by any account is
@@ -54,6 +57,12 @@ export async function registerOrLoginWithSso({
 
   const known = await gateway.resolveSsoIdentity(provider, providerSubject);
   if (known !== null && known.userId !== null) {
+    if (!(await isCredentialReachable(gateway, known.userId, known))) {
+      throw new ValidationError(
+        "INVALID_CREDENTIALS",
+        "This SSO identity cannot log in",
+      );
+    }
     return { userId: known.userId, isNewUser: false };
   }
 

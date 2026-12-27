@@ -189,7 +189,7 @@ describe("PH-06 job kinds: failure → backoff → confirmation", () => {
         userId,
         pendingVerifier: "fake$pending",
         origin: "password-change",
-        changeAuthToken: null,
+        observedCredentialVersion: 1,
       }),
     ).toBe(true);
     const key = `resume-credential-change:${operationId}`;

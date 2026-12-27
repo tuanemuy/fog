@@ -157,8 +157,10 @@ describe("changePassword", () => {
     ]);
     const begin = calls.find((c) => c.name === "beginCredentialChange")
       ?.args[1] as BeginCredentialChangeDto;
-    expect(begin.origin).toBe("password-change");
-    expect(begin.changeAuthToken).toBeNull();
+    expect(begin).toMatchObject({
+      origin: "password-change",
+      observedCredentialVersion: 3,
+    });
     expect(begin.userId).toBe("user-1");
     expect(begin.pendingVerifier).not.toContain("brand-new-pass");
     expect(
