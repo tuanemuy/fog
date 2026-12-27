@@ -48,8 +48,10 @@ export async function executePasswordReset({
     credentialId: consumed.credentialId,
     operationId: container.idGenerator.next(),
     pendingVerifier,
-    origin: "reset",
-    changeAuthToken: consumed.changeAuthToken,
+    authorization: {
+      origin: "reset",
+      changeAuthToken: consumed.changeAuthToken,
+    },
   });
   return { userId: consumed.userId };
 }

@@ -123,7 +123,8 @@ export type CancelReservationParams = Readonly<{
 /**
  * The procedure stages that write the mapping row. Each is one CAS statement
  * whose predicate uses `operation_id` / `change_state` / `status` /
- * `saga_committed` / `caller_token` / `credential_id` — never a generic OCC
+ * `saga_committed` / `caller_token` / `credential_id` /
+ * `credential_version` — never a generic OCC
  * `version`. `boolean` means "the CAS hit a row"; `void` means the answer is
  * deliberately not reported. The credential-change stages
  * (`beginCredentialChange` / `promoteVerifier` / `deleteMapping`) join this
@@ -151,7 +152,7 @@ export interface CredentialMappingWriter {
    * transaction. Absent and mismatched are both "success".
    */
   cancelReservation(params: CancelReservationParams): void;
-  /** Holds the new verifier as pending; login refuses both passwords from here. Invalidates the credential's unused reset tokens. */
+  /** Holds the new verifier as pending; login refuses both passwords from here. Invalidates the credential's unused reset tokens. `false` when the origin's authorization no longer holds. */
   beginCredentialChange(params: BeginCredentialChangeParams): boolean;
   /** Records that the User Data side applied phase 2 (`pending` → `advanced`). */
   markCredentialChangeAdvanced(params: CredentialChangeParams): boolean;
@@ -161,14 +162,22 @@ export interface CredentialMappingWriter {
   deleteMapping(params: DeleteMappingParams): void;
 }
 
+/**
+ * What entitles each origin to start a change. A password change is only as
+ * good as the row its current password was verified against, so it carries the
+ * version it observed there. A reset is entitled by the one-shot bearer
+ * `verifyAndConsume` minted, and takes over a change already in flight.
+ */
+export type CredentialChangeAuthorization =
+  | Readonly<{ origin: "password-change"; observedCredentialVersion: number }>
+  | Readonly<{ origin: "reset"; changeAuthToken: string }>;
+
 export type BeginCredentialChangeParams = Readonly<{
   coordinate: CredentialCoordinate;
   operationId: string;
   pendingVerifier: PasswordHash;
-  origin: CredentialChangeOrigin;
-  /** Required for `origin: "reset"`: the bearer `verifyAndConsume` minted. */
-  changeAuthToken: string | null;
-}>;
+}> &
+  CredentialChangeAuthorization;
 
 export type CredentialChangeParams = Readonly<{
   coordinate: CredentialCoordinate;

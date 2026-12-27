@@ -15,7 +15,10 @@ import {
 } from "@repo/core/adapters/cloudflare/__tests__/testContainer";
 import { activeKey } from "@repo/core/adapters/cloudflare/crypto/keyring";
 import { deriveLocator } from "@repo/core/adapters/cloudflare/crypto/locatorDerivation";
-import { isConflictError } from "@repo/core/application/errors";
+import {
+  isConflictError,
+  isValidationError,
+} from "@repo/core/application/errors";
 import { isBusinessRuleError } from "@repo/core/domain/error";
 import { describe, expect, it } from "vitest";
 import { getCurrentUser } from "../getCurrentUser";
@@ -404,6 +407,31 @@ describe("linkSsoCredential / unlinkSsoCredential", () => {
     // The sweep finds no open record and finishes.
     const sweep = await runUserJob(userId, SWEEP_ORPHAN_MAPPING_OPERATION_KEY);
     expect(sweep?.status).toBe("done");
+  });
+
+  it("does not log an unlinked subject back in while its mapping is still waiting for the sweep", async () => {
+    const container = createTestContainer();
+    const email = uniqueEmail();
+    const { userId } = await registerTestUser(container, { email });
+    const subject = `halfway-${email}`;
+    const { credentialId } = await linkSsoCredential({
+      container,
+      input: { userId, provider: "google", providerSubject: subject },
+    });
+    await container.identityGateway.beginUnlink(userId, {
+      operationId: container.idGenerator.next(),
+      credentialId,
+    });
+    expect((await ssoMapping("google", subject))?.user_id).toBe(userId);
+
+    await expectCode(
+      registerOrLoginWithSso({
+        container,
+        input: { provider: "google", providerSubject: subject, email },
+      }),
+      isValidationError,
+      "INVALID_CREDENTIALS",
+    );
   });
 
   it("refuses to unlink the last login method and an email credential", async () => {

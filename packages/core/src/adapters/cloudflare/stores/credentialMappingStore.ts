@@ -244,10 +244,7 @@ export function createCredentialMappingWriter(
       if (params.origin === "reset") {
         // Bound to the one-shot bearer the token consumption minted:
         // `value → NULL`, so a second change on the same consumption misses.
-        if (
-          params.changeAuthToken === null ||
-          params.changeAuthToken.length < CALLER_TOKEN_MIN_LENGTH
-        ) {
+        if (params.changeAuthToken.length < CALLER_TOKEN_MIN_LENGTH) {
           return false;
         }
         const authorised = updateMatchedRow(
@@ -279,13 +276,15 @@ export function createCredentialMappingWriter(
              SET pending_verifier = ?, change_state = 'pending', change_origin = 'password-change',
                  operation_id = ?, updated_at = ?
            WHERE kind = ? AND hmac = ? AND credential_id = ? AND status = 'active'
-             AND password_verifier IS NOT NULL AND change_state IS NULL`,
+             AND password_verifier IS NOT NULL AND change_state IS NULL
+             AND credential_version = ?`,
           params.pendingVerifier,
           params.operationId,
           at,
           coordinate.kind,
           hmac,
           coordinate.credentialId,
+          params.observedCredentialVersion,
         );
       }
       if (!matched) return false;

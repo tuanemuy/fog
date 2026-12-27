@@ -89,8 +89,10 @@ describe("executePasswordReset", () => {
       "promoteVerifier",
     ]);
     const begin = calls[1]?.args[1] as BeginCredentialChangeDto;
-    expect(begin.origin).toBe("reset");
-    expect(begin.changeAuthToken).toBe(CONSUMED.changeAuthToken);
+    expect(begin).toMatchObject({
+      origin: "reset",
+      changeAuthToken: CONSUMED.changeAuthToken,
+    });
     expect(calls[2]?.args[1]).toEqual({
       credentialId: "cred-1",
       resetCompletion: true,

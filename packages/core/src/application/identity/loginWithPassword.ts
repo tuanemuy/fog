@@ -6,6 +6,7 @@ import {
 } from "@repo/core/domain/identity/valueObject";
 import { ValidationError } from "../errors";
 import type { ServiceArgs } from "../types";
+import { isCredentialReachable } from "./credentialReachability";
 import type { IdentityTuning } from "./tuning";
 
 export type LoginWithPasswordInput = Readonly<{
@@ -125,14 +126,7 @@ export async function loginWithPassword({
     throw invalidCredentials();
   }
 
-  const locator = await gateway.findCredentialLocator(
-    resolved.userId,
-    resolved.coordinate.credentialId,
-  );
-  if (
-    locator === null ||
-    locator.credentialVersion !== resolved.credentialVersion
-  ) {
+  if (!(await isCredentialReachable(gateway, resolved.userId, resolved))) {
     throw invalidCredentials();
   }
 

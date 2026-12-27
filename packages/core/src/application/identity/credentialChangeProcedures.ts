@@ -33,11 +33,9 @@ export function beginCredentialChangeProcedure(
   resumeAt: Date,
 ): boolean {
   const began = ctx.credentialMappingWriter.beginCredentialChange({
+    ...dto,
     coordinate: toCredentialCoordinate(coordinate),
-    operationId: dto.operationId,
     pendingVerifier: PasswordHash.create(dto.pendingVerifier),
-    origin: dto.origin,
-    changeAuthToken: dto.changeAuthToken,
   });
   if (!began) return false;
   const payload: ResumeCredentialChangePayload = {

@@ -1,4 +1,4 @@
-import type { CredentialChangeOrigin } from "@repo/core/domain/identity/ports/credentialMappingRepository";
+import type { CredentialChangeAuthorization } from "@repo/core/domain/identity/ports/credentialMappingRepository";
 import { ConflictError } from "../errors";
 import type { UsecaseContainer } from "../types";
 import type { CredentialCoordinateDto } from "./gateway";
@@ -9,8 +9,7 @@ export type CredentialChangeInput = Readonly<{
   credentialId: string;
   operationId: string;
   pendingVerifier: string;
-  origin: CredentialChangeOrigin;
-  changeAuthToken: string | null;
+  authorization: CredentialChangeAuthorization;
 }>;
 
 function conflict(): ConflictError {
@@ -39,14 +38,13 @@ export async function runCredentialChange(
     operationId: input.operationId,
     userId: input.userId,
     pendingVerifier: input.pendingVerifier,
-    origin: input.origin,
-    changeAuthToken: input.changeAuthToken,
+    ...input.authorization,
   });
   if (!began) throw conflict();
 
   const applied = await gateway.applyCredentialChange(input.userId, {
     credentialId: input.credentialId,
-    resetCompletion: input.origin === "reset",
+    resetCompletion: input.authorization.origin === "reset",
   });
   const advanced = await gateway.markCredentialChangeAdvanced(
     input.coordinate,
