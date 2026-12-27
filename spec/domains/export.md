@@ -1,6 +1,6 @@
 # Export
 
-ユーザーの全データ（メモ・ドキュメント・トピック）を可搬形式（Markdown のファイルツリー）で書き出すドメイン。エンティティは持たず、値オブジェクト・ドメインサービス・ポートで構成する（ADR-004）。
+ユーザーのメモ・ドキュメント・トピックを可搬形式（Markdown のファイルツリー）で書き出すドメイン。エンティティは持たず、値オブジェクト・ドメインサービス・ポートで構成する（ADR-004）。
 
 対応する上流成果物: requirements.md 5.3、シナリオ S-ST-02、画面 P-13、ADR-002。
 
@@ -8,7 +8,7 @@
 
 | 英語 | 日本語 | 定義 |
 |---|---|---|
-| Export | エクスポート | ユーザーの全データを可搬形式で書き出す操作。範囲は ADR-002 に従う |
+| Export | エクスポート | ユーザーのメモ・ドキュメント・トピックを可搬形式で書き出す操作。範囲は ADR-002 に従う |
 | Export Scope | エクスポート範囲 | 全メモ・全ドキュメント・全トピック（完了済みトピックを含む）。各項目は最新リビジョンのみ。ゴミ箱内の項目とリビジョン履歴は含めない |
 | Export Source | エクスポート対象データ | エクスポート範囲を満たす、ある時点のデータの読み取り専用スナップショット |
 | Export Archive | エクスポートアーカイブ | Markdown ファイルツリーとして構成された出力物。zip 化前の論理表現 |
@@ -169,7 +169,7 @@ counts:
 # fog エクスポート
 
 - 対象: すべてのメモ・ドキュメント・トピック（完了済みトピックを含む）。各項目は最新リビジョンのみ
-- 含まれないもの: ゴミ箱内の項目、リビジョン履歴
+- 含まれないもの: ゴミ箱内の項目、リビジョン履歴、bot との会話
 ```
 
 日時表記はすべて `timezone` によるオフセット付き ISO 8601（`YYYY-MM-DDTHH:mm:ss±hh:mm`）とする。
@@ -292,6 +292,6 @@ memo / knowledge のリポジトリ（`TransactionalRepository` ベース）は�
 
 ## ユースケース（概要）
 
-詳細は Phase 4 で定義する。
+詳細は [usecases/export.md](../usecases/export.md) が定める。
 
-- exportAllData ★（人間 UI 専用）— `ExportRequest` を受け、`ExportSourceReader.readAll` → `ExportRenderer.render` → `ArchiveWriter.write` の順で `ArchiveBinary` を返す。Web UI 専用（P-13）。AI トークンには公開しない（requirements.md 4.5 の公開インターフェースに含まれない）
+- exportAllData ★（人間 UI 専用）— `ExportRequest` を受け、`ExportSourceReader.readAll` → `ExportRenderer.render` → `ArchiveWriter.write` の順で `ArchiveBinary` を返す。Web UI 専用（P-13）。AI 側の入口（MCP / REST / bot）には配線しない（AI 操作の目録に無い。保証は [domains/index.md](./index.md)「権限の非対称性」）

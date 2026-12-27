@@ -8,39 +8,37 @@
 
 ## 共通事項
 
-- **公開面**: 各ユースケースに「人間 UI ★（AI トークンのスコープに存在しない）/ AI API（MCP・REST）/ 両方」を明記する。★ 付きの排除は二層で保証する（domains/identity.md「TokenScope」）: `actor` を入力に持つ ★ ユースケース（editDocument / rollbackDocument）は `actor` の型を `UserActor` に限定して型エラーで排除し、`actor` を持たない ★ ユースケース（getTopic / listDocumentRevisions / diffDocumentRevisions 等）は AI 側 presentation（MCP / REST）に配線しないこと（配線分離）＋ AI トークンの認可ミドルウェアの許可ユースケース列挙に含めないことで排除する
+- **公開面**: 各ユースケースに「人間 UI ★（AI 側の入口に配線しない）/ AI API / 両方」を明記する。「AI API」は AI 側の入口（MCP / REST / bot）に配線することを指し、AI API / 両方のユースケースは AI 操作の本体である（下記「AI 操作の本体と入口」）。★ を AI から排除する保証は domains/index.md「権限の非対称性」が定める（本ファイルでは editDocument / rollbackDocument が型による強制、`actor` を持たない ★（getTopic / listDocumentRevisions / diffDocumentRevisions 等）が配線分離と AI 操作の目録の対象である）
 - **テナント分離**: `userId` は**対象のユーザー単位 Durable Object を選ぶのに使い、その先のリポジトリ / ポートには渡さない**。対象 ID の所有権は到達可能性により構造的に保証され、他ユーザーの ID は「存在しない」（null / 空）となり NotFound で扱われるため、ユースケースごとの所有権チェックは記載しない（domains/index.md「テナント分離」）
 - **NotFound 変換**: `findById` 系の `null` を `NotFoundError` に変換するのはユースケースの責務。AI 向けユースケースは `findById` / `listActiveByIds` 系（active / Live のみ返す）だけを使い、ゴミ箱内は構造的に「存在しない」扱いになる（S-AI-04）。`findByIdIncludingTrashed` / `listByIdsIncludingTrashed`（およびその射影読み `listSummariesByIdsIncludingTrashed`）を使えるのは人間 UI・trash 系ユースケースのみ
 - **OCC**: 書き込みは UoW 内で `findById` 系が返した `ExpectedVersion` トークンを添えて `save` する。0 行更新は `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。汎用リトライは設けない
-- **時刻・ID**: `now` は `container.clock.now()`、新規 ID は `container.idGenerator.next()` をユースケース冒頭で解決してドメインへ渡す
+- **時刻・ID**: 人間 UI 専用（★）のユースケースは、`now` を `container.clock.now()`、新規 ID を `container.idGenerator.next()` で冒頭に解決してドメインへ渡す。AI 操作の本体（AI API / 両方）は `now` と ID の採番元を入口から受ける（domains/index.md「AI 操作の本体と入口」）。人間 UI から呼ぶときは、人間 UI の入口が `container` から解決して渡す
 - **書き込みは同期コールバックで行う**: 永続化は `UnitOfWorkProvider.run` に渡す**同期**のコールバックの中で完結する（`await` を挟めない）。**(1) 業務データの書き込み、(2) FTS5 projection の更新、(3) `enqueueEvent` によるイベント行の追加、の3つを同じ `transactionSync` の中で一度に確定できる**（rollback すると3つとも巻き戻る）。検索インデックスの更新は同じコールバックの中の projection 更新として行う（domains/search.md「インデックスの維持」）。**knowledge のユースケースはイベントを1つも発行しない** — イベントを発行するユースケースの全数は [async/index.md](../async/index.md) が持つ
-- **Actor**: リビジョンの「誰が」。人間 UI では認証済みユーザー、AI API ではトークン識別から presentation 層が解決し、入力 DTO の `actor` として渡す。人間 UI 専用（★）のユースケースは `actor` を `Actor` の `UserActor` バリアント（`{ kind: "user" }`）に狭めて受け、`AiClientActor` を渡すことは型エラーとする（AI 側の編集は別ユースケース editDocumentByAi）。両方公開のユースケース（createDocument 等）は `Actor` のまま受ける
+- **Actor**: リビジョンの「誰が」。入口が解決した値を入力 DTO の `actor` として受ける。人間 UI では認証済みユーザーであり、AI 側の入口の解決元は domains/index.md「権限の非対称性」が定める。人間 UI 専用（★）のユースケースは `actor` を `Actor` の `UserActor` バリアント（`{ kind: "user" }`）に狭めて受け、`AiClientActor` を渡すことは型エラーとする（AI 側の編集は別ユースケース editDocumentByAi）。両方公開のユースケース（createDocument 等）は `Actor` のまま受ける
 - **DTO**: フィールドはプリミティブ型で表現する（ブランド VO を露出しない）。出力は `view.ts` のヘルパで射影する。**出力DTOの日時は `Date` で表現する**（memo / identity / search / trash と同一規約）。ISO 8601 文字列へのシリアライズは presentation 層の責務
-- **AI 動詞 `get` / `delete` の種別ディスパッチ**: MCP / REST のツール入力スキーマに必須の種別フィールドを定める。`get` は `{ type: "memo" | "document"; id }`、`delete` は `{ type: "memo" | "document" | "topic"; id }`（`type` の語彙は search 結果の `type` と同じ）。presentation 層（MCP ツール / REST ハンドラ）が `type` で対応ユースケースへディスパッチする: `get` → memo の `get`（`type: "memo"`）/ `getDocument`（`type: "document"`）、`delete` → memo の `delete`（`type: "memo"`）/ `trashDocument`（`type: "document"`）/ `trashTopic`（`type: "topic"`）。ID は不透明文字列であり、`type` なしでのディスパッチは行わない
+- **AI 操作の本体と入口**: 下表の AI API / 両方のユースケースは、domains/index.md「AI 操作の本体と入口」の本体として定義する。本体は `run` を開かず、入口が開いたスコープに乗る。人間 UI から呼ぶときも、同じ本体を人間 UI の入口が自前の `run` で包む。AI 操作の名前（`get` / `delete` は `type` を含む）から本体への対応と、本体へ固定で渡す入力は [ai-operations.md](./ai-operations.md) が持つ
 - **共通エラー**: DB 障害 → `SystemError(DatabaseError)`、値オブジェクト構築違反 → `BusinessRuleError<KnowledgeErrorCode>`。各ユースケースのエラーケースには固有のものだけを列挙する
 
 ### ユースケース一覧と公開面
 
 | ユースケース | 公開面 | 対応 |
 |---|---|---|
-| createTopic | 両方（UI / MCP `create_topic`） | S-DT-01, S-AI-06 |
-| updateTopic | 両方（UI / MCP `update_topic`） | S-DT-03, S-AI-06 |
-| listTopics | 両方（UI / MCP `list_topics`） | S-DT-02, S-AI-02 |
+| createTopic | 両方（UI / AI 操作の本体） | S-DT-01, S-AI-06 |
+| updateTopic | 両方（UI / AI 操作の本体） | S-DT-03, S-AI-06 |
+| listTopics | 両方（UI / AI 操作の本体） | S-DT-02, S-AI-02 |
 | getTopic | 人間 UI ★ | S-DT-02 |
-| trashTopic | 両方（UI / MCP `delete`） | S-DT-09, S-AI-05 |
-| createDocument | 両方（UI / MCP `create_document`） | S-DT-04, S-AI-03 |
+| trashTopic | 両方（UI / AI 操作の本体） | S-DT-09, S-AI-05 |
+| createDocument | 両方（UI / AI 操作の本体） | S-DT-04, S-AI-03 |
 | editDocument | 人間 UI ★ | S-DT-05 |
-| editDocumentByAi | AI API（MCP `edit_document`） | S-AI-04 |
+| editDocumentByAi | AI API（AI 操作の本体） | S-AI-04 |
 | rollbackDocument | 人間 UI ★ | S-DT-06 |
-| trashDocument | 両方（UI / MCP `delete`） | S-DT-08, S-AI-05 |
-| getDocument | 両方（UI / MCP `get`） | S-DT-05, S-AI-02 |
+| trashDocument | 両方（UI / AI 操作の本体） | S-DT-08, S-AI-05 |
+| getDocument | 両方（UI / AI 操作の本体） | S-DT-05, S-AI-02 |
 | getTopicName | 人間 UI ★ | S-DT-04, S-DT-05 |
 | listDocumentRevisions | 人間 UI ★ | S-DT-06 |
 | diffDocumentRevisions | 人間 UI ★ | S-DT-06 |
 | listDocumentSourceMemos | 人間 UI ★ | S-DT-05, S-DT-07 |
 | listDocumentsReferencingMemo | 人間 UI ★ | S-TL-07, S-DT-08 |
-
-AI に公開するのは `createTopic` / `updateTopic` / `trashTopic` / `listTopics` / `createDocument` / `editDocumentByAi` / `trashDocument` / `getDocument` の 8 つのみで、requirements 4.5 の AI 公開動詞（`create_topic` / `update_topic` / `delete` / `list_topics` / `create_document` / `edit_document` / `get`）と 1:1 に対応する（`delete` はトピック / ドキュメントの各ソフトデリート）。
 
 ## createTopic
 
@@ -48,7 +46,7 @@ AI に公開するのは `createTopic` / `updateTopic` / `trashTopic` / `listTop
 
 トピックを作成する。名前は必須、説明文は任意（S-DT-01）。
 
-公開面: 両方（人間 UI / MCP `create_topic`）。
+公開面: 両方（人間 UI / AI 操作の本体。名前は [ai-operations.md](./ai-operations.md)）。
 
 ### 入力DTO
 
@@ -75,9 +73,9 @@ AI に公開するのは `createTopic` / `updateTopic` / `trashTopic` / `listTop
 
 ### 処理フロー
 
-1. `now` と新規トピック ID を解決する
+1. 入口から受けた ID の採番元で新規トピック ID を採る（`now` も入口から受ける）
 2. `Topic.create({ id, userId, name, description }, now)` で `ActiveTopic` を得る（値オブジェクト構築・検証はドメイン内）
-3. UoW 内で `TopicRepository.insert(topic)`。**トピックはインデックスのエントリを持たない**ので projection の更新は無い（検索結果のトピックは join で解決する）
+3. 入口が開いた UoW コンテキストの中で `TopicRepository.insert(topic)`。**トピックはインデックスのエントリを持たない**ので projection の更新は無い（検索結果のトピックは join で解決する）
 4. トピックのビューを返す
 
 ### エラーケース
@@ -92,7 +90,7 @@ AI に公開するのは `createTopic` / `updateTopic` / `trashTopic` / `listTop
 
 トピックの名前・説明文の変更とアーカイブ切替（UI 用語は「完了」）を行う（S-DT-03, S-AI-06）。入力に応じて `Topic.rename` / `changeDescription` / `archive` / `unarchive` を合成する。
 
-公開面: 両方（人間 UI / MCP `update_topic`）。
+公開面: 両方（人間 UI / AI 操作の本体。名前は [ai-operations.md](./ai-operations.md)）。
 
 ### 入力DTO
 
@@ -114,8 +112,8 @@ AI に公開するのは `createTopic` / `updateTopic` / `trashTopic` / `listTop
 
 ### 処理フロー
 
-1. `now` を解決し、`TopicId.create(input.topicId)` で検索キーを構築する
-2. UoW 内で `TopicRepository.findById(topicId)`（Live のみ）。`null` なら `NotFoundError`（ゴミ箱内・他ユーザー所有・不存在を区別しない）
+1. `TopicId.create(input.topicId)` で検索キーを構築する（`now` は入口から受ける）
+2. 入口が開いた UoW コンテキストの中で `TopicRepository.findById(topicId)`（Live のみ）。`null` なら `NotFoundError`（ゴミ箱内・他ユーザー所有・不存在を区別しない）
 3. 入力に応じてドメインの振る舞いを順に適用する:
    - `name` 指定時: `Topic.rename(topic, name, now)`
    - `description` 指定時: `Topic.changeDescription(topic, description, now)`
@@ -135,9 +133,9 @@ AI に公開するのは `createTopic` / `updateTopic` / `trashTopic` / `listTop
 
 ### 概要
 
-ゴミ箱外のトピックと配下 active ドキュメントの一覧を返す（S-DT-02, S-AI-02）。人間 UI ではアーカイブ済みを含めて取得し「完了済み」セクションに畳んで表示する。AI（`list_topics`）はトピック構成の把握に使う。
+ゴミ箱外のトピックと配下 active ドキュメントの一覧を返す（S-DT-02, S-AI-02）。人間 UI ではアーカイブ済みを含めて取得し「完了済み」セクションに畳んで表示する。AI はトピック構成の把握に使う。
 
-公開面: 両方（人間 UI / MCP `list_topics`）。
+公開面: 両方（人間 UI / AI 操作の本体。名前は [ai-operations.md](./ai-operations.md)）。
 
 ### 入力DTO
 
@@ -148,9 +146,9 @@ AI に公開するのは `createTopic` / `updateTopic` / `trashTopic` / `listTop
 | `userId` | `string` | 必須 | |
 | `includeArchived` | `boolean` | 必須 | `false` なら active のみ |
 
-presentation ごとの `includeArchived` の指定:
+呼び出し元ごとの `includeArchived` の指定:
 
-- **AI（MCP / REST）presentation は `includeArchived: true` を固定で渡す**（ツール入力としては公開しない）。アーカイブは「一覧の主要領域から退く」だけの状態であり AI から不可視にする要件はなく、S-AI-06 のアーカイブ解除（`update_topic` の `archived: false`）の前提として、アーカイブ済みトピックの ID を `list_topics` で発見可能にしておく必要があるため
+- AI 操作の本体として呼ぶときの値は [ai-operations.md](./ai-operations.md) が定める
 - 人間 UI は P-06 の表示要件に応じて指定する（アーカイブ済みを含めて取得し「完了済み」セクションに畳む等）
 
 ### 出力DTO
@@ -185,7 +183,7 @@ presentation ごとの `includeArchived` の指定:
 
 ### 概要
 
-トピック詳細を返す: トピック本体 + 配下 active ドキュメント一覧 + 関連メモ（配下ドキュメントの出典リンク集約。S-DT-02）。関連メモの「削除済み」表示のため IncludingTrashed 読み取りを含み、AI には配線しない（AI は `list_topics` のみ）。
+トピック詳細を返す: トピック本体 + 配下 active ドキュメント一覧 + 関連メモ（配下ドキュメントの出典リンク集約。S-DT-02）。関連メモの「削除済み」表示のため IncludingTrashed 読み取りを含み、AI には配線しない（AI がトピック構成を把握するのは listTopics の本体である）。
 
 公開面: 人間 UI ★。
 
@@ -238,9 +236,7 @@ presentation ごとの `includeArchived` の指定:
 
 トピックのソフトデリート。その時点で active な配下ドキュメントを `TopicTrashService.trashTopicSet` でセット削除する（S-DT-09, S-AI-05。不変条件 7）。個別削除済み（`trashedWith: null`）のドキュメントはセットに含めない。
 
-公開面: 両方（人間 UI / MCP `delete`）。
-
-種別ディスパッチ: AI の `delete` ツール入力は `{ type: "memo" | "document" | "topic"; id }`。presentation 層が `type: "topic"` を本ユースケースへルーティングする（共通事項「AI 動詞 `get` / `delete` の種別ディスパッチ」）。
+公開面: 両方（人間 UI / AI 操作の本体。名前は [ai-operations.md](./ai-operations.md)）。
 
 ### 入力DTO
 
@@ -262,8 +258,8 @@ presentation ごとの `includeArchived` の指定:
 
 ### 処理フロー
 
-1. `now` を解決し、`TopicId.create(input.topicId)` で検索キーを構築する
-2. UoW 内で `TopicRepository.findById(topicId)`（Live のみ）。`null` なら `NotFoundError`
+1. `TopicId.create(input.topicId)` で検索キーを構築する（`now` は入口から受ける）
+2. 入口が開いた UoW コンテキストの中で `TopicRepository.findById(topicId)`（Live のみ）。`null` なら `NotFoundError`
 3. `DocumentRepository.listActiveByTopic(topicId)` で配下 active ドキュメント全件を OCC トークン付きで取得する
 4. `UserSettingsRepository.find()` の `trashRetentionDays` から `RetentionPolicy.expiresAt(now, retentionDays)` で `purgeAfter` を算出し、`TopicTrashService.trashTopicSet(topic, documents, purgeAfter, now)` で `TrashedTopic`・`TrashedDocument[]`（各 `trashedWith = topic.id`）を得る
 5. 同一 UoW 内で `TopicRepository.save(trashedTopic, expectedVersion)`、各ドキュメントを `DocumentRepository.save(trashedDocument, expectedVersion)`、および同じ `transactionSync` の中での projection 更新（配下ドキュメントのエントリを除去し、出典メモのエントリを作り直す）を行う
@@ -274,7 +270,7 @@ presentation ごとの `includeArchived` の指定:
 
 | 条件 | エラー |
 |---|---|
-| トピックが不存在・ゴミ箱内・他ユーザー所有 | `NotFoundError`（ゴミ箱内への `delete` は AI から「存在しない」扱い。S-AI-04） |
+| トピックが不存在・ゴミ箱内・他ユーザー所有 | `NotFoundError`（ゴミ箱内の項目の削除は AI から「存在しない」扱い。S-AI-04） |
 | 並行更新で `save` が 0 行更新 | `ConflictError("OPTIMISTIC_LOCK_FAILURE")` |
 
 ## createDocument
@@ -283,7 +279,7 @@ presentation ごとの `includeArchived` の指定:
 
 ドキュメントを作成する（S-DT-04, S-AI-03）。第一リビジョン（全文スナップショット）と出典リンク群を同時に生成する。出典メモは任意（空配列可）。作成先トピックと出典メモ全件の実在・非ゴミ箱を検証してから `Document.create` を呼び、1 件でも不正なら全体を失敗させる（部分的に壊れた状態を作らない）。
 
-公開面: 両方（人間 UI / MCP `create_document`）。
+公開面: 両方（人間 UI / AI 操作の本体。名前は [ai-operations.md](./ai-operations.md)）。
 
 ### 入力DTO
 
@@ -292,7 +288,7 @@ presentation ごとの `includeArchived` の指定:
 | フィールド | 型 | 必須 | バリデーション |
 |---|---|---|---|
 | `userId` | `string` | 必須 | |
-| `actor` | `Actor` | 必須 | presentation 層が解決（人間ユーザー / AI クライアント） |
+| `actor` | `Actor` | 必須 | 入口が解決（人間ユーザー / AI クライアント。共通事項「Actor」） |
 | `topicId` | `string` | 必須 | `TopicId.create` で検証 |
 | `title` | `string` | 必須 | `DocumentTitle` の規則（trim 後非空、改行なし、200 文字以内）はドメインで検証 |
 | `body` | `string` | 必須 | `DocumentBody` の規則（空文字可、400,000 文字以内）はドメインで検証 |
@@ -315,12 +311,12 @@ presentation ごとの `includeArchived` の指定:
 
 ### 処理フロー
 
-1. `now`、新規ドキュメント ID・リビジョン ID を解決し、`TopicId.create` / `MemoId.create` で検索キーを構築する
-2. UoW 内で `TopicRepository.findById(topicId)`（Live のみ）を **OCC トークン付き**で取得する。`null` なら `NotFoundError`（不存在・ゴミ箱内・他ユーザー所有を区別しない。S-AI-03 異常系）
+1. 入口から受けた ID の採番元で新規ドキュメント ID・リビジョン ID を採り（`now` も入口から受ける）、`TopicId.create` / `MemoId.create` で検索キーを構築する
+2. 入口が開いた UoW コンテキストの中で `TopicRepository.findById(topicId)`（Live のみ）を **OCC トークン付き**で取得する。`null` なら `NotFoundError`（不存在・ゴミ箱内・他ユーザー所有を区別しない。S-AI-03 異常系）
 3. `sourceMemoIds` を重複除去し、非空なら `MemoRepository.listActiveByIds(memoIds)` で検証する。**要求 ID のうち結果に含まれないものが 1 件でもあれば `NotFoundError` で全体を失敗させる**（存在しない / ゴミ箱内 / 他ユーザー所有はいずれも「結果に含まれない」として一律 NotFound。AI にゴミ箱内の存在事実も漏らさない。`listByIdsIncludingTrashed` は本検証に使わない）
 4. `changeReason` が省略・trim 後空なら「作成」を補完する
 5. `Document.create({ id, revisionId, userId, topicId, title, body, actor, changeReason, sourceMemoIds }, now)` で `ActiveDocument`・リビジョン #1・SourceLink 群（重複除去済み）を得る
-6. **作成先トピックを touch する**: 同一 UoW 内で、手順 2 で読んだトピックを `TopicRepository.save(topic, expectedVersion)` で保存し `version` をインクリメントする（内容は変更しない）。「ソフトデリート済みトピック配下に active ドキュメントが生まれる」レースを排除しているのは、UoW コールバックが単一の `transactionSync` であること — 同一トピックへの `createDocument` と `trashTopic` / `updateTopic` は完全に直列化され、後から入った側は先行が進めた `version` の上に積まれるため、どちらも `ConflictError` にはならない（先に作成が入れば `listActiveByTopic` が新ドキュメントを拾い、先に trash が入れば手順 2 の `findById` が `null` を返す）。touch が消費する `version` が効くのは、トランザクション境界をまたいでトピックの OCC トークンを保持する書き手に対してだけである（現行のユースケースにその形は無く、`TopicRepository` を直接呼ぶ経路だけが取れる）
+6. **作成先トピックを touch する**: 同一 UoW 内で、手順 2 で読んだトピックを `TopicRepository.save(topic, expectedVersion)` で保存し `version` をインクリメントする（内容は変更しない）。「ソフトデリート済みトピック配下に active ドキュメントが生まれる」レースを排除しているのは、UoW コールバックが単一の `transactionSync` であること — 同一トピックへの `createDocument` と `trashTopic` / `updateTopic` は完全に直列化され、後から入った側は先行が進めた `version` の上に積まれるため、どちらも `ConflictError` にはならない（先に作成が入れば `listActiveByTopic` が新ドキュメントを拾い、先に trash が入れば手順 2 の `findById` が `null` を返す）。touch は domains/knowledge.md の `Topic` の `version` の契約（配下への作成でも版が進む）を満たすための書き込みである
 7. 同一 UoW 内で `DocumentRepository.insert(document)`、`insertRevision(revision)`、`insertSourceLinks(links)`、および同じ `transactionSync` の中での projection 更新（当該ドキュメントのエントリを作り、出典メモのエントリも作り直す）
 8. ドキュメントのビューを返す
 
@@ -401,11 +397,11 @@ presentation ごとの `includeArchived` の指定:
 
 ### 概要
 
-AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユニオン `{ mode: "patch"; patches } | { mode: "replaceAll"; body }` で、既定（`mode` 省略時）は `patch`。patch は `DocumentPatch.apply` で適用後の全文を得てから、replaceAll は受領した全文をそのまま `Document.edit` に渡す（どちらのモードも同じ `Document.edit` に到達する）。**いずれのモードでも `changeReason` は必須**（requirements 4.5。省略時はバリデーションエラーとし、既定値を補わない）。タイトルは変更しない（現行タイトルを維持して `Document.edit` に渡す）。
+AI からの編集（S-AI-04）。入力は判別可能ユニオン `{ mode: "patch"; patches } | { mode: "replaceAll"; body }` で、既定（`mode` 省略時）は `patch`。patch は `DocumentPatch.apply` で適用後の全文を得てから、replaceAll は受領した全文をそのまま `Document.edit` に渡す（どちらのモードも同じ `Document.edit` に到達する）。**いずれのモードでも `changeReason` は必須**（requirements 4.5。省略時はバリデーションエラーとし、既定値を補わない）。タイトルは変更しない（現行タイトルを維持して `Document.edit` に渡す）。
 
-`replaceAll` はユーザーが明示的に全面書き直しを求めた場合に限る（requirements 4.3）。この制約はドメインで機械的に強制できないため、MCP ツール定義のガイダンスに明記して担保する。本文が空のドキュメントは `oldText` 非空必須のためパッチを適用できず、`replaceAll` が唯一の AI 編集経路となる。
+`replaceAll` を使える場面とその担保は domains/knowledge.md「DocumentPatch」の「AI からの編集（`editDocumentByAi`）の入力形式」が定める。本文が空のドキュメントは `oldText` 非空必須のためパッチを適用できず、`replaceAll` が唯一の AI 編集経路となる。
 
-公開面: AI API（MCP `edit_document`）。
+公開面: AI API（AI 操作の本体。名前は [ai-operations.md](./ai-operations.md)）。
 
 ### 入力DTO
 
@@ -413,8 +409,8 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 
 | フィールド | 型 | 必須 | バリデーション |
 |---|---|---|---|
-| `userId` | `string` | 必須 | トークンから解決 |
-| `actor` | `Actor` | 必須 | AI クライアント（トークン識別） |
+| `userId` | `string` | 必須 | AI 側の入口が解決（domains/index.md「権限の非対称性」） |
+| `actor` | `Actor` | 必須 | AI 側の入口が解決した AI クライアント（共通事項「Actor」） |
 | `documentId` | `string` | 必須 | `DocumentId.create` で検証 |
 | `edit` | `{ mode: "patch"; patches: readonly { oldText: string; newText: string }[] } \| { mode: "replaceAll"; body: string }` | 必須 | `mode` 省略時は `patch`。patch の規則（1 件以上、`oldText` 非空、`newText` 空文字可）は `DocumentPatch.create` で検証。replaceAll の `body` は `DocumentBody` の規則 |
 | `changeReason` | `string` | 必須 | **省略・trim 後空は presentation/application 層で `ValidationError`（既定値を補わない）**。`ChangeReason` の規則はドメインで検証 |
@@ -432,8 +428,8 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 ### 処理フロー
 
 1. `changeReason` の必須検証（省略・空 → `ValidationError`。補完しない）
-2. `now`、新規リビジョン ID を解決し、`DocumentId.create(input.documentId)` で検索キーを構築する
-3. UoW 内で `DocumentRepository.findById(documentId)`（active のみ）。`null` なら `NotFoundError`（ゴミ箱内は AI から「存在しない」扱い。S-AI-04）
+2. 入口から受けた ID の採番元で新規リビジョン ID を採り（`now` も入口から受ける）、`DocumentId.create(input.documentId)` で検索キーを構築する
+3. 入口が開いた UoW コンテキストの中で `DocumentRepository.findById(documentId)`（active のみ）。`null` なら `NotFoundError`（ゴミ箱内は AI から「存在しない」扱い。S-AI-04）
 4. モードごとに適用後の全文を得る（モード差はここで吸収する）:
    - `patch`: `DocumentPatch.create(patches)` → `DocumentPatch.apply(document.body, patch)`。各 hunk の `oldText` がその時点の本文中に完全一致でちょうど 1 箇所見つからなければ失敗（0 箇所 → `PatchTargetNotFound`、2 箇所以上 → `PatchTargetAmbiguous`）。いずれかの hunk が失敗したらパッチ全体が失敗し、ドキュメントは変更されない（部分適用しない）
    - `replaceAll`: 受領した `body` をそのまま適用後の全文とする
@@ -447,7 +443,7 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 |---|---|
 | `changeReason` の省略・空 | `ValidationError`（S-AI-04 異常系） |
 | ドキュメントが不存在・ゴミ箱内・他ユーザー所有 | `NotFoundError`（ゴミ箱内の存在事実を漏らさない） |
-| パッチの `oldText` が本文中に見つからない（本文が既に変わっている等） | `BusinessRuleError(PatchTargetNotFound)` — AI は `get` で最新を取り直して再試行する |
+| パッチの `oldText` が本文中に見つからない（本文が既に変わっている等） | `BusinessRuleError(PatchTargetNotFound)` — AI は全文を取り直して再試行する |
 | パッチの `oldText` が本文中に 2 箇所以上一致 | `BusinessRuleError(PatchTargetAmbiguous)` — AI は周辺文脈を含めた一意な `oldText` で再試行する |
 | パッチが空・`oldText` が空文字 | `BusinessRuleError`（`EmptyPatch` / `EmptyPatchOldText`） |
 | 適用結果・変更理由が値オブジェクトの規則に違反 | `BusinessRuleError`（`DocumentBodyTooLong` / ChangeReason 系） |
@@ -459,7 +455,7 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 
 過去リビジョンのタイトル・本文と同内容の**新リビジョン**を積む（S-DT-06。履歴は削除しない）。変更理由省略時は「リビジョン{n}の内容に戻す」を application 層が補完する。「AI が何をしても人間が復元できる」体験の中心となる操作。
 
-公開面: 人間 UI ★（履歴閲覧・ロールバックは AI トークンのスコープに存在しない）。
+公開面: 人間 UI ★（履歴閲覧・ロールバックは AI 操作の目録に無い）。
 
 ### 入力DTO
 
@@ -468,7 +464,7 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 | フィールド | 型 | 必須 | バリデーション |
 |---|---|---|---|
 | `userId` | `string` | 必須 | |
-| `actor` | `UserActor` | 必須 | 人間ユーザー。`AiClientActor` を渡すことは型エラー（ロールバックは AI トークンのスコープに存在しない） |
+| `actor` | `UserActor` | 必須 | 人間ユーザー。`AiClientActor` を渡すことは型エラー（ロールバックは AI 操作の目録に無い） |
 | `documentId` | `string` | 必須 | `DocumentId.create` で検証 |
 | `revisionNumber` | `number` | 必須 | 戻し先。`RevisionNumber.create`（1 以上の整数）で検証 |
 | `changeReason` | `string` | 任意 | 省略・空なら「リビジョン{n}の内容に戻す」を補完。指定時は `ChangeReason` の規則 |
@@ -511,9 +507,7 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 
 ドキュメントの個別ソフトデリート（S-DT-08, S-AI-05）。`trashedWith: null` でゴミ箱へ移す（セット削除は `trashTopic` 経由のみ）。
 
-公開面: 両方（人間 UI / MCP `delete`）。
-
-種別ディスパッチ: AI の `delete` ツール入力は `{ type: "memo" | "document" | "topic"; id }`。presentation 層が `type: "document"` を本ユースケースへ、`type: "memo"` を memo の `delete`、`type: "topic"` を `trashTopic` へルーティングする（共通事項「AI 動詞 `get` / `delete` の種別ディスパッチ」）。
+公開面: 両方（人間 UI / AI 操作の本体。名前は [ai-operations.md](./ai-operations.md)）。
 
 ### 入力DTO
 
@@ -530,8 +524,8 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 
 ### 処理フロー
 
-1. `now` を解決し、`DocumentId.create(input.documentId)` で検索キーを構築する
-2. UoW 内で `DocumentRepository.findById(documentId)`（active のみ）。`null` なら `NotFoundError`
+1. `DocumentId.create(input.documentId)` で検索キーを構築する（`now` は入口から受ける）
+2. 入口が開いた UoW コンテキストの中で `DocumentRepository.findById(documentId)`（active のみ）。`null` なら `NotFoundError`
 3. `UserSettingsRepository.find()` の `trashRetentionDays` から `RetentionPolicy.expiresAt(now, retentionDays)` で `purgeAfter` を算出し、`Document.softDelete(document, null, purgeAfter, now)` で `TrashedDocument`（`trashedWith: null`）を得る
 4. `DocumentRepository.save(trashedDocument, expectedVersion)`、および同じ `transactionSync` の中での projection 更新（当該ドキュメントのエントリを除去し、出典メモのエントリを作り直す）
 5. **同じ `transactionSync` の中で `purge-trash` の起床を張る** — `TrashQueryPort.findEarliestPurgeAfter()` でゴミ箱内の `purgeAfter` の最小値を読み、それが現在予定されている起床より早ければ `enqueueJob` で `purge-trash` を投入する（**投入は早める方向にのみ効く**。domains/trash.md「保持期限」）。**これを書き落とすと、最初の `purge-trash` が空のゴミ箱で完走した時点で待機状態に落ち、以後どれだけソフトデリートしても自動ハードデリート（S-TR-05）が二度と走らない**
@@ -540,18 +534,16 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 
 | 条件 | エラー |
 |---|---|
-| ドキュメントが不存在・ゴミ箱内・他ユーザー所有 | `NotFoundError`（ゴミ箱内への `delete` は AI から「存在しない」扱い。S-AI-04） |
+| ドキュメントが不存在・ゴミ箱内・他ユーザー所有 | `NotFoundError`（ゴミ箱内の項目の削除は AI から「存在しない」扱い。S-AI-04） |
 | 並行更新で `save` が 0 行更新 | `ConflictError("OPTIMISTIC_LOCK_FAILURE")` |
 
 ## getDocument
 
 ### 概要
 
-ドキュメントの全文取得（S-DT-05 の表示、S-AI-02 の `get`）。`findById` が active のみ返すため、ゴミ箱内は NotFound になる（AI からゴミ箱の中身は見えない世界を貫く）。出典メモ一覧は本ユースケースに含めない（人間 UI は `listDocumentSourceMemos` を併用する）。
+ドキュメントの全文取得（S-DT-05 の表示、S-AI-02 の全文取得）。`findById` が active のみ返すため、ゴミ箱内は NotFound になる（AI からゴミ箱の中身は見えない世界を貫く）。出典メモ一覧は本ユースケースに含めない（人間 UI は `listDocumentSourceMemos` を併用する）。
 
-公開面: 両方（人間 UI / MCP `get`）。
-
-種別ディスパッチ: AI の `get` ツール入力は `{ type: "memo" | "document"; id }`。presentation 層（MCP / REST）が `type: "document"` を本ユースケースへ、`type: "memo"` を memo の `get` へルーティングする（共通事項「AI 動詞 `get` / `delete` の種別ディスパッチ」）。
+公開面: 両方（人間 UI / AI 操作の本体。名前は [ai-operations.md](./ai-operations.md)）。
 
 ### 入力DTO
 
@@ -593,9 +585,9 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 
 トピック名 1 個の解決。ドキュメント画面（P-08）のヘッダにある所属トピックへのリンクと、新規ドキュメント作成画面（P-09）の戻りリンクが描く唯一の値である。読みは `TopicRepository.listSummariesByIds` の射影 1 本で、`description` も配下ドキュメントも関連メモも読まない。P-09 では「トピックが実在すること」の確認そのものでもある（不在なら `NotFoundError` が返り、画面が「トピックが見つかりませんでした」になる）。
 
-**★ の理由は AI 公開動詞の本数であって、トピック名の秘匿ではない。** AI は `list_topics`（AI 公開）で全トピックの名前を既に取得できるので、本ユースケースが隠している情報は 1 つも無い。AI 公開は 8 ユースケース固定で requirements 4.5 の 7 動詞と 1:1 に対応しており、9 本目を足すとその対応が壊れる — ★ はそれを避けるための決定である。
+**★ の理由は AI 操作を増やさないことであって、トピック名の秘匿ではない。** AI は listTopics（AI 操作の本体）で全トピックの名前を既に取得できるので、本ユースケースが隠している情報は 1 つも無い。AI に許された操作の集合は requirements 4.5 に従う AI 操作の目録（domains/identity.md「AiOperationCatalog」）であり、本ユースケースを AI 操作にするとその集合が広がる — ★ はそれを避けるための決定である。
 
-**★ を担保するのは AI 向け presentation が本ユースケースを配線しないことであり、`actor` を持たない入力型はそこまでを押さえない。** 入力に `actor` が無いことは「誰が呼んだかで分岐しない」ことしか言っておらず、呼べないことは言っていない（共通事項の二層のうち、配線分離のほうだけが効く）。
+**★ を担保するのは AI 側の入口が本ユースケースを配線しないことであり、`actor` を持たない入力型はそこまでを押さえない。** 入力に `actor` が無いことは「誰が呼んだかで分岐しない」ことしか言っておらず、呼べないことは言っていない（共通事項の二層のうち、配線分離のほうだけが効く）。
 
 公開面: 人間 UI ★。
 
@@ -637,7 +629,7 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 
 ドキュメントのリビジョン履歴一覧（誰が・いつ・なぜ。S-DT-06）。AI クライアントの編集はクライアント名と変更理由で確認できる。**一覧はメタデータのみで全文スナップショットを含めない**（`DocumentBody` は最大 400,000 文字であり、リビジョン数 × 全文の一覧応答は現実的でない）。全文が要るのは差分表示（`diffDocumentRevisions`）とロールバック確認であり、それぞれのユースケースで取得する。memo 側の `listMemoRevisions` / `diffMemoRevisions` と同じ分割・同じ責務配置。
 
-公開面: 人間 UI ★（履歴閲覧は AI トークンのスコープに存在しない）。
+公開面: 人間 UI ★（履歴閲覧は AI 操作の目録に無い）。
 
 ### 入力DTO
 
@@ -688,7 +680,7 @@ AI からの編集（MCP `edit_document`。S-AI-04）。入力は判別可能ユ
 
 任意二点のリビジョンの全文を取得する（S-DT-06）。リビジョンは全文スナップショットであり差分は保存されていないため、**差分の計算・整形は presentation 層の責務**とし、本ユースケースは二点の全文とメタデータを返すだけに留める（memo の `diffMemoRevisions` と同じ分割・同じ責務配置）。
 
-公開面: 人間 UI ★（履歴閲覧は AI トークンのスコープに存在しない）。
+公開面: 人間 UI ★（履歴閲覧は AI 操作の目録に無い）。
 
 ### 入力DTO
 

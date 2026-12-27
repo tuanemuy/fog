@@ -18,5 +18,5 @@
 | 別メモのリビジョンが `Memo.rollback` に渡る（防衛線） | `targetRevision.memoId ≠ memo.id` の状態でドメイン関数を呼ぶ | `BusinessRuleError(RevisionMismatch)`（自ユーザーの Durable Object に閉じた `findRevision` を経る限り通常到達しない防衛線） | |
 | — | `memoId` を空文字でロールバックする | バリデーションエラー（`MemoId.create` の非空制約） | |
 | UoW 内の読み取り後、save までの間に他書き込みが割り込む | ロールバックする | `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。UI は再試行する | |
-| — | AI トークンで本ユースケース相当の操作を試みる | 到達不可（ロールバックは人間UI専用。公開範囲とトークンスコープで構造的に排除） | |
+| — | AI トークンで本ユースケース相当の操作を試みる | 到達不可（ロールバックは人間UI専用。AI 操作の目録に無く、AI 側の入口（MCP / REST / bot）から届かない。domains/index.md「権限の非対称性」） | |
 | — | `save` / `insertRevision` で DB 例外が発生する | `SystemError(DatabaseError)`。ロールバックされ何も記録されない | |

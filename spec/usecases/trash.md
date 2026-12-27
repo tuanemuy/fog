@@ -4,7 +4,7 @@ trash ドメインのユースケース定義。上流: [domains/trash.md](../do
 
 ## 共通事項
 
-- **すべて人間 UI 専用（★）**。AI クライアント向けインターフェース（MCP / REST）には存在しない。本ドメインのユースケースは `actor` を入力に持たないため型による強制は主張せず、AI 側 presentation（MCP / REST）に配線しないこと（application 層の公開範囲 = 配線分離）で構造的に排除する。加えて AI トークンの認可ミドルウェアは、AiScope の許可ユースケース列挙（許可リスト方式）に本ドメインのユースケースを含めない（domains/identity.md「TokenScope」の二層防壁、domains/index.md「権限の非対称性」、domains/trash.md「AI非公開」）。唯一の例外は pruneExpiredTrashItems で、これはユーザー操作を伴わないワーカー実行であり、いかなる外部インターフェースにも公開しない
+- **すべて人間 UI 専用（★）**。AI 側の入口（MCP / REST / bot）のどれにも配線しない。保証は domains/index.md「権限の非対称性」による（本ドメインのユースケースは `actor` を入力に持たないので、配線分離と AI 操作の目録の層が掛かる。domains/trash.md「AI非公開」）。唯一の例外は pruneExpiredTrashItems で、これはユーザー操作を伴わないワーカー実行であり、いかなる外部インターフェースにも公開しない
 - `userId` はセッション由来の信頼済み値として入力 DTO に含める（外部入力ではない）。**対象のユーザー単位 Durable Object を選ぶのに使い、その先のリポジトリ / ポートには渡さない。** 対象 ID の所有権は到達可能性により構造的に保証され、他ユーザーの ID は NotFound となる（domains/index.md「テナント分離」）。ユースケースごとの所有権チェックは記載しない
 - `now` / 新規 ID はユースケース冒頭で `container.clock.now()` / `container.idGenerator.next()` により解決する。外部入力の ID は冒頭で VO（`MemoId.create` 等）を構築し、形式違反は `BusinessRuleError`（presentation 境界で `ValidationError` に変換）
 - 保持日数は `UserSettingsRepository.find()` → `user.trashRetentionDays`（`TrashRetentionDays`）で得る。**必要になるのは `purgeAfter` を算出・再計算するときだけ**で、ゴミ箱一覧の `expiresAt` は保存済みの `purgeAfter` がそのまま載るため読み取り系では要らない

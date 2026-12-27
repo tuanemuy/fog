@@ -15,7 +15,7 @@
 | — | `topicId` に空文字を渡す | `BusinessRuleError(InvalidTopicId)` | |
 | トピック取得後、並行する `updateTopic` / `createDocument`（トピック touch）が先に `save` 済み | 削除を実行する | トピックの `save` が 0 行更新となり `ConflictError("OPTIMISTIC_LOCK_FAILURE")`。トピック・ドキュメントとも変更されない（createDocument の touch との直列化により「trashed トピック配下に active ドキュメントが生まれる」レースが排除される） | |
 | 配下ドキュメントの取得後、並行する `editDocument` 等が先に当該ドキュメントを `save` 済み | 削除を実行する | ドキュメントの `save` が 0 行更新となり `ConflictError`。UoW 全体がロールバックされ、部分的なセット削除は残らない | |
-| AI トークンで認証（MCP `delete`、`type: "topic"`） | トピックを削除する | presentation 層が本ユースケースへディスパッチし、人間 UI と同一のセット削除が行われる（S-AI-05） | |
+| AI トークンで認証（MCP `delete`、`type: "topic"`） | トピックを削除する | AI 操作のディスパッチャ（[ai-operations.md](../../usecases/ai-operations.md)）が本ユースケースへ振り分け、人間 UI と同一のセット削除が行われる（S-AI-05） | |
 | トピックが存在する | `DocumentRepository.save` で DB 例外が発生する | `SystemError(DatabaseError)`。ロールバックされ、状態遷移もインデックスエントリの除去も起きない | |
 | `trashRetentionDays: 30` のユーザーの `active` トピックの配下に active ドキュメント 2 件が存在する | トピックを削除する | トピックと配下 2 件に同一の `purgeAfter`（`RetentionPolicy.expiresAt(now, 30)` の算出結果）が保存される。`trashed` であることと `purgeAfter` を持つことは同値である（trash.md「保持期限」） | |
 | ゴミ箱が空で `purge-trash` が待機状態にある | トピックを削除する | セット削除の `save` と projection 更新と同じ `transactionSync` の中で `TrashQueryPort.findEarliestPurgeAfter()` が読まれ、現在予定されている起床より早ければ `purge-trash` の起床が張られる（**投入は早める方向にのみ効く**）。ここが5つの投入点の1つである | |

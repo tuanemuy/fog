@@ -1,6 +1,6 @@
 # テストケース: listDocumentRevisions
 
-[usecases/knowledge.md](../../usecases/knowledge.md) の listDocumentRevisions に対するテストケース（人間 UI ★。AI トークンのスコープに存在しない）。
+[usecases/knowledge.md](../../usecases/knowledge.md) の listDocumentRevisions に対するテストケース（人間 UI ★。AI 操作の目録に無い）。
 
 | 前提条件 | 操作 | 期待結果 | 実装ステータス |
 |---|---|---|---|
