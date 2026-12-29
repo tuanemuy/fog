@@ -12,11 +12,11 @@ import { MemoErrorCode } from "@repo/core/domain/memo/errorCode";
 import { MemoBody } from "@repo/core/domain/memo/valueObject";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  displayError,
   displayFailure,
   isOptimisticLockFailure,
   renderErrorMessage,
   reportRouteError,
+  toDisplayError,
 } from "../errorDisplay";
 import {
   AppServerError,
@@ -451,7 +451,7 @@ describe("renderErrorMessage", () => {
   );
 });
 
-describe("displayError", () => {
+describe("toDisplayError", () => {
   it("reads the payload out of a transport error", () => {
     const error = new AppServerError({
       kind: "validation",
@@ -460,11 +460,15 @@ describe("displayError", () => {
       fieldErrors: { email: ["必須です"] },
     });
 
-    expect(displayError(error)).toBe("メールアドレス: 必須です");
+    expect(renderErrorMessage(toDisplayError(error))).toBe(
+      "メールアドレス: 必須です",
+    );
   });
 
   it("treats a bare throw as an unknown failure", () => {
-    expect(displayError(new Error("boom"))).toBe("エラーが発生しました");
+    expect(renderErrorMessage(toDisplayError(new Error("boom")))).toBe(
+      "エラーが発生しました",
+    );
   });
 
   // What a screen holds is not always what it caught: one that keeps
@@ -501,7 +505,7 @@ describe("displayError", () => {
     (_label, serialized, expected) => {
       const held = extractSerializedError(new AppServerError(serialized));
 
-      expect(displayError(held)).toBe(expected);
+      expect(renderErrorMessage(toDisplayError(held))).toBe(expected);
     },
   );
 
@@ -522,7 +526,9 @@ describe("displayError", () => {
       new AppServerError(redactForClient(serializeError(thrown))),
     );
 
-    expect(displayError(held)).toBe("メモは10,000文字以内で入力してください");
+    expect(renderErrorMessage(toDisplayError(held))).toBe(
+      "メモは10,000文字以内で入力してください",
+    );
   });
 
   // The topic fields' transport ceilings (400 / 2,000) sit above the
@@ -555,7 +561,7 @@ describe("displayError", () => {
         new AppServerError(redactForClient(serializeError(thrown))),
       );
 
-      expect(displayError(held)).toBe(expected);
+      expect(renderErrorMessage(toDisplayError(held))).toBe(expected);
     },
   );
 
@@ -603,7 +609,7 @@ describe("displayError", () => {
         new AppServerError(redactForClient(serializeError(thrown))),
       );
 
-      const rendered = displayError(held);
+      const rendered = renderErrorMessage(toDisplayError(held));
 
       expect(rendered).toBe(expected);
       expect(rendered).not.toMatch(/[A-Za-z]/);

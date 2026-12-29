@@ -531,7 +531,7 @@ An exception thrown by `createServerFn`'s `handler` reaches the client, but if i
 
 (`apps/web/app/presentation/errorResponse.ts`).
 
-`displayError` (`apps/web/app/presentation/errorDisplay.ts`) dispatches through a `Record<SerializedErrorKind, handler>`-typed table, so adding a new variant to `SerializedError.kind` produces a compile error. The aim is to guarantee exhaustiveness at the type level.
+A failed operation is worded by `displayFailure(error, whatFailed)` (`apps/web/app/presentation/errorDisplay.ts`): the reason when it is one the user can act on, otherwise the sentence the screen passes. Under it `renderErrorMessage` is an exhaustive `switch` over `SerializedError.kind` with a `string` return type, so a new variant without a wording is a compile error.
 
 ## Summary: must-haves for the current `@tanstack/react-start`
 

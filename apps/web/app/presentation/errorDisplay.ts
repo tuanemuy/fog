@@ -198,7 +198,7 @@ export function renderErrorMessage(error: SerializedError): string {
 }
 
 /**
- * What the two display entry points render, from anything a UI holds.
+ * What a display entry point renders, from anything a UI holds.
  *
  * **Not every such value is a thrown one.** A form that keeps its failure
  * in state stores the payload its `catch` already extracted and renders it
@@ -214,10 +214,6 @@ export function renderErrorMessage(error: SerializedError): string {
  */
 export function toDisplayError(error: unknown): SerializedError {
   return asSerializedError(error) ?? extractSerializedError(error);
-}
-
-export function displayError(error: unknown): string {
-  return renderErrorMessage(toDisplayError(error));
 }
 
 /**
