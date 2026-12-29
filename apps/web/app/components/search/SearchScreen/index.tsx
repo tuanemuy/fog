@@ -211,11 +211,13 @@ function FilterChips({
   chosenName: string | undefined;
   onChoose: () => void;
 }>) {
+  const everything = useRef<HTMLAnchorElement>(null);
   const suggested = topics.find((t) => !t.archived);
   return (
     <ul aria-label="絞り込み" className="flex flex-wrap items-center gap-sm">
       <li className="flex">
         <ButtonLink
+          ref={everything}
           variant={topic === undefined ? "chip-current" : "chip"}
           to="/search"
           search={compactSearch({ q })}
@@ -224,21 +226,24 @@ function FilterChips({
           すべて
         </ButtonLink>
       </li>
+      {/* Keyed by topic, or the focus on one would pass to the next in its place. */}
       {topic !== undefined ? (
-        <li className="grid max-w-full grid-cols-1">
+        <li key={topic} className="grid max-w-full grid-cols-1">
           <ButtonLink
             variant="chip-current"
             to="/search"
             search={compactSearch({ q })}
             activeOptions={{ exact: true }}
             aria-label={`${chosenName ?? "選んだトピック"} の絞り込みを解除`}
+            // The chip leaves with the filter; すべて is what then applies.
+            onClick={() => everything.current?.focus()}
           >
             <span className="truncate">{chosenName ?? "選んだトピック"}</span>
             <span aria-hidden="true">×</span>
           </ButtonLink>
         </li>
       ) : suggested !== undefined ? (
-        <li className="grid max-w-full grid-cols-1">
+        <li key={suggested.id} className="grid max-w-full grid-cols-1">
           <ButtonLink
             variant="chip"
             to="/search"

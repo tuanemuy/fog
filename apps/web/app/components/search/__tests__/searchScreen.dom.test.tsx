@@ -3,7 +3,13 @@ import type {
   SearchResultItemView,
 } from "@repo/core/application/search/view";
 import { useRouterState } from "@tanstack/react-router";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { type ReactElement, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
@@ -388,6 +394,36 @@ describe("narrowing to a topic", () => {
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ q: "朝" }),
     );
+  });
+
+  it("moves the focus to すべて with the ×, not to the topic that takes its place", async () => {
+    const { router } = await draw("q=朝&topic=t3");
+    await heading("朝");
+    const off = await screen.findByRole("link", {
+      name: "写真の練習 の絞り込みを解除",
+    });
+    off.focus();
+    fireEvent.click(off);
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ q: "朝" }),
+    );
+    await waitFor(() =>
+      expect(chips()).toEqual(["すべて", "京都の週末", "＋ トピック"]),
+    );
+    expect(globalThis.document.activeElement).toBe(
+      screen.getByRole("link", { name: "すべて" }),
+    );
+  });
+
+  it("does not pass the focus on one topic to another when the URL changes the filter", async () => {
+    const { router } = await draw("q=朝&topic=t3");
+    await heading("朝");
+    (
+      await screen.findByRole("link", { name: "写真の練習 の絞り込みを解除" })
+    ).focus();
+    await act(() => router.navigate({ to: "/search", search: { q: "朝" } }));
+    const next = await screen.findByRole("link", { name: "京都の週末" });
+    expect(globalThis.document.activeElement).not.toBe(next);
   });
 
   it.each(["＋ トピック", "トピックで絞り込む"])(
