@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog, type DialogLayout } from "@/components/ui/Dialog";
@@ -112,6 +112,7 @@ describe("Dialog", () => {
     expect(openedOn).toHaveBeenCalledExactlyOnceWith("名前");
   });
 
+  // The production client entry renders under `StrictMode`.
   it("gives the focus back to what opened it", () => {
     function Screen() {
       const [open, setOpen] = useState(false);
@@ -128,7 +129,7 @@ describe("Dialog", () => {
         </>
       );
     }
-    render(<Screen />);
+    render(<Screen />, { wrapper: StrictMode });
     const opener = screen.getByRole("button", { name: "開く" });
     opener.focus();
     fireEvent.click(opener);

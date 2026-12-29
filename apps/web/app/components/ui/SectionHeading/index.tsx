@@ -46,7 +46,7 @@ export function SectionHeading({
 }: SectionHeadingProps) {
   const Heading = level === 2 ? "h2" : "h3";
   return (
-    <div className="flex items-center justify-between gap-md">
+    <div className="flex min-h-line items-center justify-between gap-md">
       <Heading
         id={id}
         className="flex min-w-[0] items-center gap-md font-base text-section font-medium text-ink wrap-anywhere"

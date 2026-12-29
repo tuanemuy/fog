@@ -34,7 +34,7 @@ export function SourceDocumentLinks({
         ) : (
           <Link
             key={document.documentId}
-            className="inline-flex max-w-full items-center gap-xs rounded-md py-xs transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            className="inline-flex min-h-line max-w-full items-center gap-xs rounded-md transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             to="/documents/$documentId"
             params={{ documentId: document.documentId }}
           >

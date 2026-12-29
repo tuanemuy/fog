@@ -31,7 +31,7 @@ export function Dock({ pathname, onWrite }: DockProps) {
   return (
     <nav
       aria-label="ドック"
-      className="pointer-events-auto flex items-center rounded-full bg-dock px-xs"
+      className="pointer-events-auto flex items-center rounded-full bg-dock p-(--pad-dock)"
     >
       {DOCK_TABS.before.map((tab) => (
         <Tab key={tab.to} tab={tab} current={tab.to === pathname} />

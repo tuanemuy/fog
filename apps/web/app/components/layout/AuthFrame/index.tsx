@@ -56,7 +56,7 @@ export function AuthTitle({
     <>
       <h1
         id={id}
-        className="text-display font-medium text-balance break-keep wrap-anywhere"
+        className="text-display font-medium text-balance break-keep supports-[word-break:auto-phrase]:[word-break:auto-phrase] wrap-anywhere"
       >
         {children}
       </h1>

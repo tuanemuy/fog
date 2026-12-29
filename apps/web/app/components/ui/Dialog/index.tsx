@@ -45,7 +45,7 @@ const LAYOUT = {
   },
   editor: {
     dialog:
-      "m-[0] h-dvh w-full max-w-none lg:mx-auto lg:mt-[16dvh] lg:h-auto lg:max-w-editor",
+      "m-[0] h-dvh w-full max-w-none lg:mx-auto lg:mt-[16.5dvh] lg:h-auto lg:max-w-editor",
     box: "flex h-full flex-col bg-canvas px-gutter pt-safe-top pb-safe-inset lg:h-auto lg:max-h-[75dvh] lg:rounded-xl lg:bg-surface lg:p-2xl",
   },
 } as const satisfies Record<
@@ -75,17 +75,23 @@ export function Dialog({
   // A selection dragged out of a field ends in a click on the element around
   // both ends, which is the `<dialog>`; only a press that began there counts.
   const pressedInside = useRef(false);
+  // Kept from the first run: `StrictMode` runs the effect again, and by then
+  // the focus is inside the dialog.
+  const opener = useRef<Element | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     // An unmounted dialog does not hand focus back the way `close()` does.
-    const opener = document.activeElement;
+    opener.current ??= document.activeElement;
     // jsdom has no `showModal`; the attribute keeps the element visible there.
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.setAttribute("open", "");
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      const element = opener.current;
+      if (element instanceof HTMLElement && element.isConnected) {
+        element.focus();
+      }
     };
   }, []);
 

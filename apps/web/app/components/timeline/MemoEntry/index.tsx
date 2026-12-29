@@ -66,7 +66,7 @@ export function MemoEntry({
       className={`flex flex-col gap-sm border-b pt-xs pb-lg font-base ${highlighted ? "border-b-(length:--border-mark) border-ink" : "border-line"}`}
       aria-current={highlighted ? "true" : undefined}
     >
-      <div className="flex items-center justify-between gap-md">
+      <div className="flex min-h-line-sm items-center justify-between gap-md">
         <p className="whitespace-pre text-label font-semibold tracking-latin">
           <time dateTime={memo.postedAt.toISOString()}>
             {formatTime(memo.postedAt)}

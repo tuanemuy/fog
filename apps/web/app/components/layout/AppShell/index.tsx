@@ -158,7 +158,7 @@ function Frame({
               </main>
             </ShellSlotsProvider>
             <div
-              className={`pointer-events-none sticky z-20 flex h-[0] items-end justify-center ${dockShown ? "bottom-safe-dock lg:bottom-safe-bottom" : "bottom-safe-bottom"}`}
+              className={`pointer-events-none sticky z-20 flex h-[0] items-end justify-center ${dockShown ? "bottom-safe-dock" : "bottom-safe-bottom"} lg:bottom-toast-end`}
             >
               <ToastRegion />
             </div>

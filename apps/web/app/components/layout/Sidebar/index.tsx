@@ -17,7 +17,7 @@ export type SidebarProps = Readonly<{
 }>;
 
 const ITEM_CLASS =
-  "flex items-center gap-lg rounded-full p-lg font-base text-body font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+  "flex items-center gap-lg rounded-full h-item shrink-0 px-lg font-base text-body font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /**
  * The wide screen's navigation: a white card with the lockup, the
@@ -30,7 +30,7 @@ export function Sidebar({ pathname, account, onWrite }: SidebarProps) {
       <Link
         to="/"
         aria-label="fog タイムライン"
-        className="flex self-start rounded-md px-sm focus-visible:outline-2 focus-visible:outline-focus"
+        className="flex h-brand shrink-0 items-center self-start rounded-md px-sm focus-visible:outline-2 focus-visible:outline-focus"
       >
         <BrandLockup />
       </Link>
@@ -58,7 +58,7 @@ export function Sidebar({ pathname, account, onWrite }: SidebarProps) {
       {onWrite === null ? null : (
         <button
           type="button"
-          className="mt-xl flex shrink-0 cursor-pointer items-center justify-center gap-sm rounded-full bg-ink p-lg font-base text-body font-medium text-surface transition-colors hover:bg-dock focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="mt-xl flex h-item shrink-0 cursor-pointer items-center justify-center gap-sm rounded-full bg-ink px-lg font-base text-body font-medium text-surface transition-colors hover:bg-dock focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           onClick={onWrite}
         >
           <Icon name="plus" size="lg" />

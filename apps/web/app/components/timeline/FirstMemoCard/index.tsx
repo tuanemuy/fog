@@ -22,7 +22,7 @@ export function FirstMemoCard({
       <button
         type="button"
         onClick={() => onTry(EXAMPLE)}
-        className="mt-md flex w-full cursor-pointer items-center gap-sm rounded-lg bg-canvas p-lg text-body font-medium transition-colors hover:bg-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="mt-md flex w-full cursor-pointer items-center gap-sm rounded-lg bg-canvas h-item px-lg text-body font-medium transition-colors hover:bg-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <Icon name="edit" size="lg" />
         <span className="flex-1 text-left">この例文で試す</span>

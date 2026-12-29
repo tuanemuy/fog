@@ -93,6 +93,9 @@
   --spacing-edge: var(--space-edge);
   --spacing-column: var(--space-column);
   --spacing-header-top-lg: var(--space-header-top-lg);
+  --spacing-header-end: var(--space-header-end);
+  --spacing-header-end-lg: var(--space-header-end-lg);
+  --spacing-toast-end: var(--space-toast-end);
   --spacing-screen-end: var(--space-screen-end);
   --spacing-dock-end: var(--space-dock-end);
   --spacing-rail-top: var(--space-rail-top);
@@ -113,6 +116,10 @@
   --spacing-day: var(--size-day);
   --spacing-step: var(--size-step);
   --spacing-mark: var(--size-mark);
+  --spacing-brand: var(--size-brand);
+  --spacing-item: var(--size-item);
+  --spacing-line-sm: var(--size-line-sm);
+  --spacing-line: var(--size-line);
   --spacing-dock-item-w: var(--size-dock-item-w);
   --spacing-dock-item-h: var(--size-dock-item-h);
   --spacing-dot: var(--size-dot);

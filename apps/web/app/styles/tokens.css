@@ -38,29 +38,29 @@
 
   /* 文字の段 — 大きさと行の高さは必ず組で使う */
   --text-caption: 0.7357rem;
-  --leading-caption: 1.0731rem;
+  --leading-caption: 1.125rem;
   --text-control: 0.805rem;
-  --leading-control: 1.15rem;
+  --leading-control: 1.1875rem;
   --text-meta: 0.8356rem;
-  --leading-meta: 1.15rem;
+  --leading-meta: 1.1875rem;
   --text-body: 0.9044rem;
-  --leading-body: 1.3031rem;
+  --leading-body: 1.3125rem;
   --text-label: 0.9963rem;
-  --leading-label: 1.2263rem;
+  --leading-label: 1.25rem;
   --text-field: 1rem;
   --leading-field: 1.4rem;
   --text-lead: 1.0625rem;
   --leading-lead: 1.8125rem;
   --text-section: 1.2263rem;
-  --leading-section: 1.6863rem;
+  --leading-section: 1.6875rem;
   --text-result: 1.375rem;
   --leading-result: 2rem;
   --text-card: 1.2875rem;
-  --leading-card: 1.6094rem;
+  --leading-card: 1.625rem;
   --text-headline: 1.5331rem;
-  --leading-headline: 1.9931rem;
+  --leading-headline: 2rem;
   --text-display: 1.9931rem;
-  --leading-display: 2.5294rem;
+  --leading-display: 2.5625rem;
 
   --weight-regular: 400;
   --weight-medium: 500;
@@ -87,6 +87,8 @@
   --space-column: 2.25rem;
   --space-header-top: 1rem;
   --space-header-top-lg: 3rem;
+  --space-header-end: 0.8125rem;
+  --space-header-end-lg: 1.625rem;
   --space-rail-top: 2.625rem;
   --space-screen-end: 4rem;
   --space-dock-end: 8rem;
@@ -103,11 +105,12 @@
     var(--space-2xl),
     calc(env(safe-area-inset-bottom, 0px) + var(--space-md))
   );
+  --space-toast-end: 2.625rem;
   --space-safe-inset: max(
     var(--space-gutter),
     env(safe-area-inset-bottom, 0px)
   );
-  --space-safe-dock: calc(var(--space-safe-bottom) + 4.6875rem);
+  --space-safe-dock: calc(var(--space-safe-bottom) + 4.1875rem);
 
   /* コンポーネント余白 — 役割で選ぶ */
   --pad-btn: 1rem 1.25rem;
@@ -116,6 +119,7 @@
   --pad-chip: 0.5625rem 1rem;
   --pad-input: 0.925rem 0.875rem;
   --pad-search: 0.95rem 1rem;
+  --pad-dock: 0.09rem 0.3125rem;
   --pad-result: 1.125rem 1.125rem 1.4375rem;
 }
 
@@ -152,6 +156,10 @@
   --size-day: 2rem;
   --size-step: 2.25rem;
   --size-mark: 1.125rem;
+  --size-brand: 3rem;
+  --size-item: 3.25rem;
+  --size-line-sm: 1.375rem;
+  --size-line: 1.75rem;
   --size-dock-item-w: 3.125rem;
   --size-dock-item-h: 3.5rem;
   --size-dot: 0.75rem;
