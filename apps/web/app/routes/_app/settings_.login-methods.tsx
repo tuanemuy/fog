@@ -4,7 +4,10 @@ import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
 import { ssoErrorSchema, ssoProviderSchema } from "@/components/auth/schema";
-import { SettingsScreen } from "@/components/settings/SettingsScreen";
+import {
+  SettingsPending,
+  SettingsScreen,
+} from "@/components/settings/SettingsScreen";
 import { SsoNotice } from "@/components/settings/SsoNotice";
 import { Deferred } from "@/components/ui/Deferred";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
@@ -46,6 +49,7 @@ export const Route = createFileRoute("/_app/settings_/login-methods")({
       path: "/settings/login-methods",
     }),
   component: LoginMethodsPage,
+  pendingComponent: SettingsPending,
 });
 
 function LoginMethodsPage() {

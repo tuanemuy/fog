@@ -3,6 +3,7 @@
 import { useServerFn } from "@tanstack/react-start";
 import { startTransition, useActionState, useId } from "react";
 import { type FormFailure, formFailure } from "@/components/auth/failure";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { AuthTitle } from "@/components/layout/AuthFrame";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
@@ -98,6 +99,7 @@ export function AuthorizeForm({
     },
     null,
   );
+  const form = useFocusKept<HTMLFormElement>(pending);
   const decideAgain = (decision: Decision) => {
     const formData = new FormData();
     formData.set("decision", decision);
@@ -126,15 +128,17 @@ export function AuthorizeForm({
             ? "接続を許可しました"
             : "接続を拒否しました"}
         </AuthTitle>
-        <p
-          role="status"
-          className="mt-xl flex items-center justify-center gap-sm pt-2xl text-meta font-regular text-muted lg:pt-lg"
-        >
-          <span className="flex text-ink">
-            <Icon name="spinner" size="sm" />
-          </span>
-          移動中…
-        </p>
+        <div className="mt-xl pt-2xl lg:pt-lg">
+          <p
+            role="status"
+            className="flex items-center justify-center gap-sm py-md text-meta font-regular text-muted"
+          >
+            <span className="flex text-ink">
+              <Icon name="spinner" size="sm" />
+            </span>
+            移動中…
+          </p>
+        </div>
       </section>
     );
   }
@@ -165,7 +169,9 @@ export function AuthorizeForm({
         </ul>
         <p className="text-meta font-regular text-muted">{DENIED_NOTE}</p>
         <form
-          className="flex flex-col gap-xl"
+          ref={form}
+          tabIndex={-1}
+          className="flex flex-col gap-xl outline-none"
           action={act}
           aria-busy={pending}
           aria-label="アクセス許可の決定"

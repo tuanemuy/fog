@@ -5,6 +5,7 @@ import type {
 import { providerName } from "@/components/auth/SsoButtons";
 import { Avatar } from "@/components/ui/Avatar";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { ArrivedGroup } from "../ArrivedGroup";
 import { LogoutButton } from "../LogoutButton";
 import { SettingsRow } from "../SettingsRow";
 
@@ -39,6 +40,7 @@ export function SettingsMenu({ user, aiConnections }: SettingsMenuProps) {
   const retention = `${user.trashRetentionDays}日`;
   return (
     <div className="flex flex-1 flex-col gap-md lg:-mt-sm lg:pb-sm">
+      <ArrivedGroup />
       <div className="flex items-center gap-lg rounded-lg bg-surface p-xl font-base">
         <Avatar email={user.email} size="lg" />
         <div className="min-w-[0]">

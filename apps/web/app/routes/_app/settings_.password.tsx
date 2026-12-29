@@ -2,7 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import { SettingsScreen } from "@/components/settings/SettingsScreen";
+import {
+  SettingsPending,
+  SettingsScreen,
+} from "@/components/settings/SettingsScreen";
 import { Deferred } from "@/components/ui/Deferred";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
@@ -38,6 +41,7 @@ export const Route = createFileRoute("/_app/settings_/password")({
       path: "/settings/password",
     }),
   component: PasswordPage,
+  pendingComponent: SettingsPending,
 });
 
 function PasswordPage() {

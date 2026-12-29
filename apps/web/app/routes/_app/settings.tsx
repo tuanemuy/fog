@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { HeaderActions } from "@/components/layout/ShellSlots";
 import { Deferred } from "@/components/ui/Deferred";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
@@ -28,10 +28,30 @@ export const Route = createFileRoute("/_app/settings")({
   head: ({ match }) =>
     routeHead(match, { title: "設定 — fog", path: "/settings" }),
   component: SettingsPage,
+  pendingComponent: SettingsPending,
 });
 
 function SettingsPage() {
   const { Settings } = Route.useLoaderData();
+  return (
+    <SettingsFrame>
+      <Suspense fallback={<SettingsSkeleton />}>
+        <Deferred promise={Settings} />
+      </Suspense>
+    </SettingsFrame>
+  );
+}
+
+/** The layouts' checks run before the loader: a slow one waits here. */
+function SettingsPending() {
+  return (
+    <SettingsFrame>
+      <SettingsSkeleton />
+    </SettingsFrame>
+  );
+}
+
+function SettingsFrame({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <>
       <HeaderActions>
@@ -44,15 +64,15 @@ function SettingsPage() {
           />
         </span>
       </HeaderActions>
-      <Suspense
-        fallback={
-          <div className="mt-xs pt-2xl lg:mt-[0] lg:pt-xl">
-            <SkeletonCards even />
-          </div>
-        }
-      >
-        <Deferred promise={Settings} />
-      </Suspense>
+      {children}
     </>
+  );
+}
+
+function SettingsSkeleton() {
+  return (
+    <div className="mt-xs pt-2xl lg:mt-[0] lg:pt-xl">
+      <SkeletonCards even />
+    </div>
   );
 }

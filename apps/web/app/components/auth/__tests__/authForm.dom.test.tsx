@@ -494,6 +494,31 @@ describe("AuthForm", () => {
     expect(within(alerts[0] as HTMLElement).queryByRole("link")).toBeNull();
   });
 
+  it("takes the last failure away while the next attempt runs", async () => {
+    let refuse!: (error: unknown) => void;
+    mocks.loginFn
+      .mockRejectedValueOnce(new AppServerError(INVALID_CREDENTIALS))
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+      );
+    await renderWithRouter(
+      <AuthForm mode="login" redirectTo={undefined} ssoProviders={[]} />,
+      { path: "/login" },
+    );
+    fill("user@example.com", "password1");
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+    await screen.findByRole("button", { name: "ログイン中…" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    refuse(new AppServerError(INVALID_CREDENTIALS));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      CREDENTIALS_MESSAGE,
+    );
+  });
+
   // TC-12 / TC-13 / TC-34 / TC-35 / TC-36: refused before it is sent, each
   // under its own field, and both at once.
   it.each([

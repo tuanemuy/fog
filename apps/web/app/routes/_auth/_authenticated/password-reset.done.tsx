@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { AuthTitle } from "@/components/layout/AuthFrame";
 import { Deferred } from "@/components/ui/Deferred";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
@@ -37,20 +37,37 @@ export const Route = createFileRoute(
       path: "/password-reset/done",
     }),
   component: PasswordResetDonePage,
+  pendingComponent: PasswordResetDonePending,
 });
 
 function PasswordResetDonePage() {
   const { Done } = Route.useLoaderData();
   return (
+    <PasswordResetDoneFrame>
+      <Suspense fallback={<SkeletonCards />}>
+        <Deferred promise={Done} />
+      </Suspense>
+    </PasswordResetDoneFrame>
+  );
+}
+
+function PasswordResetDonePending() {
+  return (
+    <PasswordResetDoneFrame>
+      <SkeletonCards />
+    </PasswordResetDoneFrame>
+  );
+}
+
+function PasswordResetDoneFrame({
+  children,
+}: Readonly<{ children: ReactNode }>) {
+  return (
     <>
       <AuthTitle dense lead="心当たりのない連携や接続を解除してください。">
         再設定が完了しました
       </AuthTitle>
-      <div className="mt-2xl lg:mt-xl lg:pt-lg">
-        <Suspense fallback={<SkeletonCards />}>
-          <Deferred promise={Done} />
-        </Suspense>
-      </div>
+      <div className="mt-2xl lg:mt-xl lg:pt-lg">{children}</div>
     </>
   );
 }

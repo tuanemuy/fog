@@ -57,7 +57,12 @@ const drawLoginMethods = (
         />
       </SsoNotice>,
     ),
-    { path: "/settings/login-methods" },
+    {
+      path:
+        sso === undefined
+          ? "/settings/login-methods"
+          : "/settings/login-methods?sso=linked",
+    },
   );
 
 const linkEntry = () => screen.getByRole("link", { name: "Apple と連携" });
@@ -75,6 +80,15 @@ describe("SsoNotice", () => {
     await waitFor(() => expect(toastsShown()).toEqual([SSO_LINKED_MESSAGE]));
     expect(SSO_LINKED_MESSAGE).toBe("連携しました");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("takes the outcome out of the URL once it is said, so a reload stays quiet", async () => {
+    const { router } = await drawLoginMethods("linked", undefined);
+    await waitFor(() =>
+      expect(router.state.location.href).toBe("/settings/login-methods"),
+    );
+    expect(router.history.length).toBe(1);
+    expect(toastsShown()).toEqual([SSO_LINKED_MESSAGE]);
   });
 
   // spec/pages/index.md P-13: a subject already in use is named as such,

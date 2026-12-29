@@ -4,7 +4,7 @@ import type {
   CurrentUserView,
 } from "@repo/core/application/identity/view";
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import {
   aiClientsLabel,
@@ -56,7 +56,7 @@ const connection = (
   revokedAt: null,
 });
 
-const draw = () =>
+const draw = (path: "/settings" | "/settings#settings-data" = "/settings") =>
   renderWithRouter(
     <SettingsMenu
       user={user}
@@ -66,7 +66,7 @@ const draw = () =>
         connection("Old", "revoked"),
       ]}
     />,
-    { path: "/settings" },
+    { path },
   );
 
 const linksIn = (name: string) =>
@@ -74,7 +74,27 @@ const linksIn = (name: string) =>
     .getAllByRole("link")
     .map((link) => [link.getAttribute("href"), link.textContent]);
 
+const scrolled = vi.fn<(id: string) => void>();
+const { scrollIntoView } = Element.prototype;
+
+afterEach(() => {
+  Element.prototype.scrollIntoView = scrollIntoView;
+  vi.clearAllMocks();
+});
+
 describe("SettingsMenu", () => {
+  it.each([
+    ["/settings#settings-data", ["settings-data"]],
+    ["/settings", []],
+  ] as const)("opened at %s, brings %j into view", async (path, expected) => {
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled(this.id);
+    };
+    await draw(path);
+    // The router's own look at the hash, if any, names the same group.
+    expect([...new Set(scrolled.mock.calls.flat())]).toEqual(expected);
+  });
+
   it("says whose account it is by its address", async () => {
     await draw();
     // There is no display name to show (spec/pages/index.md P-13).

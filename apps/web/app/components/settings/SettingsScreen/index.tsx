@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { RailCard, RailLink } from "@/components/layout/RailCard";
 import { Rail } from "@/components/layout/ShellSlots";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
 
 /** The settings beside the one that is open; a group leads to its place on the list. */
 function SettingsRail() {
@@ -33,5 +34,14 @@ export function SettingsScreen({
         {children}
       </div>
     </>
+  );
+}
+
+/** The same screen while the way to it is slow: only the content is missing. */
+export function SettingsPending() {
+  return (
+    <SettingsScreen>
+      <SkeletonCards even />
+    </SettingsScreen>
   );
 }

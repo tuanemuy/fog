@@ -171,9 +171,14 @@ describe("AuthorizeForm", () => {
       called.mockRejectedValueOnce(SYSTEM_ERROR);
       called.mockResolvedValueOnce({ redirectTo: "http://client.test/cb" });
       await draw();
+      button(name).focus();
       fireEvent.click(button(name));
       const alert = await screen.findByRole("alert");
       expect(alert.textContent).toBe("接続を完了できませんでした。再試行");
+      // The button pressed was replaced while it ran.
+      expect(document.activeElement).toBe(
+        screen.getByRole("form", { name: "アクセス許可の決定" }),
+      );
       expect(
         screen.getByRole("form", { name: "アクセス許可の決定" })
           .firstElementChild,

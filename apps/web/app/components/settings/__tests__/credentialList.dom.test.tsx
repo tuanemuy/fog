@@ -79,6 +79,14 @@ const controls = () =>
 const unlinkButton = (name = "Google の連携を解除") =>
   screen.getByRole("button", { name });
 
+function expectFocusOnTheList() {
+  const focused = document.activeElement;
+  expect(focused).not.toBe(document.body);
+  expect(
+    focused?.contains(screen.getByRole("list", { name: "ログイン方法" })),
+  ).toBe(true);
+}
+
 async function confirmUnlink(name?: string) {
   fireEvent.click(unlinkButton(name));
   const dialog = await screen.findByRole("dialog");
@@ -193,6 +201,8 @@ describe("CredentialList on P-13", () => {
     });
     await waitFor(() => expect(toastsShown()).toEqual(["連携を解除しました"]));
     expect(screen.queryByRole("alert")).toBeNull();
+    // The row that held the focus is gone: the keyboard goes on from the list.
+    expectFocusOnTheList();
   });
 
   it("puts the row back with a failure to try again between the password entry and the link", async () => {

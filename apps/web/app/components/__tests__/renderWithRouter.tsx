@@ -188,7 +188,7 @@ export async function renderWithRouter(
     path = "/",
     staticData = {},
   }: {
-    path?: StubPath | `${StubPath}?${string}`;
+    path?: StubPath | `${StubPath}?${string}` | `${StubPath}#${string}`;
     staticData?: StubStaticData;
   } = {},
 ): Promise<RouterRender> {
