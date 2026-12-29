@@ -212,16 +212,6 @@ const ICONS = {
       />
     ),
   },
-  export: {
-    viewBox: "0 0 20 20",
-    body: (
-      <path
-        d="M10 3V12.5M6.3 8.8L10 12.5L13.7 8.8M3.5 14.5V16.5H16.5V14.5"
-        strokeWidth="1.25"
-        {...stroke}
-      />
-    ),
-  },
   star: {
     viewBox: "0 0 20 20",
     body: (

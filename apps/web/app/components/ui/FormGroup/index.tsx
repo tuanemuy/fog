@@ -27,11 +27,11 @@ const HELPER_CLASS = "font-base text-meta font-regular text-muted";
 
 /**
  * One field of a form: label, the requirement under it, the control, and the
- * field's error under the control. The group owns the ids, so the wiring cannot be half done: the
- * control is drawn by `children`, which receives the `id` the label points at
- * and the `aria-describedby` / `aria-invalid` that name the error and the
- * helper. `TextField` / `TextAreaField` are this group around the two text
- * controls; anything else (a select, a number with its unit) goes in here.
+ * field's error under the control. The group owns the ids, so the wiring cannot
+ * be half done: the control is drawn by `children`, which receives the `id` the
+ * label points at and the `aria-describedby` / `aria-invalid` that name the
+ * error and the helper. `TextField` is this group around a text input; anything
+ * else (a password with its eye, a body with its toolbar) goes in here.
  */
 export function FormGroup({
   label,

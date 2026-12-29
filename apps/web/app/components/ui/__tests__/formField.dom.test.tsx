@@ -4,7 +4,6 @@ import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { FieldError } from "@/components/ui/FieldError";
 import { FormGroup } from "@/components/ui/FormGroup";
 import { PasswordField } from "@/components/ui/PasswordField";
-import { TextAreaField } from "@/components/ui/TextAreaField";
 import {
   TextField,
   type TextFieldProps,
@@ -131,25 +130,6 @@ describe("TextField", () => {
     expect(input.classList.contains("p-(--pad-input)")).toBe(true);
     expect(input.getAttribute("style")).toBeNull();
     expect(input.id).not.toBe("x");
-  });
-});
-
-describe("TextAreaField", () => {
-  it("is a several-line field wired like TextField, growing with its content", () => {
-    render(
-      <TextAreaField
-        label="説明"
-        rows={3}
-        error="説明が長すぎます"
-        defaultValue="秋の展示会まで"
-      />,
-    );
-    const area = screen.getByRole("textbox", { name: "説明" });
-    expect(area.tagName).toBe("TEXTAREA");
-    expect(area.getAttribute("rows")).toBe("3");
-    expect(area.getAttribute("aria-invalid")).toBe("true");
-    expect(descriptionOf(area)).toEqual(["説明が長すぎます"]);
-    expect(area.classList.contains("field-sizing-content")).toBe(true);
   });
 });
 

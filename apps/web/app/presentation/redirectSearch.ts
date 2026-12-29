@@ -51,8 +51,6 @@ export const redirectSearchSchema = z.object({
   redirect: redirectPathSchema.optional().catch(undefined),
 });
 
-export type RedirectSearch = z.infer<typeof redirectSearchSchema>;
-
 export const DEFAULT_REDIRECT_PATH = "/";
 
 /** Narrows an arbitrary path to one that is safe to navigate to. */
