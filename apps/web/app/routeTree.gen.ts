@@ -9,28 +9,33 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SheetRouteImport } from './routes/_sheet'
+import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as SheetSignupRouteImport } from './routes/_sheet/signup'
-import { Route as SheetPasswordResetRouteImport } from './routes/_sheet/password-reset'
-import { Route as SheetLoginRouteImport } from './routes/_sheet/login'
-import { Route as SheetAuthenticatedRouteImport } from './routes/_sheet/_authenticated'
+import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
+import { Route as AuthPasswordResetRouteImport } from './routes/_auth/password-reset'
+import { Route as AuthLoginRouteImport } from './routes/_auth/login'
+import { Route as AuthAuthenticatedRouteImport } from './routes/_auth/_authenticated'
 import { Route as AppTrashRouteImport } from './routes/_app/trash'
 import { Route as AppTopicsRouteImport } from './routes/_app/topics'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppTopicsTopicIdRouteImport } from './routes/_app/topics_.$topicId'
+import { Route as AppSettingsRetentionRouteImport } from './routes/_app/settings_.retention'
+import { Route as AppSettingsPasswordRouteImport } from './routes/_app/settings_.password'
+import { Route as AppSettingsLoginMethodsRouteImport } from './routes/_app/settings_.login-methods'
+import { Route as AppSettingsExportRouteImport } from './routes/_app/settings_.export'
+import { Route as AppSettingsAiClientsRouteImport } from './routes/_app/settings_.ai-clients'
 import { Route as AppDocumentsDocumentIdRouteImport } from './routes/_app/documents_.$documentId'
-import { Route as SheetAuthenticatedPasswordResetDoneRouteImport } from './routes/_sheet/_authenticated/password-reset.done'
-import { Route as SheetAuthenticatedAiClientsAuthorizeRouteImport } from './routes/_sheet/_authenticated/ai-clients.authorize'
+import { Route as AuthAuthenticatedPasswordResetDoneRouteImport } from './routes/_auth/_authenticated/password-reset.done'
+import { Route as AuthAuthenticatedAiClientsAuthorizeRouteImport } from './routes/_auth/_authenticated/ai-clients.authorize'
 import { Route as AppMemosMemoIdHistoryRouteImport } from './routes/_app/memos_.$memoId.history'
 import { Route as AppDocumentsDocumentIdHistoryRouteImport } from './routes/_app/documents_.$documentId_.history'
 import { Route as AppDocumentsDocumentIdEditRouteImport } from './routes/_app/documents_.$documentId_.edit'
 import { Route as AppTopicsTopicIdDocumentsNewRouteImport } from './routes/_app/topics_.$topicId_.documents.new'
 
-const SheetRoute = SheetRouteImport.update({
-  id: '/_sheet',
+const AuthRoute = AuthRouteImport.update({
+  id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppRoute = AppRouteImport.update({
@@ -42,24 +47,24 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const SheetSignupRoute = SheetSignupRouteImport.update({
+const AuthSignupRoute = AuthSignupRouteImport.update({
   id: '/signup',
   path: '/signup',
-  getParentRoute: () => SheetRoute,
+  getParentRoute: () => AuthRoute,
 } as any)
-const SheetPasswordResetRoute = SheetPasswordResetRouteImport.update({
+const AuthPasswordResetRoute = AuthPasswordResetRouteImport.update({
   id: '/password-reset',
   path: '/password-reset',
-  getParentRoute: () => SheetRoute,
+  getParentRoute: () => AuthRoute,
 } as any)
-const SheetLoginRoute = SheetLoginRouteImport.update({
+const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/login',
   path: '/login',
-  getParentRoute: () => SheetRoute,
+  getParentRoute: () => AuthRoute,
 } as any)
-const SheetAuthenticatedRoute = SheetAuthenticatedRouteImport.update({
+const AuthAuthenticatedRoute = AuthAuthenticatedRouteImport.update({
   id: '/_authenticated',
-  getParentRoute: () => SheetRoute,
+  getParentRoute: () => AuthRoute,
 } as any)
 const AppTrashRoute = AppTrashRouteImport.update({
   id: '/trash',
@@ -86,22 +91,47 @@ const AppTopicsTopicIdRoute = AppTopicsTopicIdRouteImport.update({
   path: '/topics/$topicId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsRetentionRoute = AppSettingsRetentionRouteImport.update({
+  id: '/settings_/retention',
+  path: '/settings/retention',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsPasswordRoute = AppSettingsPasswordRouteImport.update({
+  id: '/settings_/password',
+  path: '/settings/password',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsLoginMethodsRoute = AppSettingsLoginMethodsRouteImport.update({
+  id: '/settings_/login-methods',
+  path: '/settings/login-methods',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsExportRoute = AppSettingsExportRouteImport.update({
+  id: '/settings_/export',
+  path: '/settings/export',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsAiClientsRoute = AppSettingsAiClientsRouteImport.update({
+  id: '/settings_/ai-clients',
+  path: '/settings/ai-clients',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDocumentsDocumentIdRoute = AppDocumentsDocumentIdRouteImport.update({
   id: '/documents_/$documentId',
   path: '/documents/$documentId',
   getParentRoute: () => AppRoute,
 } as any)
-const SheetAuthenticatedPasswordResetDoneRoute =
-  SheetAuthenticatedPasswordResetDoneRouteImport.update({
+const AuthAuthenticatedPasswordResetDoneRoute =
+  AuthAuthenticatedPasswordResetDoneRouteImport.update({
     id: '/password-reset/done',
     path: '/password-reset/done',
-    getParentRoute: () => SheetAuthenticatedRoute,
+    getParentRoute: () => AuthAuthenticatedRoute,
   } as any)
-const SheetAuthenticatedAiClientsAuthorizeRoute =
-  SheetAuthenticatedAiClientsAuthorizeRouteImport.update({
+const AuthAuthenticatedAiClientsAuthorizeRoute =
+  AuthAuthenticatedAiClientsAuthorizeRouteImport.update({
     id: '/ai-clients/authorize',
     path: '/ai-clients/authorize',
-    getParentRoute: () => SheetAuthenticatedRoute,
+    getParentRoute: () => AuthAuthenticatedRoute,
   } as any)
 const AppMemosMemoIdHistoryRoute = AppMemosMemoIdHistoryRouteImport.update({
   id: '/memos_/$memoId/history',
@@ -133,16 +163,21 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRoute
   '/topics': typeof AppTopicsRoute
   '/trash': typeof AppTrashRoute
-  '/login': typeof SheetLoginRoute
-  '/password-reset': typeof SheetPasswordResetRoute
-  '/signup': typeof SheetSignupRoute
+  '/login': typeof AuthLoginRoute
+  '/password-reset': typeof AuthPasswordResetRoute
+  '/signup': typeof AuthSignupRoute
   '/documents/$documentId': typeof AppDocumentsDocumentIdRoute
+  '/settings/ai-clients': typeof AppSettingsAiClientsRoute
+  '/settings/export': typeof AppSettingsExportRoute
+  '/settings/login-methods': typeof AppSettingsLoginMethodsRoute
+  '/settings/password': typeof AppSettingsPasswordRoute
+  '/settings/retention': typeof AppSettingsRetentionRoute
   '/topics/$topicId': typeof AppTopicsTopicIdRoute
   '/documents/$documentId/edit': typeof AppDocumentsDocumentIdEditRoute
   '/documents/$documentId/history': typeof AppDocumentsDocumentIdHistoryRoute
   '/memos/$memoId/history': typeof AppMemosMemoIdHistoryRoute
-  '/ai-clients/authorize': typeof SheetAuthenticatedAiClientsAuthorizeRoute
-  '/password-reset/done': typeof SheetAuthenticatedPasswordResetDoneRoute
+  '/ai-clients/authorize': typeof AuthAuthenticatedAiClientsAuthorizeRoute
+  '/password-reset/done': typeof AuthAuthenticatedPasswordResetDoneRoute
   '/topics/$topicId/documents/new': typeof AppTopicsTopicIdDocumentsNewRoute
 }
 export interface FileRoutesByTo {
@@ -151,38 +186,48 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsRoute
   '/topics': typeof AppTopicsRoute
   '/trash': typeof AppTrashRoute
-  '/login': typeof SheetLoginRoute
-  '/password-reset': typeof SheetPasswordResetRoute
-  '/signup': typeof SheetSignupRoute
+  '/login': typeof AuthLoginRoute
+  '/password-reset': typeof AuthPasswordResetRoute
+  '/signup': typeof AuthSignupRoute
   '/documents/$documentId': typeof AppDocumentsDocumentIdRoute
+  '/settings/ai-clients': typeof AppSettingsAiClientsRoute
+  '/settings/export': typeof AppSettingsExportRoute
+  '/settings/login-methods': typeof AppSettingsLoginMethodsRoute
+  '/settings/password': typeof AppSettingsPasswordRoute
+  '/settings/retention': typeof AppSettingsRetentionRoute
   '/topics/$topicId': typeof AppTopicsTopicIdRoute
   '/documents/$documentId/edit': typeof AppDocumentsDocumentIdEditRoute
   '/documents/$documentId/history': typeof AppDocumentsDocumentIdHistoryRoute
   '/memos/$memoId/history': typeof AppMemosMemoIdHistoryRoute
-  '/ai-clients/authorize': typeof SheetAuthenticatedAiClientsAuthorizeRoute
-  '/password-reset/done': typeof SheetAuthenticatedPasswordResetDoneRoute
+  '/ai-clients/authorize': typeof AuthAuthenticatedAiClientsAuthorizeRoute
+  '/password-reset/done': typeof AuthAuthenticatedPasswordResetDoneRoute
   '/topics/$topicId/documents/new': typeof AppTopicsTopicIdDocumentsNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
-  '/_sheet': typeof SheetRouteWithChildren
+  '/_auth': typeof AuthRouteWithChildren
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/topics': typeof AppTopicsRoute
   '/_app/trash': typeof AppTrashRoute
-  '/_sheet/_authenticated': typeof SheetAuthenticatedRouteWithChildren
-  '/_sheet/login': typeof SheetLoginRoute
-  '/_sheet/password-reset': typeof SheetPasswordResetRoute
-  '/_sheet/signup': typeof SheetSignupRoute
+  '/_auth/_authenticated': typeof AuthAuthenticatedRouteWithChildren
+  '/_auth/login': typeof AuthLoginRoute
+  '/_auth/password-reset': typeof AuthPasswordResetRoute
+  '/_auth/signup': typeof AuthSignupRoute
   '/_app/': typeof AppIndexRoute
   '/_app/documents_/$documentId': typeof AppDocumentsDocumentIdRoute
+  '/_app/settings_/ai-clients': typeof AppSettingsAiClientsRoute
+  '/_app/settings_/export': typeof AppSettingsExportRoute
+  '/_app/settings_/login-methods': typeof AppSettingsLoginMethodsRoute
+  '/_app/settings_/password': typeof AppSettingsPasswordRoute
+  '/_app/settings_/retention': typeof AppSettingsRetentionRoute
   '/_app/topics_/$topicId': typeof AppTopicsTopicIdRoute
   '/_app/documents_/$documentId_/edit': typeof AppDocumentsDocumentIdEditRoute
   '/_app/documents_/$documentId_/history': typeof AppDocumentsDocumentIdHistoryRoute
   '/_app/memos_/$memoId/history': typeof AppMemosMemoIdHistoryRoute
-  '/_sheet/_authenticated/ai-clients/authorize': typeof SheetAuthenticatedAiClientsAuthorizeRoute
-  '/_sheet/_authenticated/password-reset/done': typeof SheetAuthenticatedPasswordResetDoneRoute
+  '/_auth/_authenticated/ai-clients/authorize': typeof AuthAuthenticatedAiClientsAuthorizeRoute
+  '/_auth/_authenticated/password-reset/done': typeof AuthAuthenticatedPasswordResetDoneRoute
   '/_app/topics_/$topicId_/documents/new': typeof AppTopicsTopicIdDocumentsNewRoute
 }
 export interface FileRouteTypes {
@@ -197,6 +242,11 @@ export interface FileRouteTypes {
     | '/password-reset'
     | '/signup'
     | '/documents/$documentId'
+    | '/settings/ai-clients'
+    | '/settings/export'
+    | '/settings/login-methods'
+    | '/settings/password'
+    | '/settings/retention'
     | '/topics/$topicId'
     | '/documents/$documentId/edit'
     | '/documents/$documentId/history'
@@ -215,6 +265,11 @@ export interface FileRouteTypes {
     | '/password-reset'
     | '/signup'
     | '/documents/$documentId'
+    | '/settings/ai-clients'
+    | '/settings/export'
+    | '/settings/login-methods'
+    | '/settings/password'
+    | '/settings/retention'
     | '/topics/$topicId'
     | '/documents/$documentId/edit'
     | '/documents/$documentId/history'
@@ -225,38 +280,43 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
-    | '/_sheet'
+    | '/_auth'
     | '/_app/search'
     | '/_app/settings'
     | '/_app/topics'
     | '/_app/trash'
-    | '/_sheet/_authenticated'
-    | '/_sheet/login'
-    | '/_sheet/password-reset'
-    | '/_sheet/signup'
+    | '/_auth/_authenticated'
+    | '/_auth/login'
+    | '/_auth/password-reset'
+    | '/_auth/signup'
     | '/_app/'
     | '/_app/documents_/$documentId'
+    | '/_app/settings_/ai-clients'
+    | '/_app/settings_/export'
+    | '/_app/settings_/login-methods'
+    | '/_app/settings_/password'
+    | '/_app/settings_/retention'
     | '/_app/topics_/$topicId'
     | '/_app/documents_/$documentId_/edit'
     | '/_app/documents_/$documentId_/history'
     | '/_app/memos_/$memoId/history'
-    | '/_sheet/_authenticated/ai-clients/authorize'
-    | '/_sheet/_authenticated/password-reset/done'
+    | '/_auth/_authenticated/ai-clients/authorize'
+    | '/_auth/_authenticated/password-reset/done'
     | '/_app/topics_/$topicId_/documents/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
-  SheetRoute: typeof SheetRouteWithChildren
+  AuthRoute: typeof AuthRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/_sheet': {
-      id: '/_sheet'
+    '/_auth': {
+      id: '/_auth'
       path: ''
       fullPath: '/'
-      preLoaderRoute: typeof SheetRouteImport
+      preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app': {
@@ -273,33 +333,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_sheet/signup': {
-      id: '/_sheet/signup'
+    '/_auth/signup': {
+      id: '/_auth/signup'
       path: '/signup'
       fullPath: '/signup'
-      preLoaderRoute: typeof SheetSignupRouteImport
-      parentRoute: typeof SheetRoute
+      preLoaderRoute: typeof AuthSignupRouteImport
+      parentRoute: typeof AuthRoute
     }
-    '/_sheet/password-reset': {
-      id: '/_sheet/password-reset'
+    '/_auth/password-reset': {
+      id: '/_auth/password-reset'
       path: '/password-reset'
       fullPath: '/password-reset'
-      preLoaderRoute: typeof SheetPasswordResetRouteImport
-      parentRoute: typeof SheetRoute
+      preLoaderRoute: typeof AuthPasswordResetRouteImport
+      parentRoute: typeof AuthRoute
     }
-    '/_sheet/login': {
-      id: '/_sheet/login'
+    '/_auth/login': {
+      id: '/_auth/login'
       path: '/login'
       fullPath: '/login'
-      preLoaderRoute: typeof SheetLoginRouteImport
-      parentRoute: typeof SheetRoute
+      preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof AuthRoute
     }
-    '/_sheet/_authenticated': {
-      id: '/_sheet/_authenticated'
+    '/_auth/_authenticated': {
+      id: '/_auth/_authenticated'
       path: ''
       fullPath: '/'
-      preLoaderRoute: typeof SheetAuthenticatedRouteImport
-      parentRoute: typeof SheetRoute
+      preLoaderRoute: typeof AuthAuthenticatedRouteImport
+      parentRoute: typeof AuthRoute
     }
     '/_app/trash': {
       id: '/_app/trash'
@@ -336,6 +396,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTopicsTopicIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings_/retention': {
+      id: '/_app/settings_/retention'
+      path: '/settings/retention'
+      fullPath: '/settings/retention'
+      preLoaderRoute: typeof AppSettingsRetentionRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings_/password': {
+      id: '/_app/settings_/password'
+      path: '/settings/password'
+      fullPath: '/settings/password'
+      preLoaderRoute: typeof AppSettingsPasswordRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings_/login-methods': {
+      id: '/_app/settings_/login-methods'
+      path: '/settings/login-methods'
+      fullPath: '/settings/login-methods'
+      preLoaderRoute: typeof AppSettingsLoginMethodsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings_/export': {
+      id: '/_app/settings_/export'
+      path: '/settings/export'
+      fullPath: '/settings/export'
+      preLoaderRoute: typeof AppSettingsExportRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings_/ai-clients': {
+      id: '/_app/settings_/ai-clients'
+      path: '/settings/ai-clients'
+      fullPath: '/settings/ai-clients'
+      preLoaderRoute: typeof AppSettingsAiClientsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/documents_/$documentId': {
       id: '/_app/documents_/$documentId'
       path: '/documents/$documentId'
@@ -343,19 +438,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDocumentsDocumentIdRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_sheet/_authenticated/password-reset/done': {
-      id: '/_sheet/_authenticated/password-reset/done'
+    '/_auth/_authenticated/password-reset/done': {
+      id: '/_auth/_authenticated/password-reset/done'
       path: '/password-reset/done'
       fullPath: '/password-reset/done'
-      preLoaderRoute: typeof SheetAuthenticatedPasswordResetDoneRouteImport
-      parentRoute: typeof SheetAuthenticatedRoute
+      preLoaderRoute: typeof AuthAuthenticatedPasswordResetDoneRouteImport
+      parentRoute: typeof AuthAuthenticatedRoute
     }
-    '/_sheet/_authenticated/ai-clients/authorize': {
-      id: '/_sheet/_authenticated/ai-clients/authorize'
+    '/_auth/_authenticated/ai-clients/authorize': {
+      id: '/_auth/_authenticated/ai-clients/authorize'
       path: '/ai-clients/authorize'
       fullPath: '/ai-clients/authorize'
-      preLoaderRoute: typeof SheetAuthenticatedAiClientsAuthorizeRouteImport
-      parentRoute: typeof SheetAuthenticatedRoute
+      preLoaderRoute: typeof AuthAuthenticatedAiClientsAuthorizeRouteImport
+      parentRoute: typeof AuthAuthenticatedRoute
     }
     '/_app/memos_/$memoId/history': {
       id: '/_app/memos_/$memoId/history'
@@ -395,6 +490,11 @@ interface AppRouteChildren {
   AppTrashRoute: typeof AppTrashRoute
   AppIndexRoute: typeof AppIndexRoute
   AppDocumentsDocumentIdRoute: typeof AppDocumentsDocumentIdRoute
+  AppSettingsAiClientsRoute: typeof AppSettingsAiClientsRoute
+  AppSettingsExportRoute: typeof AppSettingsExportRoute
+  AppSettingsLoginMethodsRoute: typeof AppSettingsLoginMethodsRoute
+  AppSettingsPasswordRoute: typeof AppSettingsPasswordRoute
+  AppSettingsRetentionRoute: typeof AppSettingsRetentionRoute
   AppTopicsTopicIdRoute: typeof AppTopicsTopicIdRoute
   AppDocumentsDocumentIdEditRoute: typeof AppDocumentsDocumentIdEditRoute
   AppDocumentsDocumentIdHistoryRoute: typeof AppDocumentsDocumentIdHistoryRoute
@@ -409,6 +509,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppTrashRoute: AppTrashRoute,
   AppIndexRoute: AppIndexRoute,
   AppDocumentsDocumentIdRoute: AppDocumentsDocumentIdRoute,
+  AppSettingsAiClientsRoute: AppSettingsAiClientsRoute,
+  AppSettingsExportRoute: AppSettingsExportRoute,
+  AppSettingsLoginMethodsRoute: AppSettingsLoginMethodsRoute,
+  AppSettingsPasswordRoute: AppSettingsPasswordRoute,
+  AppSettingsRetentionRoute: AppSettingsRetentionRoute,
   AppTopicsTopicIdRoute: AppTopicsTopicIdRoute,
   AppDocumentsDocumentIdEditRoute: AppDocumentsDocumentIdEditRoute,
   AppDocumentsDocumentIdHistoryRoute: AppDocumentsDocumentIdHistoryRoute,
@@ -418,40 +523,40 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
-interface SheetAuthenticatedRouteChildren {
-  SheetAuthenticatedAiClientsAuthorizeRoute: typeof SheetAuthenticatedAiClientsAuthorizeRoute
-  SheetAuthenticatedPasswordResetDoneRoute: typeof SheetAuthenticatedPasswordResetDoneRoute
+interface AuthAuthenticatedRouteChildren {
+  AuthAuthenticatedAiClientsAuthorizeRoute: typeof AuthAuthenticatedAiClientsAuthorizeRoute
+  AuthAuthenticatedPasswordResetDoneRoute: typeof AuthAuthenticatedPasswordResetDoneRoute
 }
 
-const SheetAuthenticatedRouteChildren: SheetAuthenticatedRouteChildren = {
-  SheetAuthenticatedAiClientsAuthorizeRoute:
-    SheetAuthenticatedAiClientsAuthorizeRoute,
-  SheetAuthenticatedPasswordResetDoneRoute:
-    SheetAuthenticatedPasswordResetDoneRoute,
+const AuthAuthenticatedRouteChildren: AuthAuthenticatedRouteChildren = {
+  AuthAuthenticatedAiClientsAuthorizeRoute:
+    AuthAuthenticatedAiClientsAuthorizeRoute,
+  AuthAuthenticatedPasswordResetDoneRoute:
+    AuthAuthenticatedPasswordResetDoneRoute,
 }
 
-const SheetAuthenticatedRouteWithChildren =
-  SheetAuthenticatedRoute._addFileChildren(SheetAuthenticatedRouteChildren)
+const AuthAuthenticatedRouteWithChildren =
+  AuthAuthenticatedRoute._addFileChildren(AuthAuthenticatedRouteChildren)
 
-interface SheetRouteChildren {
-  SheetAuthenticatedRoute: typeof SheetAuthenticatedRouteWithChildren
-  SheetLoginRoute: typeof SheetLoginRoute
-  SheetPasswordResetRoute: typeof SheetPasswordResetRoute
-  SheetSignupRoute: typeof SheetSignupRoute
+interface AuthRouteChildren {
+  AuthAuthenticatedRoute: typeof AuthAuthenticatedRouteWithChildren
+  AuthLoginRoute: typeof AuthLoginRoute
+  AuthPasswordResetRoute: typeof AuthPasswordResetRoute
+  AuthSignupRoute: typeof AuthSignupRoute
 }
 
-const SheetRouteChildren: SheetRouteChildren = {
-  SheetAuthenticatedRoute: SheetAuthenticatedRouteWithChildren,
-  SheetLoginRoute: SheetLoginRoute,
-  SheetPasswordResetRoute: SheetPasswordResetRoute,
-  SheetSignupRoute: SheetSignupRoute,
+const AuthRouteChildren: AuthRouteChildren = {
+  AuthAuthenticatedRoute: AuthAuthenticatedRouteWithChildren,
+  AuthLoginRoute: AuthLoginRoute,
+  AuthPasswordResetRoute: AuthPasswordResetRoute,
+  AuthSignupRoute: AuthSignupRoute,
 }
 
-const SheetRouteWithChildren = SheetRoute._addFileChildren(SheetRouteChildren)
+const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
-  SheetRoute: SheetRouteWithChildren,
+  AuthRoute: AuthRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
