@@ -111,7 +111,7 @@ function Frame({
     <div
       ref={scroller}
       data-scroll-restoration-id={SCREEN_SCROLL_ID}
-      className="h-dvh overflow-y-auto scroll-pt-landing lg:scroll-pt-landing-lg"
+      className="h-dvh overflow-y-auto scroll-pt-landing lg:scroll-pt-landing-lg has-[header_input:focus]:scroll-pt-[0] lg:has-[header_input:focus]:scroll-pt-[0]"
     >
       <div className="fixed top-md left-md z-20">
         <a

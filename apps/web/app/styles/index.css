@@ -41,6 +41,17 @@
     scroll-margin-top: calc(-1 * var(--space-landing-lg));
   }
 
+  /* 見出しの入力欄に打つたびに、ブラウザは文字の位置を余白の内側へ入れようと
+     して一覧を動かす。焦点がそこにある間は枠の余白を外し（`AppShell`）、
+     スクリプトが送る先のほうに同じ余白を持たせる */
+  main:has(header input:focus) :is(section, article) {
+    scroll-margin-top: var(--space-landing);
+
+    @variant lg {
+      scroll-margin-top: var(--space-landing-lg);
+    }
+  }
+
   /* タップで既定のハイライトの四角が出ると、操作面の形がプリミティブの
      定義から外れる */
   button,
