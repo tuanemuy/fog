@@ -89,9 +89,9 @@ describe("AiConnectionsPanel", () => {
     await drawPanel();
     fireEvent.click(screen.getByRole("button", { name: REVOKE_ALL }));
     const dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).getByRole("heading").textContent?.replace("\u200b", ""),
-    ).toBe("AIとの接続をすべて解除しますか？");
+    expect(within(dialog).getByRole("heading").textContent).toBe(
+      "AIとの接続をすべて解除しますか？",
+    );
     expect(dialog.textContent).toContain(
       "外部のAIアプリからのアクセスを停止します。",
     );

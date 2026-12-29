@@ -32,6 +32,7 @@ Tests are classified along two axes: **layer × purpose**. A fast unit layer and
   - `aiClients/authorizeForm` — the P-14 decision: the client, the account and what is allowed; approving, denying, a failed attempt repeated, an expired and an invalid request.
   - `auth/authForm` — login and signup: which failure belongs to a field and which to the form, the SSO entries with the redirect carried, the field rules on both of their bounds, one attempt however often the button is pressed.
   - `auth/passwordReset` — the request answered the same for every address, and the reset with its spent link, its refused password and its retry.
+  - `auth/useFocusKept` — where the focus goes when what held it is gone: the refused field, otherwise the form or the list; a focus still somewhere stays.
   - `documents/documentActions` — edit, history and delete in the header's menu; the delete that leaves the screen (drawn against real loaders, above).
   - `documents/documentComposer` — P-09: the form, its one post, the way out, the Markdown formats, and the memo picker with its searches.
   - `documents/documentEditor` — P-10: the version it saves on, the reason, a conflict asked about before it is written over, the draft kept through each failure.

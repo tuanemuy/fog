@@ -33,8 +33,7 @@ export function notRevokedMessage(failedCount: number): string {
  */
 export const NOTHING_REVOKED_MESSAGE = "解除する接続はありませんでした";
 
-// The zero-width space is where a title too long for one line breaks.
-export const REVOKE_ALL_TITLE = "AIとの接続を\u200bすべて解除しますか？";
+export const REVOKE_ALL_TITLE = "AIとの接続をすべて解除しますか？";
 
 /** 「5/10 09:30」: the two dates of a connection share one line here. */
 function shortDateTime(date: Date, today: string): string {
