@@ -80,6 +80,7 @@ export function Sidebar({ pathname, account, onWrite }: SidebarProps) {
               個人アカウント
             </span>
           </span>
+          <Icon name="more" size="lg" />
         </Link>
       )}
     </div>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog, type DialogLayout } from "@/components/ui/Dialog";
+import { opensDialogOn } from "@/components/ui/Dialog/autofocus";
 import { EditorDialog } from "@/components/ui/EditorDialog";
 import { SheetDialog } from "@/components/ui/SheetDialog";
 
@@ -84,6 +85,31 @@ describe("Dialog", () => {
     fireEvent(inside, new Event("cancel", { bubbles: true }));
     fireEvent(inside, new Event("close", { bubbles: true }));
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // `showModal()` picks the first focusable element, a sheet's ×, unless one
+  // carries the attribute by then.
+  it("opens on the control that asks for it, marked before it opens", () => {
+    // jsdom has no `showModal`, so the browser's part is stood in for.
+    const openedOn = vi.fn();
+    const prototype = HTMLDialogElement.prototype;
+    prototype.showModal = function () {
+      openedOn(this.querySelector("[autofocus]")?.getAttribute("aria-label"));
+    };
+    render(
+      <Dialog
+        layout="sheet"
+        locked={false}
+        labelledBy="title"
+        onClose={() => {}}
+      >
+        <button type="button">閉じる</button>
+        <h2 id="title">見出し</h2>
+        <input aria-label="名前" ref={opensDialogOn} />
+      </Dialog>,
+    );
+    Reflect.deleteProperty(prototype, "showModal");
+    expect(openedOn).toHaveBeenCalledExactlyOnceWith("名前");
   });
 
   it("gives the focus back to what opened it", () => {

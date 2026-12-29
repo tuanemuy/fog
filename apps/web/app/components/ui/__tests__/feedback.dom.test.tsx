@@ -37,6 +37,20 @@ describe("InlineAlert", () => {
     expect(within(without).queryByRole("button")).toBeNull();
   });
 
+  it("ends in a link instead, when going there is what resolves it", () => {
+    render(
+      <InlineAlert action={<a href="/login">ログイン</a>}>
+        セッションが切れました。
+      </InlineAlert>,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("セッションが切れました。ログイン");
+    expect(alert.lastElementChild).toBe(
+      screen.getByRole("link", { name: "ログイン" }).parentElement,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("never submits the form it stands in", () => {
     const onSubmit = vi.fn();
     render(

@@ -30,8 +30,8 @@ export const UNDECLARED_HEADER: PageHeaderDeclaration = {
 /** The row itself, which stays at the top while the screen scrolls under it. */
 export function HeaderBar({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <header className="sticky top-[0] z-10 bg-canvas pt-safe-top pb-md lg:pt-header-top-lg lg:pb-2xl">
-      <div className="flex min-h-action items-center justify-between gap-md">
+    <header className="sticky top-[0] z-10 bg-canvas pt-safe-top pb-md lg:pt-header-top-lg lg:pb-xl">
+      <div className="flex min-h-action items-center justify-between gap-sm">
         {children}
       </div>
     </header>
