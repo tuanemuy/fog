@@ -1,6 +1,5 @@
 "use client";
 
-import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
   HeaderActions,
@@ -12,8 +11,8 @@ import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import { SearchField } from "@/components/ui/SearchField";
 import { DateJump } from "../DateJump";
-import { compactSearch, type TimelineSearch, timelineModeOf } from "../search";
-import { useTimelineJump } from "../TimelineJump";
+import { type TimelineSearch, timelineModeOf } from "../search";
+import { useTimelineMoves } from "../TimelineJump";
 
 /**
  * The timeline's header controls: the way to P-11 on a narrow screen, the
@@ -25,8 +24,7 @@ import { useTimelineJump } from "../TimelineJump";
 export function TimelineHeader({
   search,
 }: Readonly<{ search: TimelineSearch }>) {
-  const navigate = useNavigate();
-  const jump = useTimelineJump(search);
+  const { jumpTo, filterBy } = useTimelineMoves(search);
   const [opened, setOpened] = useState(false);
   const mode = timelineModeOf(search);
   const keyword = mode.kind === "memo" ? null : mode.keyword;
@@ -46,11 +44,9 @@ export function TimelineHeader({
     wasFiltering.current = filtering;
   }, [filtering]);
 
-  const goto = (next: TimelineSearch) =>
-    void navigate({ to: "/", search: compactSearch(next) });
   const leave = () => {
     setOpened(false);
-    if (keyword !== null) goto({ date: search.date });
+    filterBy(undefined);
   };
 
   return (
@@ -65,9 +61,7 @@ export function TimelineHeader({
           />
           <FilterField
             keyword={keyword ?? ""}
-            onFilter={(q) =>
-              goto({ q: q === "" ? undefined : q, date: search.date })
-            }
+            onFilter={(typed) => filterBy(typed === "" ? undefined : typed)}
           />
         </HeaderTakeover>
       ) : null}
@@ -94,7 +88,7 @@ export function TimelineHeader({
             />
           </>
         )}
-        <DateJump date={search.date} onJump={jump} />
+        <DateJump date={search.date} onJump={jumpTo} />
       </HeaderActions>
       {keyword === null ? null : (
         <div className="mb-md flex min-h-step items-center justify-between gap-md font-base lg:mb-xl">

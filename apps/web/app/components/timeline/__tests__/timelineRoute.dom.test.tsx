@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastsShown } from "@/components/__tests__/toastFrame";
 import { ACCOUNT_CREATED_MESSAGE } from "@/components/auth/AccountNotice";
 import { AppShell } from "@/components/layout/AppShell";
+import { useRepeatedJumps } from "@/components/timeline/TimelineJump";
 import { RoutePendingFallback } from "@/components/ui/RoutePendingFallback";
 import { Route } from "@/routes/_app/index";
 
@@ -60,7 +61,11 @@ const waiting = (): Page => ({
 /** The production screen of `/` in the shell, over a loader of its own. */
 async function draw(
   path: string,
-  { load, check }: { load: () => Page; check?: () => Promise<void> },
+  {
+    load,
+    check,
+    pendingMs = 10,
+  }: { load: () => Page; check?: () => Promise<void>; pendingMs?: number },
 ) {
   let loadId = 0;
   const root = createRootRoute();
@@ -91,12 +96,17 @@ async function draw(
     component,
     pendingComponent,
   } as never);
+  const topics = createRoute({
+    getParentRoute: () => app,
+    path: "/topics",
+    component: () => null,
+  });
   const router = createRouter({
-    routeTree: root.addChildren([app.addChildren([timeline])]),
+    routeTree: root.addChildren([app.addChildren([timeline, topics])]),
     history: createMemoryHistory({ initialEntries: [path] }),
     // The timer of a layout's own check needs one, as in production.
     defaultPendingComponent: RoutePendingFallback,
-    defaultPendingMs: 10,
+    defaultPendingMs: pendingMs,
     defaultPendingMinMs: 10,
   });
   await act(async () => {
@@ -224,5 +234,198 @@ describe("the timeline's route", () => {
 
     act(() => router.history.back());
     await waitFor(() => expect(input.value).toBe("喫茶"));
+  });
+});
+
+/** In the list's place: how often its day was asked for while it stood. */
+const Asked = () => <p>{`asked ${useRepeatedJumps()} times`}</p>;
+const asked = async () => (await screen.findByText(/^asked/)).textContent;
+
+describe("a move made while another part loads", () => {
+  type Step = (router: Awaited<ReturnType<typeof draw>>) => void;
+  const pick =
+    (day: number): Step =>
+    () => {
+      fireEvent.click(screen.getByRole("button", { name: `6月${day}日` }));
+    };
+  const go =
+    (search: Record<string, string>): Step =>
+    (router) =>
+      void router.navigate({ to: "/", search } as never);
+  const leave: Step = (router) => void router.navigate({ to: "/topics" });
+  const back: Step = (router) => router.history.back();
+  const filter: Step = () => {
+    const open = screen.queryByRole("button", {
+      name: "タイムラインを絞り込む",
+    });
+    if (open !== null) fireEvent.click(open);
+    fireEvent.change(keyword(), { target: { value: "散歩" } });
+    fireEvent.submit(keyword().closest("form") as HTMLFormElement);
+  };
+  const close: Step = () => {
+    fireEvent.click(screen.getByRole("button", { name: "絞り込みを閉じる" }));
+  };
+
+  /** Every step after the first is made with the first screen still there. */
+  async function drawAndMove(path: string, before: Step[], steps: Step[]) {
+    let check = () => Promise.resolve();
+    const router = await draw(path, {
+      load: () => ({
+        ...answered("一覧"),
+        Timeline: Promise.resolve(<Asked />),
+      }),
+      check: () => check(),
+      pendingMs: 60_000,
+    });
+    await asked();
+    const take = async (step: Step) => {
+      step(router);
+      await act(async () => {});
+    };
+    for (const step of before) {
+      await take(step);
+      await waitFor(() => expect(router.state.status).toBe("idle"));
+    }
+    const entries = router.history.length;
+    let answer = () => {};
+    const answers = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    check = () => answers;
+    for (const step of steps) await take(step);
+    await act(async () => answer());
+    await waitFor(() => expect(router.state.status).toBe("idle"));
+    return {
+      search: router.state.location.search,
+      asked: await asked(),
+      entered: router.history.length - entries,
+    };
+  }
+
+  const ON_18 = { date: "2026-06-18" };
+  const ON_13 = { date: "2026-06-13" };
+  const Q = { q: "散歩" };
+  const from18 = "/?date=2026-06-18";
+  const filtered18 = "/?q=散歩&date=2026-06-18";
+
+  // The last column: the list that was never left does not start over, so it
+  // is asked for its day. One that was drawn anew goes there by itself.
+  it.each<[string, string, Step[], Step[], object, string]>([
+    ["the day it left", from18, [], [pick(13), pick(18)], ON_18, "1"],
+    [
+      "the day it left, over a third",
+      from18,
+      [],
+      [pick(13), pick(8), pick(18)],
+      ON_18,
+      "1",
+    ],
+    [
+      "the day it left for another screen",
+      from18,
+      [],
+      [leave, pick(18)],
+      ON_18,
+      "1",
+    ],
+    [
+      "another day, after the one it left",
+      from18,
+      [],
+      [pick(13), pick(18), pick(13)],
+      ON_13,
+      "0",
+    ],
+    [
+      "a day picked twice around another",
+      "/",
+      [],
+      [pick(18), pick(13), pick(18)],
+      ON_18,
+      "0",
+    ],
+    [
+      "the day it left by the way back",
+      "/",
+      [pick(18)],
+      [back, pick(18)],
+      ON_18,
+      "1",
+    ],
+    [
+      "the day it left for the whole list",
+      from18,
+      [],
+      [go({}), pick(18)],
+      ON_18,
+      "1",
+    ],
+    ["the whole list", "/", [], [pick(13), go({})], {}, "0"],
+    [
+      "the day it left for a memo",
+      from18,
+      [],
+      [go({ memo: "m1" }), pick(18)],
+      ON_18,
+      "1",
+    ],
+    ["a memo", from18, [], [pick(13), go({ memo: "m1" })], { memo: "m1" }, "0"],
+    [
+      "another day under a new filter",
+      from18,
+      [],
+      [filter, pick(13)],
+      { ...Q, ...ON_13 },
+      "0",
+    ],
+    [
+      "a filter over a new day",
+      from18,
+      [],
+      [pick(13), filter],
+      { ...Q, ...ON_13 },
+      "0",
+    ],
+    ["no filter over a new day", filtered18, [], [pick(13), close], ON_13, "0"],
+    [
+      "the same day without its filter",
+      filtered18,
+      [],
+      [close, pick(18)],
+      ON_18,
+      "0",
+    ],
+    [
+      "no filter, closed before it came",
+      from18,
+      [],
+      [filter, close],
+      ON_18,
+      "1",
+    ],
+  ])("ends on %s", async (_name, path, before, steps, search, times) => {
+    const end = await drawAndMove(path, before, steps);
+    expect(end.search).toEqual(search);
+    expect(end.asked).toBe(`asked ${times} times`);
+  });
+
+  it("goes to a day once, however often it is picked on the way", async () => {
+    expect(
+      await drawAndMove(from18, [], [pick(13), pick(13), pick(13)]),
+    ).toEqual({ search: ON_13, asked: "asked 0 times", entered: 1 });
+  });
+
+  it("loads nothing when a filter is closed before it was used", async () => {
+    const load = vi.fn(() => answered("一覧"));
+    const router = await draw(from18, { load });
+    await screen.findByText("一覧");
+    fireEvent.click(
+      screen.getByRole("button", { name: "タイムラインを絞り込む" }),
+    );
+    const { latestLocation } = router;
+    close(router);
+    await act(async () => {});
+    expect(router.latestLocation).toBe(latestLocation);
+    expect(load).toHaveBeenCalledTimes(1);
   });
 });
