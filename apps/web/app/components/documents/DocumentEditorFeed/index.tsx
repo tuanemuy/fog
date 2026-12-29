@@ -1,4 +1,5 @@
 import { KnowledgeNotFound } from "@/components/knowledge/KnowledgeNotFound";
+import { TopicRail } from "@/components/knowledge/TopicRail";
 import { extractSerializedError } from "@/presentation/errorResponse";
 import { guardStreamedRender } from "@/presentation/errorResponseMiddleware";
 import { serverData } from "@/presentation/serverAction";
@@ -10,34 +11,21 @@ const loadDocument = serverData(
     getDocument({ container, input: { userId, documentId } }),
 );
 
-const loadSources = serverData(
-  () => import("@repo/core/application/knowledge/listDocumentSourceMemos"),
-  async (
-    { container },
-    { listDocumentSourceMemos },
-    userId: string,
-    documentId: string,
-  ) => listDocumentSourceMemos({ container, input: { userId, documentId } }),
-);
-
-const loadTopicName = serverData(
-  () => import("@repo/core/application/knowledge/getTopicName"),
-  async ({ container }, { getTopicName }, userId: string, topicId: string) =>
-    getTopicName({ container, input: { userId, topicId } }),
+const loadTopic = serverData(
+  () => import("@repo/core/application/knowledge/getTopic"),
+  async ({ container }, { getTopic }, userId: string, topicId: string) =>
+    getTopic({ container, input: { userId, topicId } }),
 );
 
 /** The streamed leaf of `/documents/:id/edit` (P-09, edit mode). */
 export async function DocumentEditorFeed({
   documentId,
-}: {
-  documentId: string;
-}) {
+}: Readonly<{ documentId: string }>) {
   let data: Awaited<ReturnType<typeof loadPage>>;
   try {
     data = await guardStreamedRender(async () => {
       const { requireUserId } = await import("@/presentation/currentUser");
-      const userId = await requireUserId();
-      return loadPage(userId, documentId);
+      return loadPage(await requireUserId(), documentId);
     });
   } catch (error) {
     if (extractSerializedError(error).kind === "notFound") {
@@ -45,22 +33,26 @@ export async function DocumentEditorFeed({
     }
     throw error;
   }
+  const { document, topic } = data;
   return (
-    <DocumentEditor
-      key={data.document.id}
-      mode="edit"
-      document={data.document}
-      topicName={data.topic.name}
-      sourceMemos={data.sources.sourceMemos}
-    />
+    <>
+      <DocumentEditor
+        key={document.id}
+        document={document}
+        topicName={topic.topic.name}
+      />
+      <TopicRail
+        detail={topic}
+        lastUpdate={{
+          documentId: document.id,
+          revision: document.lastRevision,
+        }}
+      />
+    </>
   );
 }
 
 async function loadPage(userId: string, documentId: string) {
   const document = await loadDocument(userId, documentId);
-  const [sources, topic] = await Promise.all([
-    loadSources(userId, documentId),
-    loadTopicName(userId, document.topicId),
-  ]);
-  return { document, sources, topic };
+  return { document, topic: await loadTopic(userId, document.topicId) };
 }

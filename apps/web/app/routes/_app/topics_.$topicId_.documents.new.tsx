@@ -3,8 +3,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
-import { DocumentSkeleton } from "@/components/documents/DocumentSkeleton";
+import { NEW_DOCUMENT_TITLE } from "@/components/documents/DocumentComposer";
+import { ScreenHeader } from "@/components/layout/PageHeader";
 import { Deferred } from "@/components/ui/Deferred";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -28,14 +30,7 @@ const renderDocumentComposer = createServerFn({ method: "GET" })
 
 /** P-09, create mode. The topic is fixed by where the user came from (P-07). */
 export const Route = createFileRoute("/_app/topics_/$topicId_/documents/new")({
-  staticData: {
-    header: {
-      kind: "back",
-      entity: "document",
-      back: "/topics/$topicId",
-      h1: "header",
-    },
-  },
+  staticData: { header: { kind: "screen" }, rail: true },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
   loader: async ({ params }) => {
@@ -55,10 +50,15 @@ export const Route = createFileRoute("/_app/topics_/$topicId_/documents/new")({
 function DocumentComposerPage() {
   const { Composer } = Route.useLoaderData();
   return (
-    <div className="pb-sheet-end">
-      <Suspense fallback={<DocumentSkeleton mode="edit" />}>
-        <Deferred promise={Composer} />
-      </Suspense>
-    </div>
+    <Suspense
+      fallback={
+        <>
+          <ScreenHeader title={NEW_DOCUMENT_TITLE} back="/topics/$topicId" />
+          <SkeletonCards />
+        </>
+      }
+    >
+      <Deferred promise={Composer} />
+    </Suspense>
   );
 }

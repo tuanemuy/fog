@@ -3,16 +3,29 @@ import {
   SystemError,
   SystemErrorCode,
 } from "@repo/core/application/errors";
-import { screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import { screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  renderWithRouter,
+  type StubPath,
+} from "@/components/__tests__/renderWithRouter";
+import { withShell } from "@/components/__tests__/shellFrame";
+import { DocumentComposerFeed } from "@/components/documents/DocumentComposerFeed";
+import { DocumentEditorFeed } from "@/components/documents/DocumentEditorFeed";
 import { DocumentFeed } from "@/components/documents/DocumentFeed";
 import { DocumentHistoryFeed } from "@/components/documents/DocumentHistoryFeed";
+import {
+  revisionMeta,
+  topicDetail,
+} from "@/components/topics/__tests__/fixtures";
 import { TopicDetailFeed } from "@/components/topics/TopicDetailFeed";
+import { TopicsFeed } from "@/components/topics/TopicsFeed";
 
 const mocks = vi.hoisted(() => ({
-  requireUserId: vi.fn<() => Promise<string>>(),
-  loaders: [] as Array<ReturnType<typeof vi.fn>>,
+  requireUserId: vi.fn(async () => "u1"),
+  /** The leaves' loaders, by the usecase each imports. */
+  loaders: new Map<string, ReturnType<typeof vi.fn>>(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
@@ -28,8 +41,6 @@ vi.mock("@/components/documents/actions", () => ({
   diffDocumentRevisionsFn: vi.fn(),
 }));
 
-// `DocumentHistoryFeed` reaches the timeline's `actorLabel`, and with it the
-// module that builds the real server functions.
 vi.mock("@/components/timeline/actions", () => ({
   postMemoFn: vi.fn(),
   loadTimelinePageFn: vi.fn(),
@@ -53,136 +64,201 @@ vi.mock("@/presentation/errorResponseMiddleware", () => ({
   guardStreamedRender: (load: () => Promise<unknown>) => load(),
 }));
 
-// `serverData` runs at module load, in import order: DocumentFeed's three
-// loaders (document, sources, topic name), DocumentHistoryFeed's two
-// (revisions, document), then TopicDetailFeed's one.
+// A loader is known by the usecase its first argument imports, so two leaves
+// reading the same one share the stub.
 vi.mock("@/presentation/serverAction", () => ({
-  serverData: () => {
-    const loader = vi.fn();
-    mocks.loaders.push(loader);
+  serverData: (load: () => unknown) => {
+    const usecase =
+      /application\/\w+\/(\w+)/.exec(load.toString())?.[1] ?? load.toString();
+    const loader = mocks.loaders.get(usecase) ?? vi.fn();
+    mocks.loaders.set(usecase, loader);
     return loader;
   },
 }));
 
-const USER_ID = "01950000-0000-7000-8000-000000000001";
+function loader(usecase: string) {
+  const found = mocks.loaders.get(usecase);
+  if (found === undefined) {
+    throw new Error(`no leaf loads ${usecase}: ${[...mocks.loaders.keys()]}`);
+  }
+  return found;
+}
 
-// The routes validate `$documentId` / `$topicId` as a 1–200 character
-// string and hand it to these streamed leaves; an id that names nothing
-// (unknown, trashed, another user's — the object answers the same) comes
-// back as a notFound, which the leaf draws as a screen state.
-describe("the knowledge leaves' not-found branch", () => {
-  it("DocumentFeed draws 「ドキュメントが見つかりません」 for a notFound", async () => {
-    const [loadDocument] = mocks.loaders;
-    mocks.requireUserId.mockResolvedValue(USER_ID);
-    loadDocument?.mockRejectedValue(
-      new NotFoundError("DOCUMENT_NOT_FOUND", "The document was not found"),
+afterEach(() => {
+  for (const stub of mocks.loaders.values()) stub.mockReset();
+});
+
+const NOW = new Date("2026-01-01T14:00:00Z");
+const DOCUMENT = {
+  id: "d1",
+  topicId: "t1",
+  title: "要約",
+  body: "本文",
+  latestRevision: 2,
+  version: 3,
+  createdAt: NOW,
+  updatedAt: NOW,
+  lastRevision: revisionMeta(),
+};
+
+type Leaf = Readonly<{
+  name: string;
+  path: StubPath;
+  /** The usecase whose answer decides whether the subject is there. */
+  subject: string;
+  draw: (id: string) => Promise<ReactElement>;
+  sentence: string;
+  /** The heading the leaf itself gives the page; `null` where the shell does. */
+  heading: string | null;
+}>;
+
+// The routes validate the id as a 1–200 character string and hand it to these
+// leaves; an id that names nothing (unknown, trashed, another user's — the
+// object answers the same) comes back as a notFound, which the leaf draws as
+// a state of the screen.
+const LEAVES: readonly Leaf[] = [
+  {
+    name: "TopicDetailFeed",
+    path: "/topics/$topicId",
+    subject: "getTopic",
+    draw: (topicId) => TopicDetailFeed({ topicId }),
+    sentence: "トピックが見つかりません",
+    heading: "トピック",
+  },
+  {
+    name: "DocumentFeed",
+    path: "/documents/$documentId",
+    subject: "getDocument",
+    draw: (documentId) => DocumentFeed({ documentId }),
+    sentence: "ドキュメントが見つかりません",
+    heading: null,
+  },
+  {
+    name: "DocumentEditorFeed",
+    path: "/documents/$documentId/edit",
+    subject: "getDocument",
+    draw: (documentId) => DocumentEditorFeed({ documentId }),
+    sentence: "ドキュメントが見つかりません",
+    heading: null,
+  },
+  {
+    name: "DocumentComposerFeed",
+    path: "/topics/$topicId/documents/new",
+    subject: "getTopic",
+    draw: (topicId) => DocumentComposerFeed({ topicId }),
+    sentence: "作成先トピックが見つかりません",
+    heading: "新しいドキュメント",
+  },
+];
+
+describe.each(LEAVES)("$name without its subject", (leaf) => {
+  it("draws the absence as a state of the screen, with a way back", async () => {
+    loader(leaf.subject).mockRejectedValue(
+      new NotFoundError("NOT_FOUND", "not there"),
     );
-    await renderWithRouter(await DocumentFeed({ documentId: "missing" }), {
-      path: "/documents/$documentId",
+    await renderWithRouter(withShell(await leaf.draw("missing")), {
+      path: leaf.path,
     });
-    // P-08 leaves the `h1` to the document's title, so this sentence, drawn
-    // in its place, is the page's heading.
-    expect(screen.getByText("ドキュメントが見つかりません").tagName).toBe("H1");
+    expect(loader(leaf.subject)).toHaveBeenCalledWith("u1", "missing");
+    expect(screen.getByText(leaf.sentence)).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "トピック一覧へ" }).getAttribute("href"),
     ).toBe("/topics");
-    expect(loadDocument).toHaveBeenCalledWith(USER_ID, "missing");
+    expect(
+      screen.queryByRole("heading", { level: 1 })?.textContent ?? null,
+    ).toBe(leaf.heading);
+    expect(screen.getByRole("complementary").textContent).toBe("");
   });
 
-  it("DocumentFeed lets any other failure through to the route's error boundary", async () => {
-    const [loadDocument] = mocks.loaders;
-    mocks.requireUserId.mockResolvedValue(USER_ID);
-    loadDocument?.mockRejectedValue(
+  it("lets any other failure through to the route's error boundary", async () => {
+    loader(leaf.subject).mockRejectedValue(
       new SystemError(SystemErrorCode.DatabaseError, "down"),
     );
-    await expect(DocumentFeed({ documentId: "any" })).rejects.toThrow("down");
+    await expect(leaf.draw("any")).rejects.toThrow("down");
   });
+});
 
-  // P-10 declares `h1: "sheet"` too, so this sentence standing in for the
-  // document's title is the page's only heading.
-  it("DocumentHistoryFeed draws 「ドキュメントが見つかりません」 for a notFound", async () => {
-    const loadRevisions = mocks.loaders[3];
-    mocks.requireUserId.mockResolvedValue(USER_ID);
-    loadRevisions?.mockRejectedValue(
-      new NotFoundError("DOCUMENT_NOT_FOUND", "The document was not found"),
-    );
+describe("DocumentHistoryFeed without its document", () => {
+  it("draws the absence as a state of the screen", async () => {
+    for (const stub of mocks.loaders.values()) {
+      stub.mockRejectedValue(new NotFoundError("NOT_FOUND", "not there"));
+    }
     await renderWithRouter(
-      await DocumentHistoryFeed({ documentId: "missing" }),
+      withShell(await DocumentHistoryFeed({ documentId: "missing" })),
       { path: "/documents/$documentId/history" },
     );
-    expect(screen.getByText("ドキュメントが見つかりません").tagName).toBe("H1");
-    expect(
-      screen.getByRole("link", { name: "トピック一覧へ" }).getAttribute("href"),
-    ).toBe("/topics");
-    expect(loadRevisions).toHaveBeenCalledWith(USER_ID, "missing");
+    expect(screen.getByText("ドキュメントが見つかりません")).toBeTruthy();
+  });
+});
+
+describe("the leaves with their subject", () => {
+  it("TopicsFeed draws the topics it loads", async () => {
+    loader("listTopics").mockResolvedValue({
+      topics: [{ ...topicDetail().topic, documents: [] }],
+    });
+    await renderWithRouter(withShell(await TopicsFeed()), { path: "/topics" });
+    expect(loader("listTopics")).toHaveBeenCalledWith("u1");
+    expect(screen.getByRole("link", { name: "読書メモ" })).toBeTruthy();
   });
 
-  it("DocumentHistoryFeed lets any other failure through to the route's error boundary", async () => {
-    const loadRevisions = mocks.loaders[3];
-    mocks.requireUserId.mockResolvedValue(USER_ID);
-    loadRevisions?.mockRejectedValue(
+  it("TopicDetailFeed draws the topic", async () => {
+    loader("getTopic").mockResolvedValue(topicDetail());
+    await renderWithRouter(
+      withShell(await TopicDetailFeed({ topicId: "t1" })),
+      { path: "/topics/$topicId" },
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "読書メモ",
+    );
+    expect(screen.getByRole("main").dataset.railHidden).toBe("false");
+  });
+
+  it("DocumentEditorFeed opens the editor on the document, and names its own last change beside it", async () => {
+    loader("getDocument").mockResolvedValue({
+      ...DOCUMENT,
+      lastRevision: revisionMeta({
+        actor: { kind: "aiClient", clientName: "この文書の書き手" },
+      }),
+    });
+    loader("getTopic").mockResolvedValue(topicDetail());
+    await renderWithRouter(
+      withShell(await DocumentEditorFeed({ documentId: "d1" })),
+      { path: "/documents/$documentId/edit" },
+    );
+    expect(loader("getTopic")).toHaveBeenCalledWith("u1", "t1");
+    const form = screen.getByRole("form", { name: "ドキュメントを編集" });
+    expect(
+      (within(form).getByLabelText("タイトル") as HTMLInputElement).value,
+    ).toBe("要約");
+    expect(form.textContent).toContain("保存先　読書メモ");
+    expect(screen.getByRole("complementary").textContent).toContain(
+      "この文書の書き手",
+    );
+  });
+
+  it("DocumentComposerFeed opens an empty form under the topic", async () => {
+    loader("getTopic").mockResolvedValue(topicDetail());
+    await renderWithRouter(
+      withShell(await DocumentComposerFeed({ topicId: "t1" })),
+      { path: "/topics/$topicId/documents/new" },
+    );
+    const form = screen.getByRole("form", { name: "ドキュメントを作成" });
+    expect(
+      (within(form).getByLabelText("タイトル") as HTMLInputElement).value,
+    ).toBe("");
+    expect(
+      within(screen.getByRole("complementary")).getByRole("link", {
+        name: "読書メモ",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("does not take a missing topic of a document that is there for the document's absence alone", async () => {
+    loader("getDocument").mockResolvedValue(DOCUMENT);
+    loader("listDocumentSourceMemos").mockResolvedValue({ sourceMemos: [] });
+    loader("getTopic").mockRejectedValue(
       new SystemError(SystemErrorCode.DatabaseError, "down"),
     );
-    await expect(DocumentHistoryFeed({ documentId: "any" })).rejects.toThrow(
-      "down",
-    );
-  });
-
-  it("TopicDetailFeed draws 「トピックが見つかりません」 for a notFound", async () => {
-    const loadTopic = mocks.loaders[5];
-    mocks.requireUserId.mockResolvedValue(USER_ID);
-    loadTopic?.mockRejectedValue(
-      new NotFoundError("TOPIC_NOT_FOUND", "The topic was not found"),
-    );
-    await renderWithRouter(await TopicDetailFeed({ topicId: "missing" }), {
-      path: "/topics/$topicId",
-    });
-    expect(screen.getByText("トピックが見つかりません").tagName).toBe("H1");
-    expect(
-      screen.getByRole("link", { name: "トピック一覧へ" }).getAttribute("href"),
-    ).toBe("/topics");
-    expect(screen.queryByRole("region", { name: "ドキュメント" })).toBeNull();
-    expect(loadTopic).toHaveBeenCalledWith(USER_ID, "missing");
-  });
-
-  it("TopicDetailFeed draws the head, the documents and the related memos when the topic is there", async () => {
-    const loadTopic = mocks.loaders[5];
-    mocks.requireUserId.mockResolvedValue(USER_ID);
-    const at = new Date("2026-01-01T14:00:00Z");
-    loadTopic?.mockResolvedValue({
-      topic: {
-        id: "t1",
-        name: "ブランド刷新",
-        description: null,
-        status: "active",
-        version: 0,
-        createdAt: at,
-        updatedAt: at,
-      },
-      documents: [{ id: "d1", title: "サイト構成の方針", updatedAt: at }],
-      relatedMemos: [
-        { memoId: "m1", snippet: "紺は残す", postedAt: at, deleted: false },
-      ],
-    });
-    await renderWithRouter(await TopicDetailFeed({ topicId: "t1" }), {
-      path: "/topics/$topicId",
-    });
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "ブランド刷新",
-    );
-    expect(screen.queryByText("トピックが見つかりません")).toBeNull();
-    expect(
-      screen
-        .getAllByRole("heading", { level: 2 })
-        .map((heading) => heading.textContent),
-    ).toEqual(["ドキュメント", "関連メモ"]);
-    expect(
-      screen
-        .getByRole("link", { name: /サイト構成の方針/ })
-        .getAttribute("href"),
-    ).toBe("/documents/d1");
-    expect(
-      screen.getByRole("link", { name: "タイムラインで表示: 紺は残す" }),
-    ).toBeTruthy();
+    await expect(DocumentFeed({ documentId: "d1" })).rejects.toThrow("down");
   });
 });

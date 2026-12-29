@@ -53,12 +53,18 @@ describe("trashTopicSchema", () => {
 
 describe("result guards", () => {
   it("recognise a topic view and a trash answer, and nothing else", () => {
-    expect(
-      isTopicResult({ id: "t1", name: "n", status: "active", version: 0 }),
-    ).toBe(true);
-    expect(
-      isTopicResult({ id: "t1", name: "n", status: "trashed", version: 0 }),
-    ).toBe(false);
+    const topic = {
+      id: "t1",
+      name: "n",
+      description: null,
+      status: "active",
+      version: 0,
+    };
+    expect(isTopicResult(topic)).toBe(true);
+    expect(isTopicResult({ ...topic, description: "説明" })).toBe(true);
+    expect(isTopicResult({ ...topic, status: "archived" })).toBe(true);
+    expect(isTopicResult({ ...topic, status: "trashed" })).toBe(false);
+    expect(isTopicResult({ ...topic, description: undefined })).toBe(false);
     expect(isTopicResult({ status: 500, unhandled: true })).toBe(false);
     expect(isTrashTopicResult({ topicId: "t1", trashedDocumentIds: [] })).toBe(
       true,

@@ -6,176 +6,127 @@ import type {
 } from "@repo/core/application/knowledge/view";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  type FormEvent,
-  useActionState,
-  useEffect,
-  useId,
-  useOptimistic,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { useId, useOptimistic, useState, useTransition } from "react";
+import { HeaderActions } from "@/components/layout/ShellSlots";
 import { Button } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { FormError } from "@/components/ui/FormError";
-import { Icon } from "@/components/ui/Icon";
-import { RowError } from "@/components/ui/RowError";
-import { RowList } from "@/components/ui/RowList";
-import { TextAreaField } from "@/components/ui/TextAreaField";
-import { TextField } from "@/components/ui/TextField";
-import { blankFieldMessage, displayError } from "@/presentation/errorDisplay";
+import { Card } from "@/components/ui/Card";
+import { IconButton } from "@/components/ui/IconButton";
+import { IconButtonLink } from "@/components/ui/IconButtonLink";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { SectionHeading } from "@/components/ui/SectionHeading";
+import { useToast } from "@/components/ui/Toast";
+import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
-import { AddRowButton } from "../AddRow";
-import { createTopicFn, trashTopicFn } from "../actions";
+import { createTopicFn, trashTopicFn, updateTopicFn } from "../actions";
 import { isTopicResult, isTrashTopicResult } from "../schema";
-import { type DisplayTopic, TopicRow } from "../TopicRow";
+import { TopicCard } from "../TopicCard";
+import type { TopicDraft } from "../TopicForm";
+import { TopicSheet } from "../TopicSheet";
+import { TOPIC_TRASHED_MESSAGE, TrashTopicDialog } from "../TrashTopicDialog";
 
-type ComposerState = Readonly<{ error: string | null }>;
+type Sheet =
+  | Readonly<{ kind: "create" }>
+  | Readonly<{ kind: "edit"; topic: TopicWithDocumentsView }>;
 
-type ListAction =
-  | Readonly<{ kind: "add"; topic: DisplayTopic }>
-  | Readonly<{ kind: "remove"; id: string }>;
-
-type DeleteFailure = Readonly<{ topic: DisplayTopic; message: string }>;
-
-// A section label that opens and closes what follows. The hairline and the section gap above it
-// are the section's, as with `SheetSection`.
-const SECTION_TOGGLE_CLASS =
-  "mt-section flex w-full cursor-pointer items-center gap-sm border-t border-neutral-100 pt-lg pb-md text-left font-base text-xs font-semibold leading-tight tracking-label text-neutral-600 transition-colors hover:text-neutral-900 focus-visible:rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
+type DeleteFailure = Readonly<{ topicId: string; message: string }>;
 
 /**
- * The list owner of P-06: creating (an
- * optimistic row dispatched from the form) and deleting (an optimistic
- * removal behind a confirmation) are membership changes, so both run here.
- * The list ends in 「新しいトピック」, which turns into the create form in
- * its place. Archived topics fold into 「完了済み」, drawn only when there is
- * one. A failed delete puts its row back with the failure under it.
+ * The loader's list with what was saved here since. For a topic in both the
+ * higher `version` wins, so a refetch that does not carry the save yet cannot
+ * undo it on the screen. A topic created here stays at the top, where its
+ * author is looking for it, until the screen is left.
  */
-export function TopicList({ initial }: { initial: TopicListView }) {
+function withSaved(
+  listed: readonly TopicWithDocumentsView[],
+  saved: readonly TopicWithDocumentsView[],
+  createdIds: readonly string[],
+): readonly TopicWithDocumentsView[] {
+  const byId = new Map(listed.map((topic) => [topic.id, topic]));
+  for (const topic of saved) {
+    const known = byId.get(topic.id);
+    if (
+      known === undefined
+        ? createdIds.includes(topic.id)
+        : known.version < topic.version
+    ) {
+      byId.set(topic.id, topic);
+    }
+  }
+  const created = createdIds.flatMap((id) => byId.get(id) ?? []);
+  return [
+    ...created,
+    ...[...byId.values()].filter((topic) => !createdIds.includes(topic.id)),
+  ];
+}
+
+/**
+ * The list owner of P-06. Creating and deleting change the list's membership,
+ * so both run here: a new topic joins once the server has it, and a deleted
+ * one leaves at once and comes back with the failure under it when it was
+ * refused.
+ */
+export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
   const router = useRouter();
+  const toast = useToast();
   const create = useServerFn(createTopicFn);
+  const update = useServerFn(updateTopicFn);
   const trash = useServerFn(trashTopicFn);
-  const archivedListId = useId();
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [nameMissing, setNameMissing] = useState(false);
-  const [description, setDescription] = useState("");
+  const activeId = useId();
+  const doneId = useId();
+  const doneListId = useId();
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [saved, setSaved] = useState<readonly TopicWithDocumentsView[]>([]);
+  const [createdIds, setCreatedIds] = useState<readonly string[]>([]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const [archivedOpen, setArchivedOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<DisplayTopic | null>(null);
+  const [doneOpen, setDoneOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] =
+    useState<TopicWithDocumentsView | null>(null);
   const [deleteFailure, setDeleteFailure] = useState<DeleteFailure | null>(
     null,
   );
   const [deleting, startDelete] = useTransition();
 
-  const base: DisplayTopic[] = initial.topics.filter(
+  const base = withSaved(initial.topics, saved, createdIds).filter(
     (topic) => !removed.has(topic.id),
   );
-  const [optimistic, dispatch] = useOptimistic<DisplayTopic[], ListAction>(
-    base,
-    (current, action) =>
-      action.kind === "add"
-        ? [action.topic, ...current]
-        : current.filter((topic) => topic.id !== action.id),
+  const [shown, removeShown] = useOptimistic(base, (current, id: string) =>
+    current.filter((topic) => topic.id !== id),
   );
+  const active = shown.filter((topic) => topic.status === "active");
+  const done = shown.filter((topic) => topic.status === "archived");
 
-  // Opening the form puts focus in its name field and closing it puts focus
-  // back on 「新しいトピック」: each replaces the other, so the element that
-  // had focus is gone.
-  const nameRef = useRef<HTMLInputElement>(null);
-  const addRef = useRef<HTMLButtonElement>(null);
-  const moveFocus = useRef(false);
-  useEffect(() => {
-    if (!moveFocus.current) return;
-    moveFocus.current = false;
-    (creating ? nameRef.current : addRef.current)?.focus();
-  }, [creating]);
-  const openForm = () => {
-    moveFocus.current = true;
-    setCreating(true);
-  };
-  const closeForm = () => {
-    moveFocus.current = true;
-    setCreating(false);
-    setName("");
-    setDescription("");
-    setNameMissing(false);
+  const createTopic = async (draft: TopicDraft) => {
+    const topic = readServerFnResult(
+      await create({ data: draft }),
+      isTopicResult,
+      "createTopicFn",
+    );
+    setSaved((current) => [...current, { ...topic, documents: [] }]);
+    setCreatedIds((current) => [topic.id, ...current]);
+    setSheet(null);
+    toast("トピックを作成しました");
+    void router.invalidate();
   };
 
-  // One create per submit event (the same guard as the memo composer). A
-  // blank name stops here too, before React queues the action, so the
-  // message is the only thing the submit produces and the description stays.
-  const inFlight = useRef(false);
-  const guardSubmit = (event: FormEvent<HTMLFormElement>) => {
-    if (inFlight.current) {
-      event.preventDefault();
-      return;
-    }
-    if (name.trim().length === 0) {
-      event.preventDefault();
-      setNameMissing(true);
-    }
+  const updateTopic = async (
+    { id: topicId, documents }: TopicWithDocumentsView,
+    draft: TopicDraft,
+  ) => {
+    const topic = readServerFnResult(
+      await update({ data: { topicId, ...draft } }),
+      isTopicResult,
+      "updateTopicFn",
+    );
+    setSaved((current) => [...current, { ...topic, documents }]);
+    setSheet(null);
+    toast("変更を保存しました");
+    void router.invalidate();
   };
 
-  const [state, action, pending] = useActionState<ComposerState, FormData>(
-    async (previous, formData) => {
-      const draftName = String(formData.get("name") ?? "").trim();
-      if (draftName.length === 0) return previous;
-      const draftDescription = String(formData.get("description") ?? "").trim();
-      inFlight.current = true;
-      const now = new Date();
-      dispatch({
-        kind: "add",
-        topic: {
-          id: `pending-${now.getTime()}`,
-          name: draftName,
-          description: draftDescription.length > 0 ? draftDescription : null,
-          status: "active",
-          version: 0,
-          createdAt: now,
-          updatedAt: now,
-          documents: [],
-          pending: true,
-        },
-      });
-      try {
-        readServerFnResult(
-          await create({
-            data: {
-              name: draftName,
-              description:
-                draftDescription.length > 0 ? draftDescription : null,
-            },
-          }),
-          isTopicResult,
-          "createTopicFn",
-        );
-        closeForm();
-        await router.invalidate();
-        return { error: null };
-      } catch (failure) {
-        return { error: displayError(failure) };
-      } finally {
-        inFlight.current = false;
-      }
-    },
-    { error: null },
-  );
-  // The action's state outlives the form: a rejection dismissed with
-  // キャンセル must not greet the next opening of it.
-  const [dismissed, setDismissed] = useState<ComposerState | null>(null);
-  const formError = state === dismissed ? null : state.error;
-  const cancelForm = () => {
-    setDismissed(state);
-    closeForm();
-  };
-
-  const runDelete = (topic: DisplayTopic) => {
+  const runDelete = (topic: TopicWithDocumentsView) => {
     setDeleteFailure(null);
     startDelete(async () => {
-      dispatch({ kind: "remove", id: topic.id });
+      removeShown(topic.id);
       try {
         readServerFnResult(
           await trash({ data: { topicId: topic.id } }),
@@ -184,138 +135,150 @@ export function TopicList({ initial }: { initial: TopicListView }) {
         );
         setRemoved((current) => new Set(current).add(topic.id));
         setDeleteTarget(null);
+        toast(TOPIC_TRASHED_MESSAGE);
         await router.invalidate();
       } catch (failure) {
         setDeleteTarget(null);
-        setDeleteFailure({ topic, message: displayError(failure) });
+        setDeleteFailure({
+          topicId: topic.id,
+          message: displayFailure(failure, "トピックを削除できませんでした。"),
+        });
       }
     });
   };
 
-  const active = optimistic.filter((topic) => topic.status === "active");
-  const archived = optimistic.filter((topic) => topic.status === "archived");
-  const rows = (topics: readonly TopicWithDocumentsView[]) =>
+  const cards = (topics: readonly TopicWithDocumentsView[]) =>
     topics.map((topic) => (
       <li key={topic.id}>
-        <TopicRow
+        <TopicCard
           topic={topic}
+          onEdit={(target) => setSheet({ kind: "edit", topic: target })}
           onDelete={setDeleteTarget}
           error={
-            deleteFailure?.topic.id === topic.id ? (
-              <RowError
-                message={deleteFailure.message}
-                retry={{
-                  label: "リトライ",
-                  onRetry: () => runDelete(deleteFailure.topic),
-                }}
-              />
+            deleteFailure?.topicId === topic.id ? (
+              <InlineAlert
+                retry={{ label: "再試行", onRetry: () => runDelete(topic) }}
+              >
+                {deleteFailure.message}
+              </InlineAlert>
             ) : undefined
           }
         />
       </li>
     ));
 
+  const openCreate = () => setSheet({ kind: "create" });
   return (
-    <section aria-label="トピック一覧" aria-busy={pending || deleting}>
-      {optimistic.length === 0 ? (
-        <EmptyState message="最初のトピックを作ってみましょう" />
-      ) : null}
-      <RowList aria-label="進行中のトピック">
-        {rows(active)}
-        <li>
-          {creating ? (
-            <form
-              className="flex flex-col gap-sm py-row"
-              action={action}
-              onSubmit={guardSubmit}
-              aria-label="新しいトピック"
-            >
-              {formError ? <FormError>{formError}</FormError> : null}
-              <TextField
-                ref={nameRef}
-                label="トピック名"
-                hideLabel
-                name="name"
-                placeholder="トピック名"
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  setNameMissing(false);
-                }}
-                disabled={pending}
-                maxLength={100}
-                error={nameMissing ? blankFieldMessage("topicName") : null}
-              />
-              <TextAreaField
-                label="説明（任意）"
-                hideLabel
-                name="description"
-                placeholder="説明（任意）"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                disabled={pending}
-                rows={2}
-                maxLength={500}
-              />
-              <div className="flex items-center justify-end gap-sm">
-                <Button variant="text" disabled={pending} onClick={cancelForm}>
-                  キャンセル
-                </Button>
-                <Button
-                  variant="fill-sm"
-                  type="submit"
-                  disabled={pending || nameMissing}
-                >
-                  {pending ? "追加中…" : "追加"}
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <AddRowButton ref={addRef} onClick={openForm}>
-              新しいトピック
-            </AddRowButton>
-          )}
-        </li>
-      </RowList>
-      {archived.length > 0 ? (
-        <>
-          <button
-            type="button"
-            className={SECTION_TOGGLE_CLASS}
-            aria-expanded={archivedOpen}
-            aria-controls={archivedOpen ? archivedListId : undefined}
-            onClick={() => setArchivedOpen((open) => !open)}
-          >
-            <span
-              className={`flex shrink-0 transition-transform ${archivedOpen ? "rotate-90" : ""}`}
-            >
-              <Icon name="chevron-right" size="xs" />
+    <div className="flex flex-col gap-2xl font-base" aria-busy={deleting}>
+      <HeaderActions>
+        <span className="flex lg:hidden">
+          <IconButtonLink
+            to="/search"
+            icon="search"
+            label="検索"
+            placement="round"
+          />
+        </span>
+        {shown.length === 0 ? null : (
+          <>
+            <span className="flex h-action lg:hidden">
+              <Button variant="chip" onClick={openCreate}>
+                新規トピック
+              </Button>
             </span>
-            完了済み（{archived.length}）
-          </button>
-          {archivedOpen ? (
-            <div id={archivedListId}>
-              <RowList aria-label="完了済みのトピック">
-                {rows(archived)}
-              </RowList>
-            </div>
-          ) : null}
-        </>
+            <span className="hidden lg:flex">
+              <IconButton
+                icon="plus"
+                label="新規トピック"
+                placement="round"
+                onClick={openCreate}
+              />
+            </span>
+          </>
+        )}
+      </HeaderActions>
+      {shown.length === 0 ? (
+        <Card>
+          <p className="text-card font-medium">トピックはまだありません</p>
+          <p className="mt-sm text-body font-medium text-muted">
+            最初のテーマを決めましょう。
+          </p>
+          <div className="mt-3xl flex flex-col">
+            <Button variant="primary" onClick={openCreate}>
+              トピックを作成
+            </Button>
+          </div>
+        </Card>
       ) : null}
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title="トピックを削除しますか？"
-        description="トピックとそのドキュメントはゴミ箱に移動し、保持期限を過ぎると完全に削除されます。"
-        confirmLabel="削除"
-        danger
+      {active.length === 0 ? null : (
+        <section aria-labelledby={activeId}>
+          <SectionHeading id={activeId} mark="new">
+            進行中
+          </SectionHeading>
+          <ul className="mt-md flex flex-col gap-md">{cards(active)}</ul>
+        </section>
+      )}
+      {done.length === 0 ? null : (
+        <section aria-labelledby={doneId}>
+          <SectionHeading
+            id={doneId}
+            mark="done"
+            action={
+              <Button
+                variant="text-sm-muted"
+                aria-label={`完了済みのトピックを${doneOpen ? "閉じる" : "開く"}`}
+                aria-expanded={doneOpen}
+                aria-controls={doneOpen ? doneListId : undefined}
+                onClick={() => setDoneOpen((open) => !open)}
+              >
+                {doneOpen ? "閉じる" : "開く"}
+              </Button>
+            }
+          >
+            完了済み　{done.length}
+          </SectionHeading>
+          {doneOpen ? (
+            <ul id={doneListId} className="mt-md flex flex-col gap-md">
+              {cards(done)}
+            </ul>
+          ) : null}
+        </section>
+      )}
+      {sheet === null ? null : sheet.kind === "create" ? (
+        <TopicSheet
+          title="トピックを作成"
+          submitLabel="作成する"
+          pendingLabel="作成中…"
+          whatFailed="作成できませんでした。"
+          onSubmit={createTopic}
+          onClose={() => setSheet(null)}
+        />
+      ) : (
+        <TopicSheet
+          title="トピックを編集"
+          initial={sheet.topic}
+          submitLabel="保存"
+          pendingLabel="保存中…"
+          whatFailed="保存できませんでした。"
+          onSubmit={(draft) => updateTopic(sheet.topic, draft)}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      <TrashTopicDialog
+        topic={
+          deleteTarget === null
+            ? null
+            : {
+                name: deleteTarget.name,
+                documentCount: deleteTarget.documents.length,
+              }
+        }
         pending={deleting}
         onConfirm={() => {
-          if (deleteTarget) runDelete(deleteTarget);
+          if (deleteTarget !== null) runDelete(deleteTarget);
         }}
-        onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
-        }}
+        onCancel={() => setDeleteTarget(null)}
       />
-    </section>
+    </div>
   );
 }

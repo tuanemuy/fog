@@ -4,31 +4,29 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, useTransition } from "react";
 import { HeaderActions } from "@/components/layout/ShellSlots";
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuLink,
+} from "@/components/ui/ActionMenu";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { IconButton } from "@/components/ui/IconButton";
-import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
-import { displayError } from "@/presentation/errorDisplay";
+import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { trashDocumentFn } from "../actions";
 import { isTrashDocumentResult } from "../schema";
-import { SHEET_ALERTS_CLASS } from "../styles";
 
 /**
- * P-08's operations, as the header's icons: edit and history are links, delete is a confirmed soft
- * delete that leaves the screen for the topic with a toast. The page itself
- * goes away, so no optimistic state is kept here. A failed
- * delete stays on the page, at the head of the sheet where this is placed,
- * with a retry of the delete already confirmed.
+ * P-08's menu in the header, and the delete it asks for: confirmed, it leaves
+ * the screen for the topic with a toast. A refused delete stays here, at the
+ * head of the page, with a retry of what was already confirmed.
  */
 export function DocumentActions({
   documentId,
+  title,
   topicId,
-}: {
-  documentId: string;
-  topicId: string;
-}) {
+}: Readonly<{ documentId: string; title: string; topicId: string }>) {
   const router = useRouter();
   const toast = useToast();
   const trash = useServerFn(trashDocumentFn);
@@ -36,7 +34,8 @@ export function DocumentActions({
   const [deleting, startDelete] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const runDelete = () =>
+  const runDelete = () => {
+    setError(null);
     startDelete(async () => {
       let trashed = false;
       try {
@@ -53,82 +52,68 @@ export function DocumentActions({
         // screen's own loader alone: `router.invalidate()` ends in `load()`,
         // which re-runs the loaders of the matches still mounted whenever
         // they are stale (`staleTime: 0` under `pnpm dev`) — this one would
-        // answer `notFound()` and draw 「ドキュメントが見つかりません」 over
-        // the page before the navigation lands.
+        // answer not found and draw it over the page before the navigation
+        // lands.
         router.clearCache();
         await router.navigate({ to: "/topics/$topicId", params: { topicId } });
         // The page just left is in the cache now, holding the document that
         // is no longer there.
         router.clearCache();
       } catch (failure) {
-        // The delete is confirmed or refused by this point; either way the
-        // dialog has had its answer, and leaving it open would let a second
-        // confirm send an id that is already in the trash.
+        // Either way the dialog has had its answer; leaving it open would let
+        // a second confirm send an id that is already in the trash.
         setConfirming(false);
-        // The server already confirmed the delete, so a failure past that
-        // point is the navigation's: reporting it here would offer a retry
-        // of something already in the trash.
+        // Past the server's confirmation a failure is the navigation's:
+        // reporting it here would offer a retry of a finished delete.
         if (trashed) return;
-        setError(displayError(failure));
+        setError(displayFailure(failure, "削除できませんでした。"));
       }
     });
+  };
 
   return (
     <>
       <HeaderActions>
-        <IconButtonLink
-          to="/documents/$documentId/edit"
-          params={{ documentId }}
-          icon="edit"
-          label="編集"
-          size="md"
-          placement="header"
-        />
-        <IconButtonLink
-          to="/documents/$documentId/history"
-          params={{ documentId }}
-          icon="history"
-          label="履歴を表示"
-          size="md"
-          placement="header"
-        />
-        <IconButton
-          icon="delete"
-          label="削除"
-          size="md"
-          placement="header"
-          tone="danger"
-          disabled={deleting}
-          onClick={() => setConfirming(true)}
-        />
+        <ActionMenu label="ドキュメントの操作" placement="round">
+          <ActionMenuLink
+            icon="edit"
+            to="/documents/$documentId/edit"
+            params={{ documentId }}
+          >
+            編集
+          </ActionMenuLink>
+          <ActionMenuLink
+            icon="history"
+            to="/documents/$documentId/history"
+            params={{ documentId }}
+          >
+            履歴
+          </ActionMenuLink>
+          <ActionMenuItem
+            icon="delete"
+            tone="danger"
+            onSelect={() => setConfirming(true)}
+          >
+            削除
+          </ActionMenuItem>
+        </ActionMenu>
       </HeaderActions>
       {error === null ? null : (
-        <div className={SHEET_ALERTS_CLASS}>
-          <InlineAlert
-            tone="error"
-            retry={{
-              label: "再試行",
-              onRetry: () => {
-                setError(null);
-                runDelete();
-              },
-            }}
-          >
+        <div className="mb-xl">
+          <InlineAlert retry={{ label: "再試行", onRetry: runDelete }}>
             {error}
           </InlineAlert>
         </div>
       )}
       <ConfirmDialog
         open={confirming}
-        title="削除しますか？"
-        description="このドキュメントはゴミ箱に移動します。ゴミ箱から元に戻せます。"
-        confirmLabel="削除"
-        danger
+        title={`「${title}」をゴミ箱に移動しますか？`}
+        description="元になったメモは残ります。"
+        confirmLabel="ゴミ箱に移動"
+        pendingLabel="移動中"
         pending={deleting}
         onConfirm={runDelete}
-        onCancel={() => {
-          if (!deleting) setConfirming(false);
-        }}
+        onCancel={() => setConfirming(false)}
       />
     </>
   );

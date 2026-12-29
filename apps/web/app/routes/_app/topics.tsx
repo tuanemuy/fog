@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import { TopicsSkeleton } from "@/components/topics/TopicsSkeleton";
 import { Deferred } from "@/components/ui/Deferred";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -32,10 +32,8 @@ export const Route = createFileRoute("/_app/topics")({
 function TopicsPage() {
   const { Topics } = Route.useLoaderData();
   return (
-    <div className="pb-sheet-end">
-      <Suspense fallback={<TopicsSkeleton />}>
-        <Deferred promise={Topics} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<SkeletonCards />}>
+      <Deferred promise={Topics} />
+    </Suspense>
   );
 }

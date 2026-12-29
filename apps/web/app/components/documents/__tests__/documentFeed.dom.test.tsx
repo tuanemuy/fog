@@ -1,21 +1,21 @@
 import type {
-  DocumentView,
+  DocumentDetailView,
   SourceMemoView,
 } from "@repo/core/application/knowledge/view";
-import {
-  createRouter,
-  type StaticDataRouteOption,
-} from "@tanstack/react-router";
 import { screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import { withShell } from "@/components/__tests__/shellFrame";
 import { DocumentFeed } from "@/components/documents/DocumentFeed";
-import { DocumentSkeleton } from "@/components/documents/DocumentSkeleton";
-import { AppShell } from "@/components/layout/AppShell";
-import { routeTree } from "@/routeTree.gen";
+import {
+  NOW,
+  revisionMeta,
+  topicDetail,
+  topicView,
+} from "@/components/topics/__tests__/fixtures";
+import { DOCUMENT } from "./fixtures";
 
 const mocks = vi.hoisted(() => ({
-  requireUserId: vi.fn<() => Promise<string>>(),
   loaders: [] as Array<ReturnType<typeof vi.fn>>,
 }));
 
@@ -32,12 +32,19 @@ vi.mock("@/components/documents/actions", () => ({
   diffDocumentRevisionsFn: vi.fn(),
 }));
 
+vi.mock("@/components/timeline/actions", () => ({
+  postMemoFn: vi.fn(),
+  loadTimelinePageFn: vi.fn(),
+  editMemoFn: vi.fn(),
+  softDeleteMemoFn: vi.fn(),
+}));
+
 vi.mock("@/presentation/currentUser", () => ({
-  requireUserId: mocks.requireUserId,
+  requireUserId: async () => "u1",
 }));
 
 // `serverData` runs at module load: DocumentFeed's three loaders, in the
-// order it declares them (document, sources, topic name).
+// order it declares them (document, sources, topic).
 vi.mock("@/presentation/serverAction", () => ({
   serverData: () => {
     const loader = vi.fn();
@@ -47,132 +54,141 @@ vi.mock("@/presentation/serverAction", () => ({
 }));
 
 afterEach(() => {
-  vi.clearAllMocks();
+  for (const loader of mocks.loaders) loader.mockReset();
 });
 
-const NOW = new Date("2026-09-08T01:00:00.000Z");
-
-const DOCUMENT: DocumentView = {
-  id: "d1",
-  topicId: "t1",
-  title: "サイト構成の方針",
-  body: "トップは姿勢を見せる。\n\n## 構成\n\n- トップ\n- 事例",
-  latestRevision: 2,
-  version: 3,
-  createdAt: NOW,
-  updatedAt: NOW,
-};
-
-const SOURCE: SourceMemoView = {
-  memoId: "m1",
-  snippet: "ワイヤーフレームの構成",
+const source = (
+  memoId: string,
+  snippet: string,
+  deleted = false,
+): SourceMemoView => ({
+  memoId,
+  snippet,
   postedAt: NOW,
-  deleted: false,
+  deleted,
   linkedAt: NOW,
-};
+});
 
-/** The header P-08 declares in the production route tree. */
-function productionDocumentHeader(): StaticDataRouteOption {
-  const route = new Map(
-    Object.entries(createRouter({ routeTree }).routesByPath),
-  ).get("/documents/$documentId");
-  return (route?.options.staticData ?? {}) as StaticDataRouteOption;
-}
-
-async function drawDocument(sourceMemos: readonly SourceMemoView[]) {
-  const [loadDocument, loadSources, loadTopicName] = mocks.loaders;
-  mocks.requireUserId.mockResolvedValue("u1");
-  loadDocument?.mockResolvedValue(DOCUMENT);
-  loadSources?.mockResolvedValue({ sourceMemos });
-  loadTopicName?.mockResolvedValue({ topicId: "t1", name: "ブランド刷新" });
-  const rendered = await renderWithRouter(
-    <AppShell>{await DocumentFeed({ documentId: "d1" })}</AppShell>,
-    {
-      path: "/documents/$documentId",
-      staticData: { "/documents/$documentId": productionDocumentHeader() },
-    },
+async function drawDocument({
+  document = DOCUMENT,
+  sources = [],
+}: {
+  document?: DocumentDetailView;
+  sources?: readonly SourceMemoView[];
+} = {}) {
+  const [loadDocument, loadSources, loadTopic] = mocks.loaders;
+  loadDocument?.mockResolvedValue(document);
+  loadSources?.mockResolvedValue({ sourceMemos: sources });
+  loadTopic?.mockResolvedValue(
+    topicDetail({
+      topic: topicView("t1", "ブランド刷新"),
+      lastUpdate: {
+        documentId: "d-other",
+        revision: revisionMeta({
+          actor: { kind: "aiClient", clientName: "別の文書の書き手" },
+        }),
+      },
+    }),
   );
-  await within(screen.getByRole("banner")).findByRole("button", {
-    name: "削除",
-  });
+  const rendered = await renderWithRouter(
+    withShell(await DocumentFeed({ documentId: "d1" })),
+    { path: "/documents/$documentId" },
+  );
+  expect(loadTopic).toHaveBeenCalledWith("u1", "t1");
   return rendered;
 }
 
 describe("DocumentFeed", () => {
-  it("makes the document's title the page's one h1, under the topic, and the header's name a label", async () => {
-    const { expectInternalHrefsToResolve } = await drawDocument([SOURCE]);
-    const headings = screen.getAllByRole("heading", { level: 1 });
-    expect(headings.map((heading) => heading.textContent)).toEqual([
-      "サイト構成の方針",
-    ]);
-    const sheet = screen.getByRole("main");
-    expect(sheet.contains(headings[0] ?? null)).toBe(true);
-    expect(
-      within(screen.getByRole("banner")).getByText("document"),
-    ).toBeTruthy();
+  it("heads the document with its title, under the topic it belongs to", async () => {
+    const { expectInternalHrefsToResolve } = await drawDocument();
     const article = screen.getByRole("article", { name: "サイト構成の方針" });
     const topic = within(article).getByRole("link", { name: "ブランド刷新" });
     expect(topic.getAttribute("href")).toBe("/topics/t1");
+    const heading = within(article).getByRole("heading", {
+      level: 2,
+      name: "サイト構成の方針",
+    });
     expect(
-      topic.compareDocumentPosition(headings[0] as Node) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      topic.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(article.querySelector("time")?.getAttribute("dateTime")).toBe(
-      NOW.toISOString(),
-    );
-    expect(article.textContent).toContain("更新");
+    // The page's `h1` is the header's 「ドキュメント」, which the shell draws.
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expectInternalHrefsToResolve();
   });
 
-  it("sets the body in the document typesetting and lists its sources under 「出典」", async () => {
-    await drawDocument([SOURCE]);
+  it.each([
+    [{ kind: "user" }, "あなた"],
+    [{ kind: "aiClient", clientName: "Claude Desktop" }, "Claude Desktop"],
+  ] as const)(
+    "tells when it last changed and by whom (%o)",
+    async (actor, name) => {
+      await drawDocument({
+        document: {
+          ...DOCUMENT,
+          updatedAt: new Date("2026-05-05T00:00:00Z"),
+          lastRevision: revisionMeta({ actor }),
+        },
+      });
+      const time = screen.getByRole("article").querySelector("time");
+      expect(time?.getAttribute("dateTime")).toBe(NOW.toISOString());
+      expect(time?.parentElement?.textContent).toBe(`1月1日 23:00　·　${name}`);
+    },
+  );
+
+  it("sets the body as Markdown, and offers 編集 and 履歴 under it", async () => {
+    await drawDocument();
     const article = screen.getByRole("article");
-    expect(
-      within(article).getByRole("heading", { level: 2, name: "構成" }),
-    ).toBeTruthy();
+    expect(within(article).getByRole("heading", { name: "構成" })).toBeTruthy();
     expect(
       within(article)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(expect.arrayContaining(["トップ", "事例"]));
-    const sources = within(article).getByRole("region", { name: "出典" });
-    expect(sources.textContent).toContain("ワイヤーフレームの構成");
+    ).toEqual(["トップ", "事例"]);
+    expect(
+      ["編集", "履歴"].map((name) =>
+        within(article).getByRole("link", { name }).getAttribute("href"),
+      ),
+    ).toEqual(["/documents/d1/edit", "/documents/d1/history"]);
   });
 
-  it("leaves the sources out when there is none, the sheet ending with the body", async () => {
-    await drawDocument([]);
-    const article = screen.getByRole("article");
-    expect(within(article).queryByRole("region")).toBeNull();
-    expect(within(article).getByText("トップは姿勢を見せる。")).toBeTruthy();
-  });
-});
-
-describe("DocumentSkeleton", () => {
-  it("draws P-08's lines — topic, title, update time, body — busy, hidden, and headed only by its loading label", async () => {
-    await renderWithRouter(<DocumentSkeleton mode="read" />);
-    const region = screen.getByRole("status");
-    expect(region.getAttribute("aria-busy")).toBe("true");
-    expect(region.textContent).toContain("読み込み中");
-    // P-08's `h1` is the document's title; until it arrives the loading
-    // label is the page's heading, and the stand-in title is not one.
-    const heading = within(region).getByRole("heading");
-    expect([heading.tagName, heading.textContent]).toEqual([
-      "H1",
-      "読み込み中",
-    ]);
-    expect(within(region).getByText("2026年7月20日 12:42 更新")).toBeTruthy();
-    const standIns = [...region.querySelectorAll("[aria-hidden='true']")];
-    expect(standIns.length).toBe(5);
+  it("lists the memos it came from, one in the trash without its text or a link", async () => {
+    const { expectInternalHrefsToResolve } = await drawDocument({
+      sources: [source("m1", "ワイヤーフレーム"), source("m2", "秘密", true)],
+    });
+    const section = screen.getByRole("region", { name: "元になったメモ" });
+    const [live, deleted] = within(section).getAllByRole("listitem");
+    const link = within(live as HTMLElement).getByRole("link");
+    expect(link.textContent).toBe("1月1日 23:00ワイヤーフレーム");
+    expect(link.getAttribute("href")).toBe("/?memo=m1");
+    expect(deleted?.textContent).toBe("削除済みのメモ");
+    expect(deleted?.getAttribute("aria-disabled")).toBe("true");
+    expect(within(deleted as HTMLElement).queryByRole("link")).toBeNull();
+    expectInternalHrefsToResolve();
   });
 
-  it("draws the editor's lines — topic, title, body — without the update time", async () => {
-    await renderWithRouter(<DocumentSkeleton mode="edit" />);
-    const region = screen.getByRole("status");
-    expect(region.getAttribute("aria-busy")).toBe("true");
-    expect(within(region).queryByText("2026年7月20日 12:42 更新")).toBeNull();
-    // P-09 keeps its `h1` in the header, so the label is not one here.
-    expect(within(region).queryByRole("heading")).toBeNull();
-    const standIns = [...region.querySelectorAll("[aria-hidden='true']")];
-    expect(standIns.length).toBe(4);
+  it("leaves the section out without a source", async () => {
+    await drawDocument();
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("names this document's own last change in the rail, not the topic's newest", async () => {
+    await drawDocument();
+    const rail = screen.getByRole("complementary");
+    expect(rail.textContent).toContain("1月1日　23:00 · あなた");
+    expect(rail.textContent).not.toContain("別の文書の書き手");
+    expect(
+      within(rail)
+        .getByRole("link", { name: "変更履歴を見る" })
+        .getAttribute("href"),
+    ).toBe("/documents/d1/history");
+  });
+
+  it("puts the document's menu into the header", async () => {
+    await drawDocument();
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", {
+        name: "ドキュメントの操作",
+      }),
+    ).toBeTruthy();
   });
 });

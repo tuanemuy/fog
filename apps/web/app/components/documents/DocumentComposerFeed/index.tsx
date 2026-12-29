@@ -1,39 +1,50 @@
 import { KnowledgeNotFound } from "@/components/knowledge/KnowledgeNotFound";
+import { TopicRail } from "@/components/knowledge/TopicRail";
+import { ScreenHeader } from "@/components/layout/PageHeader";
 import { extractSerializedError } from "@/presentation/errorResponse";
 import { guardStreamedRender } from "@/presentation/errorResponseMiddleware";
 import { serverData } from "@/presentation/serverAction";
-import { DocumentEditor } from "../DocumentEditor";
+import { DocumentComposer, NEW_DOCUMENT_TITLE } from "../DocumentComposer";
 
-const loadTopicName = serverData(
-  () => import("@repo/core/application/knowledge/getTopicName"),
-  async ({ container }, { getTopicName }, userId: string, topicId: string) =>
-    getTopicName({ container, input: { userId, topicId } }),
+const loadTopic = serverData(
+  () => import("@repo/core/application/knowledge/getTopic"),
+  async ({ container }, { getTopic }, userId: string, topicId: string) =>
+    getTopic({ container, input: { userId, topicId } }),
 );
 
 /**
- * The streamed leaf of `/topics/:id/documents/new` (P-09, create mode).
- * The topic name is also the check that the topic exists outside the trash.
+ * The streamed leaf of `/topics/:id/documents/new` (P-09, create mode). Reading
+ * the topic is also the check that it exists outside the trash.
  */
-export async function DocumentComposerFeed({ topicId }: { topicId: string }) {
-  let topic: Awaited<ReturnType<typeof loadTopicName>>;
+export async function DocumentComposerFeed({
+  topicId,
+}: Readonly<{ topicId: string }>) {
+  let detail: Awaited<ReturnType<typeof loadTopic>>;
   try {
-    topic = await guardStreamedRender(async () => {
+    detail = await guardStreamedRender(async () => {
       const { requireUserId } = await import("@/presentation/currentUser");
-      const userId = await requireUserId();
-      return loadTopicName(userId, topicId);
+      return loadTopic(await requireUserId(), topicId);
     });
   } catch (error) {
     if (extractSerializedError(error).kind === "notFound") {
-      return <KnowledgeNotFound subject="トピック" />;
+      return (
+        <>
+          <ScreenHeader title={NEW_DOCUMENT_TITLE} back="/topics" />
+          <KnowledgeNotFound subject="作成先トピック" />
+        </>
+      );
     }
     throw error;
   }
+  const { topic } = detail;
   return (
-    <DocumentEditor
-      key={topic.topicId}
-      mode="create"
-      topicId={topic.topicId}
-      topicName={topic.name}
-    />
+    <>
+      <DocumentComposer
+        key={topic.id}
+        topicId={topic.id}
+        topicName={topic.name}
+      />
+      <TopicRail detail={detail} lastUpdate={detail.lastUpdate} />
+    </>
   );
 }

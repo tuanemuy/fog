@@ -4,29 +4,31 @@ import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { KnowledgeNotFound } from "@/components/knowledge/KnowledgeNotFound";
 
 describe("KnowledgeNotFound", () => {
-  it("is one sentence naming the subject, and the way back to the topic list", async () => {
-    const { container, expectInternalHrefsToResolve } = await renderWithRouter(
-      <KnowledgeNotFound subject="トピック" />,
-      { path: "/topics/$topicId" },
-    );
-    const sentence = screen.getByText("トピックが見つかりません");
-    expect(sentence.tagName).toBe("P");
-    expect(screen.queryByRole("heading")).toBeNull();
-    const back = screen.getByRole("link", { name: "トピック一覧へ" });
-    expect(back.getAttribute("href")).toBe("/topics");
-    expect(container.textContent).toBe(
-      "トピックが見つかりませんトピック一覧へ",
-    );
-    expectInternalHrefsToResolve();
-  });
+  it.each(["トピック", "ドキュメント", "作成先トピック"] as const)(
+    "names the missing %s, why it may be, and the way back to the topics",
+    async (subject) => {
+      const { expectInternalHrefsToResolve } = await renderWithRouter(
+        <KnowledgeNotFound subject={subject} />,
+        { path: "/topics/$topicId" },
+      );
+      expect(screen.getByText(`${subject}が見つかりません`)).toBeTruthy();
+      expect(
+        screen.getByText("すでに削除されたか、URLが間違っています。"),
+      ).toBeTruthy();
+      const back = screen.getByRole("link", { name: "トピック一覧へ" });
+      expect(back.getAttribute("href")).toBe("/topics");
+      expect(screen.queryByRole("heading")).toBeNull();
+      expectInternalHrefsToResolve();
+    },
+  );
 
-  it("does the same for a document", async () => {
-    await renderWithRouter(<KnowledgeNotFound subject="ドキュメント" />, {
-      path: "/documents/$documentId",
-    });
-    expect(screen.getByText("ドキュメントが見つかりません").tagName).toBe("P");
-    expect(
-      screen.getByRole("link", { name: "トピック一覧へ" }).getAttribute("href"),
-    ).toBe("/topics");
+  it("is the page's heading where it is asked to be", async () => {
+    await renderWithRouter(
+      <KnowledgeNotFound subject="ドキュメント" asPageHeading />,
+      { path: "/documents/$documentId" },
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "ドキュメントが見つかりません",
+    );
   });
 });

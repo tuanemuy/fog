@@ -3,8 +3,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
-import { TopicDetailSkeleton } from "@/components/topics/TopicDetailSkeleton";
+import { ScreenHeader } from "@/components/layout/PageHeader";
 import { Deferred } from "@/components/ui/Deferred";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -26,9 +27,7 @@ const renderTopic = createServerFn({ method: "GET" })
 
 /** P-07. `topics_` keeps it out of the list's layout. */
 export const Route = createFileRoute("/_app/topics_/$topicId")({
-  staticData: {
-    header: { kind: "back", entity: "topic", back: "/topics", h1: "sheet" },
-  },
+  staticData: { header: { kind: "screen" }, rail: true },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
   loader: async ({ params }) => {
@@ -48,10 +47,15 @@ export const Route = createFileRoute("/_app/topics_/$topicId")({
 function TopicPage() {
   const { Topic } = Route.useLoaderData();
   return (
-    <div className="pb-sheet-end">
-      <Suspense fallback={<TopicDetailSkeleton />}>
-        <Deferred promise={Topic} />
-      </Suspense>
-    </div>
+    <Suspense
+      fallback={
+        <>
+          <ScreenHeader title="トピック" back="/topics" />
+          <SkeletonCards />
+        </>
+      }
+    >
+      <Deferred promise={Topic} />
+    </Suspense>
   );
 }
