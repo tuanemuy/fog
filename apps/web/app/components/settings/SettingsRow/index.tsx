@@ -36,7 +36,9 @@ function RowAnchor({
         <Icon name={icon} size="lg" />
       </span>
       <span className="min-w-[0] flex-1 pl-2xs">
-        <span className="block text-body font-semibold">{name}</span>
+        <span className="block text-body font-semibold tracking-latin">
+          {name}
+        </span>
         <span className="mt-sm block truncate text-meta font-regular text-muted">
           {current}
         </span>
