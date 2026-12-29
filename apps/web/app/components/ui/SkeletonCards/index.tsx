@@ -3,6 +3,8 @@ import { LoadingRegion } from "@/components/ui/LoadingRegion";
 export type SkeletonCardsProps = Readonly<{
   /** The label is the page's `h1` (`LoadingRegion`). */
   asPageHeading?: boolean;
+  /** How many: one in a picker, where the full four would not fit. */
+  count?: 1 | 2 | 3 | 4;
 }>;
 
 const CARDS = ["1", "2", "3", "4"] as const;
@@ -11,11 +13,14 @@ const CARDS = ["1", "2", "3", "4"] as const;
  * A screen while its content streams in: four cards with a title's and a
  * line's bar, where the first items will stand. It does not animate.
  */
-export function SkeletonCards({ asPageHeading = false }: SkeletonCardsProps) {
+export function SkeletonCards({
+  asPageHeading = false,
+  count = 4,
+}: SkeletonCardsProps) {
   return (
     <LoadingRegion asPageHeading={asPageHeading}>
       <div className="flex flex-col gap-md lg:gap-xl" data-skeleton="">
-        {CARDS.map((card) => (
+        {CARDS.slice(0, count).map((card) => (
           <div
             key={card}
             className="flex flex-col gap-md rounded-xl bg-surface p-lg"

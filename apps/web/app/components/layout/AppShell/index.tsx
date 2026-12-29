@@ -35,7 +35,8 @@ function useHeaderDeclaration(): PageHeaderDeclaration {
 
 const useHasRail = (): boolean =>
   useMatches({
-    select: (matches) => matches.some((match) => match.staticData.rail === true),
+    select: (matches) =>
+      matches.some((match) => match.staticData.rail === true),
   });
 
 export type AppShellProps = Readonly<{
@@ -65,16 +66,16 @@ export function AppShell({ account, today, children }: AppShellProps) {
   const scroller = useRef<HTMLDivElement>(null);
   return (
     <TodayProvider today={today}>
-    <ToastProvider>
-      <MemoComposerProvider
-        draftOwner={account?.userId ?? null}
-        scroller={scroller}
-      >
-        <Frame account={account} scroller={scroller}>
-          {children}
-        </Frame>
-      </MemoComposerProvider>
-    </ToastProvider>
+      <ToastProvider>
+        <MemoComposerProvider
+          draftOwner={account?.userId ?? null}
+          scroller={scroller}
+        >
+          <Frame account={account} scroller={scroller}>
+            {children}
+          </Frame>
+        </MemoComposerProvider>
+      </ToastProvider>
     </TodayProvider>
   );
 }
@@ -89,12 +90,14 @@ function Frame({
     select: (state) => state.location.pathname,
   });
   const declaration = useHeaderDeclaration();
-  const hasRail = useHasRail();
+  const railDeclared = useHasRail();
   const composer = useMemoComposer();
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const [takeoverSlot, setTakeoverSlot] = useState<HTMLElement | null>(null);
   const [takenOver, setTakenOver] = useState(false);
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
+  const [railHidden, setRailHidden] = useState(false);
+  const hasRail = railDeclared && !railHidden;
   const [writeEntryHidden, setWriteEntryHidden] = useState(false);
   const write = () => composer.open();
   const dockShown = isDockScreen(pathname) && !writeEntryHidden;
@@ -133,6 +136,7 @@ function Frame({
               rail={railSlot}
               scroller={scroller}
               onHideWriteEntry={setWriteEntryHidden}
+              onHideRail={setRailHidden}
             >
               <main
                 id="main"

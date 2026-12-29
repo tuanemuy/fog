@@ -19,6 +19,7 @@ const TakeoverSlot = createContext<HTMLElement | null | undefined>(undefined);
 const TakeOver = createContext<((taken: boolean) => void) | null>(null);
 const RailSlot = createContext<HTMLElement | null | undefined>(undefined);
 const HideWriteEntry = createContext<((hidden: boolean) => void) | null>(null);
+const HideRail = createContext<((hidden: boolean) => void) | null>(null);
 
 const NO_SCROLL_CONTAINER: RefObject<HTMLElement | null> = { current: null };
 const ScreenScrollContainer =
@@ -32,6 +33,8 @@ export type ShellSlotsProviderProps = Readonly<{
   scroller: RefObject<HTMLElement | null>;
   /** Takes the dock and 「メモを書く」 away while the screen is searching. */
   onHideWriteEntry: (hidden: boolean) => void;
+  /** Takes the right column away from a route that declares one. */
+  onHideRail?: (hidden: boolean) => void;
   children: ReactNode;
 }>;
 
@@ -43,6 +46,7 @@ export function ShellSlotsProvider({
   rail,
   scroller,
   onHideWriteEntry,
+  onHideRail,
   children,
 }: ShellSlotsProviderProps) {
   return (
@@ -51,9 +55,11 @@ export function ShellSlotsProvider({
         <TakeOver.Provider value={onHeaderTakeover}>
           <RailSlot.Provider value={rail}>
             <HideWriteEntry.Provider value={onHideWriteEntry}>
-              <ScreenScrollContainer.Provider value={scroller}>
-                {children}
-              </ScreenScrollContainer.Provider>
+              <HideRail.Provider value={onHideRail ?? null}>
+                <ScreenScrollContainer.Provider value={scroller}>
+                  {children}
+                </ScreenScrollContainer.Provider>
+              </HideRail.Provider>
             </HideWriteEntry.Provider>
           </RailSlot.Provider>
         </TakeOver.Provider>
@@ -120,6 +126,20 @@ export function Rail({ children }: Readonly<{ children: ReactNode }>) {
 export function useHiddenWriteEntry(hidden: boolean): void {
   const hide = useContext(HideWriteEntry);
   useEffect(() => {
+    if (!hidden || hide === null) return;
+    hide(true);
+    return () => hide(false);
+  }, [hidden, hide]);
+}
+
+/**
+ * Takes the right column away while `hidden`, and with it centres the screen's
+ * own: for a route that declares `staticData.rail` and finds, once its data is
+ * there, that it has nothing to put in it.
+ */
+export function useHiddenRail(hidden: boolean): void {
+  const hide = useContext(HideRail);
+  useLayoutEffect(() => {
     if (!hidden || hide === null) return;
     hide(true);
     return () => hide(false);
