@@ -201,7 +201,7 @@ export const RetentionPolicy = {
 
 ```ts
 export interface TrashQueryPort {
-  /** ゴミ箱一覧。削除日時の降順 */
+  /** ゴミ箱一覧。削除日時の降順。同時刻ではトピックを先にする */
   listTrashItems(pagination: Pagination): PaginationResult<TrashItem>;
 
   /** 単一項目の取得（復元・ハードデリートの対象確認用）。ゴミ箱にない場合は null */

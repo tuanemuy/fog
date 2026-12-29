@@ -275,7 +275,7 @@ ConflictView（警告表示用）:
 
 1. `MemoRepository.findByIdIncludingTrashed(memoId)` で存在確認する（人間UIの履歴閲覧はゴミ箱内メモにも許される読み取り経路）。null なら `NotFoundError`
 2. `MemoRepository.listRevisionSummaries(memoId)` で全リビジョンの射影（誰が・いつ。本文なし）を revisionNumber 昇順で取得する（メモが存在すれば必ず 1 件以上）
-3. actor を ActorView に射影して返す
+3. actor を ActorView に、読み込んだメモを `memo` に射影して返す
 
 #### エラーケース
 

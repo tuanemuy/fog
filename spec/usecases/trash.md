@@ -58,7 +58,7 @@ TrashItemView（`kind` による直和）:
 3. document 項目の所属トピックを `TopicRepository.findByIdIncludingTrashed` で、topic 項目の先頭のセット文書を `TrashQueryPort.findTrashItem` で解決し、保持期間を `UserSettingsRepository.find` で読む（行が無ければ既定値）
 4. `PaginationResult` を view に射影して返す。0 件は空配列（S-TR-01 エッジケース「ゴミ箱が空」の表示は UI の責務）
 
-**ユーザーの実在確認は行わない。** 保持期間は表示のためだけに読み、各項目の期限の算出には使わない。未初期化の Durable Object は空のゴミ箱として振る舞い、`listTrashItems` は 0 件、`retentionDays` は既定値を返す。
+**ユーザーの実在確認は行わない。** 保持期間は表示のためだけに読み、各項目の期限の算出には使わない。未初期化の Durable Object への要求は、migration ゲートが1行も読まずに `SystemError(NOT_INITIALIZED)` で戻す（[database/index.md](../database/index.md) のゲートの規則）。
 
 ### エラーケース
 
@@ -337,7 +337,7 @@ destination（直和）:
 | 個別項目の OCC 競合 | ConflictError（記録して続行。全体は中断しない） |
 | DB 障害 | SystemError(DatabaseError) |
 
-**ユーザーの実在確認は行わない**（listTrash と同じ理由）。ゴミ箱が空の場合も、未初期化の Durable Object に対する実行も、エラーにせず `deletedCount: 0` を返す。
+**ユーザーの実在確認は行わない**（listTrash と同じ理由）。ゴミ箱が空の場合はエラーにせず `deletedCount: 0` を返す。未初期化の Durable Object への要求は listTrash と同じく `SystemError(NOT_INITIALIZED)` になる。
 
 ## pruneExpiredTrashItems
 

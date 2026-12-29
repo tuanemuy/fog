@@ -81,7 +81,9 @@ export type MemoSearchResultItem = Readonly<{
 export type DocumentSearchResultItem = Readonly<{
   type: "document";
   id: DocumentId;
-  snippet: string;
+  title: string;
+  snippet: string;                      // タイトルと本文を合わせたものからの抜粋
+  bodySnippet: string;                  // 本文だけの抜粋（本文が空なら空文字）
   timestamp: Date;                      // ドキュメントの最終更新日時
   topicId: TopicId;                     // 所属トピック（ドキュメントは必ずトピックに属する）
   sourceMemoIds: readonly MemoId[];     // 出典メモのID群（なければ空配列）
