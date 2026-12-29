@@ -5,7 +5,7 @@ import { type DiffLine, toDiffLines } from "@/presentation/diff";
 export type RevisionContent = Readonly<{ title?: string; body: string }>;
 
 const LINE_TEXT_CLASS =
-  "min-w-[0] flex-1 whitespace-pre-wrap wrap-anywhere no-underline";
+  "min-w-[0] flex-1 pt-2xs whitespace-pre-wrap wrap-anywhere no-underline";
 
 const MARK_CLASS =
   "flex size-2xl shrink-0 items-center justify-center rounded-sm";

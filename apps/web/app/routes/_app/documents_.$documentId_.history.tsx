@@ -3,8 +3,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
+import {
+  KnowledgeBody,
+  KnowledgeSkeleton,
+} from "@/components/knowledge/KnowledgeBody";
 import { Deferred } from "@/components/ui/Deferred";
-import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -55,8 +58,10 @@ export const Route = createFileRoute("/_app/documents_/$documentId_/history")({
 function DocumentHistoryPage() {
   const { History } = Route.useLoaderData();
   return (
-    <Suspense fallback={<SkeletonCards />}>
-      <Deferred promise={History} />
+    <Suspense fallback={<KnowledgeSkeleton />}>
+      <KnowledgeBody>
+        <Deferred promise={History} />
+      </KnowledgeBody>
     </Suspense>
   );
 }

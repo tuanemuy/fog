@@ -2,9 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
+import {
+  KnowledgeBody,
+  KnowledgeSkeleton,
+} from "@/components/knowledge/KnowledgeBody";
 import { memoHistoryParamsSchema } from "@/components/memoHistory/schema";
 import { Deferred } from "@/components/ui/Deferred";
-import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -47,8 +50,10 @@ export const Route = createFileRoute("/_app/memos_/$memoId/history")({
 function MemoHistoryPage() {
   const { History } = Route.useLoaderData();
   return (
-    <Suspense fallback={<SkeletonCards />}>
-      <Deferred promise={History} />
+    <Suspense fallback={<KnowledgeSkeleton />}>
+      <KnowledgeBody>
+        <Deferred promise={History} />
+      </KnowledgeBody>
     </Suspense>
   );
 }

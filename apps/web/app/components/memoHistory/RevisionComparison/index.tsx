@@ -1,7 +1,7 @@
 "use client";
 
 import type { ActorView } from "@repo/core/application/memo/view";
-import { useId, useRef, useState, useTransition } from "react";
+import { type Ref, useId, useRef, useState, useTransition } from "react";
 import { actorLabel } from "@/components/timeline/MemoEntry";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -83,11 +83,9 @@ function RevisionRow({
           </span>
         )}
       </span>
-      {selected ? (
-        <span className="flex shrink-0">
-          <Icon name="check" size="sm" />
-        </span>
-      ) : null}
+      <span className="flex w-(--size-item) shrink-0">
+        {selected ? <Icon name="check" size="sm" /> : null}
+      </span>
     </>
   );
 }
@@ -113,6 +111,8 @@ export function RevisionComparison({
   const [rollingBack, startRollback] = useTransition();
   // The pair on the screen: a slower answer for an earlier pair is dropped.
   const wanted = useRef("");
+  const restoreButton = useRef<HTMLButtonElement>(null);
+  const changes = useRef<HTMLElement>(null);
   const [first, second] = selection;
 
   const compare = async (base: RevisionEntry, target: RevisionEntry) => {
@@ -185,7 +185,7 @@ export function RevisionComparison({
   }
 
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-1 flex-col gap-lg">
       <section aria-labelledby={headingId} className="flex flex-col gap-lg">
         <SectionHeading id={headingId}>変更履歴</SectionHeading>
         <Guidance first={first} complete={second !== undefined} />
@@ -216,30 +216,50 @@ export function RevisionComparison({
       {first === undefined || second === undefined ? null : (
         <>
           <Changes
+            ref={changes}
             first={first}
             second={second}
             diff={diff}
-            onRetry={() => void compare(first, second)}
+            onRetry={() => {
+              // 「再試行」 goes away with the failure it stands on.
+              changes.current?.focus({ preventScroll: true });
+              void compare(first, second);
+            }}
           />
-          <div className="flex flex-col gap-lg">
-            <Button
-              variant="primary"
-              busy={rollingBack}
-              disabled={rollingBack}
-              onClick={() => setConfirming(true)}
+          {diff.status === "ready" ? (
+            <div
+              className={`flex flex-col gap-lg lg:mt-auto ${rollbackError === null ? "lg:pb-toast-end" : "lg:-mb-lg"}`}
             >
-              {rollingBack
-                ? "復元中…"
-                : `${formatTime(first.createdAt)}の内容に戻す`}
-            </Button>
-            {rollbackError === null ? null : (
-              <InlineAlert
-                retry={{ label: "再試行", onRetry: () => restore(first) }}
+              <Button
+                ref={restoreButton}
+                variant="primary"
+                busy={rollingBack}
+                // Not `disabled`, which would drop the focus of whoever
+                // pressed it.
+                aria-disabled={rollingBack}
+                onClick={() => {
+                  if (!rollingBack) setConfirming(true);
+                }}
               >
-                {rollbackError}
-              </InlineAlert>
-            )}
-          </div>
+                {rollingBack
+                  ? "復元中…"
+                  : `${formatTime(first.createdAt)}の内容に戻す`}
+              </Button>
+              {rollbackError === null ? null : (
+                <InlineAlert
+                  retry={{
+                    label: "再試行",
+                    onRetry: () => {
+                      restoreButton.current?.focus({ preventScroll: true });
+                      restore(first);
+                    },
+                  }}
+                >
+                  {rollbackError}
+                </InlineAlert>
+              )}
+            </div>
+          ) : null}
           <RollbackConfirm
             open={confirming}
             revision={first}
@@ -267,11 +287,13 @@ function Guidance({
 }
 
 function Changes({
+  ref,
   first,
   second,
   diff,
   onRetry,
 }: Readonly<{
+  ref: Ref<HTMLElement>;
   first: RevisionEntry;
   second: RevisionEntry;
   diff: Diff;
@@ -284,7 +306,12 @@ function Changes({
   const label = (at: Date) =>
     sameDay ? formatTime(at) : formatDateTime(at, today);
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-lg">
+    <section
+      ref={ref}
+      aria-labelledby={headingId}
+      tabIndex={-1}
+      className="flex flex-col gap-lg outline-none"
+    >
       <SectionHeading id={headingId}>
         {`変更点　${label(first.createdAt)} → ${label(second.createdAt)}`}
       </SectionHeading>

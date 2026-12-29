@@ -24,7 +24,7 @@ export function HistorySubjectMissing({
       <p className="text-body font-medium text-muted">
         すでに削除されたか、URLが間違っています。
       </p>
-      {children}
+      <span className="-my-xs flex">{children}</span>
     </div>
   );
 }

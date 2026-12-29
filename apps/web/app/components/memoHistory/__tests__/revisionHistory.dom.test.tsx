@@ -263,6 +263,8 @@ describe("picking two versions", () => {
     expect(within(changes()).getByRole("status").textContent).toBe(
       "変更点を読み込んでいます…",
     );
+    // Nothing to put back before it was seen what that would change.
+    expect(screen.queryByRole("button", { name: RESTORE })).toBeNull();
     pick(3);
     late.resolve(diffOf("one", "three"));
     await waitFor(() => expect(textsOf("insertion")).toEqual(["three"]));
@@ -282,12 +284,14 @@ describe("picking two versions", () => {
     expect(
       within(alert).getByText("変更点を読み込めませんでした。"),
     ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: RESTORE })).toBeNull();
 
     mocks.diffMemoRevisionsFn.mockResolvedValueOnce(diffOf("old", "new"));
     fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
     expect(mocks.diffMemoRevisionsFn).toHaveBeenLastCalledWith({
       data: { memoId: "m1", baseRevisionNumber: 1, targetRevisionNumber: 3 },
     });
+    expect(document.activeElement).toBe(changes());
     await waitFor(() => expect(textsOf("deletion")).toEqual(["old"]));
     expect(within(changes()).queryByRole("alert")).toBeNull();
   });
@@ -297,7 +301,9 @@ describe("restoring the first pick", () => {
   async function ask() {
     mocks.diffMemoRevisionsFn.mockResolvedValue(diffOf("old", "new"));
     pick(1, 3);
-    fireEvent.click(await screen.findByRole("button", { name: RESTORE }));
+    const restore = await screen.findByRole("button", { name: RESTORE });
+    restore.focus();
+    fireEvent.click(restore);
     return screen.findByRole("dialog", {
       name: "6月18日 10:24の内容に戻しますか？",
     });
@@ -323,7 +329,9 @@ describe("restoring the first pick", () => {
     });
     // Running: the dialog is gone, and neither the button nor a row reacts.
     const running = await screen.findByRole("button", { name: "復元中…" });
-    expect(running).toHaveProperty("disabled", true);
+    expect(running.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(running);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(row(2)).toHaveProperty("disabled", true);
     expect(toastsShown()).toEqual([]);
@@ -355,10 +363,11 @@ describe("restoring the first pick", () => {
     ).toBeTruthy();
     expect(router.state.location.href).toBe(before);
     expect(toastsShown()).toHaveLength(1);
-    expect(await screen.findByRole("button", { name: RESTORE })).toHaveProperty(
-      "disabled",
-      false,
-    );
+    expect(
+      (await screen.findByRole("button", { name: RESTORE })).getAttribute(
+        "aria-disabled",
+      ),
+    ).toBe("false");
   });
 
   it("reports a failure under the button, and 再試行 runs the same rollback", async () => {
@@ -372,6 +381,9 @@ describe("restoring the first pick", () => {
       within(alert).getByText("10:24の内容に戻せませんでした。"),
     ).toBeTruthy();
     expect(toastsShown()).toEqual([]);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: RESTORE }),
+    );
     expect(
       screen
         .getByRole("button", { name: RESTORE })

@@ -41,7 +41,7 @@ export function DocumentRevisionHistory({
   const fetchDiff = useServerFn(diffDocumentRevisionsFn);
   const rollback = useServerFn(rollbackDocumentFn);
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-1 flex-col gap-lg">
       <HistorySubject title={title}>
         <p className="text-meta text-muted wrap-anywhere">
           {`${topic.name}　·　`}

@@ -32,14 +32,16 @@ export function RevisionHistory({
   const fetchDiff = useServerFn(diffMemoRevisionsFn);
   const rollback = useServerFn(rollbackMemoFn);
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-1 flex-col gap-lg">
       <HistorySubject title={`${formatDate(memo.postedAt, today)}のメモ`}>
         <p className="text-meta text-muted whitespace-pre-wrap wrap-anywhere">
           {memo.body}
         </p>
-        <ButtonLink variant="text-sm" to="/" search={{ memo: memoId }}>
-          タイムラインで見る
-        </ButtonLink>
+        <span className="-my-xs flex">
+          <ButtonLink variant="text-sm" to="/" search={{ memo: memoId }}>
+            タイムラインで見る
+          </ButtonLink>
+        </span>
       </HistorySubject>
       <RevisionComparison
         revisions={revisions}
