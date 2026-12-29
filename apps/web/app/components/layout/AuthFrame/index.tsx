@@ -26,7 +26,7 @@ export function AuthFrame({ children }: Readonly<{ children: ReactNode }>) {
           <BrandLockup />
         </div>
         <PageHeadingOwnerProvider owner="screen">
-          <div className="mt-2xl">{children}</div>
+          <div className="mt-xl pt-2xl lg:pt-md">{children}</div>
         </PageHeadingOwnerProvider>
       </main>
       <div className="pointer-events-none fixed inset-x-[0] bottom-safe-bottom z-20 flex justify-center px-gutter">
@@ -41,10 +41,17 @@ export type AuthTitleProps = Readonly<{
   children: ReactNode;
   /** The sentence under the title. */
   lead?: ReactNode;
+  /** Draws the sentence close under the title: a screen that says it is done. */
+  dense?: boolean;
 }>;
 
 /** The screen's `h1` and the sentence under it. */
-export function AuthTitle({ id, children, lead }: AuthTitleProps) {
+export function AuthTitle({
+  id,
+  children,
+  lead,
+  dense = false,
+}: AuthTitleProps) {
   return (
     <>
       <h1
@@ -54,7 +61,9 @@ export function AuthTitle({ id, children, lead }: AuthTitleProps) {
         {children}
       </h1>
       {lead === undefined ? null : (
-        <p className="mt-md text-body font-medium text-muted wrap-anywhere">
+        <p
+          className={`${dense ? "mt-md" : "mt-xl"} text-body font-medium text-muted wrap-anywhere`}
+        >
           {lead}
         </p>
       )}

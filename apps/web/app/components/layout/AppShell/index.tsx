@@ -52,6 +52,8 @@ export type AppShellProps = Readonly<{
  * wide screen, the dock on the tabs of a narrow one, and one column for the
  * screen with its header at the top. A route that declares `staticData.rail`
  * gets a second column beside it from `xl`; without one the column is centred.
+ * The main landmark is a column at least as high as the screen, so a screen can
+ * send its last control to the foot (`mt-auto`, on a root that is `flex-1`).
  *
  * The frame itself is the scroll container: the sidebar and the rail stay,
  * and the header stays at the top of its column. The header is drawn from the
@@ -140,7 +142,7 @@ function Frame({
             >
               <main
                 id="main"
-                className={`flex-1 ${dockShown ? "pb-dock-end lg:pb-screen-end" : "pb-screen-end"}`}
+                className={`flex flex-1 flex-col ${dockShown ? "pb-dock-end lg:pb-screen-end" : "pb-screen-end"}`}
               >
                 <PageHeader
                   declaration={declaration}

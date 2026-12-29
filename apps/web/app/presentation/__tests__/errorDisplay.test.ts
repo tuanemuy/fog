@@ -186,7 +186,7 @@ describe("renderErrorMessage", () => {
         code: KnowledgeErrorCode.EmptyTopicName,
         message: "Topic name cannot be empty",
       },
-      "トピック名を入力してください",
+      "名前を入力してください",
     ],
     [
       "a topic name carrying a line break",

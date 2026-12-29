@@ -15,7 +15,7 @@ export function FieldError({ id, children }: FieldErrorProps) {
     <p
       id={id}
       role="alert"
-      className="font-base text-control font-medium text-urgent wrap-anywhere"
+      className="font-base text-caption font-medium text-urgent wrap-anywhere"
     >
       {children}
     </p>

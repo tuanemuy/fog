@@ -35,7 +35,7 @@ export type BlankField = "topicName" | "documentTitle";
 export function blankFieldMessage(field: BlankField): string {
   switch (field) {
     case "topicName":
-      return "トピック名を入力してください";
+      return "名前を入力してください";
     case "documentTitle":
       return "タイトルを入力してください";
   }

@@ -450,9 +450,7 @@ describe("choosing where a document without its topic goes", () => {
     const field = nameField(sheet);
     fireEvent.change(field, { target: { value: "　 " } });
     confirm(sheet, "作成して復元");
-    expect(
-      within(sheet).getByText("トピック名を入力してください"),
-    ).toBeTruthy();
+    expect(within(sheet).getByText("名前を入力してください")).toBeTruthy();
     expect(field.getAttribute("aria-invalid")).toBe("true");
     const long = "あ".repeat(101);
     fireEvent.change(field, { target: { value: long } });

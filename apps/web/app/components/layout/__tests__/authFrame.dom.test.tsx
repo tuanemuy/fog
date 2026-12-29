@@ -32,6 +32,23 @@ describe("AuthFrame", () => {
     expect(screen.queryByRole("button", { name: "メモを書く" })).toBeNull();
   });
 
+  it("draws the sentence closer under the title of a finished screen", () => {
+    const gapOf = (sentence: string) =>
+      [...screen.getByText(sentence).classList].filter((name) =>
+        name.startsWith("mt-"),
+      );
+    render(
+      <AuthFrame>
+        <AuthTitle lead="入力の前">ログイン</AuthTitle>
+        <AuthTitle lead="済んだあと" dense>
+          完了
+        </AuthTitle>
+      </AuthFrame>,
+    );
+    expect(gapOf("入力の前")).toEqual(["mt-xl"]);
+    expect(gapOf("済んだあと")).toEqual(["mt-md"]);
+  });
+
   it("leaves the page's heading to the screen", () => {
     const Owner = () => <p>heading: {usePageHeadingOwner()}</p>;
     render(
