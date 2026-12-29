@@ -3,7 +3,6 @@
 import { snippetOf } from "@repo/core/lib/text";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { loadTimelinePageFn } from "@/components/timeline/actions";
 import { isTimelinePageResult } from "@/components/timeline/schema";
 import { Button } from "@/components/ui/Button";
@@ -14,6 +13,7 @@ import { SearchField } from "@/components/ui/SearchField";
 import { SheetDialog } from "@/components/ui/SheetDialog";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { useToday } from "@/components/ui/Today";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";

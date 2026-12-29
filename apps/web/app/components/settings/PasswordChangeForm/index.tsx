@@ -7,12 +7,12 @@ import {
   PASSWORD_TOO_SHORT_MESSAGE,
   passwordRefusal,
 } from "@/components/auth/fieldRules";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { Button } from "@/components/ui/Button";
 import { FormLink } from "@/components/ui/FormLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { PasswordField } from "@/components/ui/PasswordField";
 import { useToast } from "@/components/ui/Toast";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { changePasswordFn } from "../actions";

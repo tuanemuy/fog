@@ -2,11 +2,11 @@
 
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { formFailure } from "@/components/auth/failure";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { FormLink } from "@/components/ui/FormLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import type { SerializedError } from "@/presentation/errorResponse";
 import { isRecord } from "@/presentation/serverFnResult";
 

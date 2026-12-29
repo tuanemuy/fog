@@ -3,7 +3,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, useTransition } from "react";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { HeaderActions } from "@/components/layout/ShellSlots";
 import {
   ActionMenu,
@@ -13,6 +12,7 @@ import {
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { trashDocumentFn } from "../actions";

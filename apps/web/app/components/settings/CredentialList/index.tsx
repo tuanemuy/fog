@@ -12,7 +12,6 @@ import {
 } from "react";
 import { type FormFailure, formFailure } from "@/components/auth/failure";
 import { providerName } from "@/components/auth/SsoButtons";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { useLeaving } from "@/components/auth/useLeaving";
 import { Button } from "@/components/ui/Button";
 import { ButtonAnchor } from "@/components/ui/ButtonAnchor";
@@ -22,6 +21,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { unlinkSsoCredentialFn } from "../actions";
 import { useSsoLinkFailure } from "../SsoNotice";

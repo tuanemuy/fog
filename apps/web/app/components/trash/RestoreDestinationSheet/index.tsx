@@ -10,7 +10,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { topicLabel } from "@/components/search/TopicFilterSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -19,6 +18,7 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import { LoadingRow } from "@/components/ui/LoadingRow";
 import { OptionList } from "@/components/ui/OptionList";
 import { SheetDialog } from "@/components/ui/SheetDialog";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import {
   blankFieldMessage,
   displayFailure,

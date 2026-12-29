@@ -7,13 +7,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { KnowledgeBody } from "@/components/knowledge/KnowledgeBody";
 import { useRequiredText } from "@/components/knowledge/useRequiredText";
 import { HeaderBar } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { TextField } from "@/components/ui/TextField";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { blankFieldMessage, displayFailure } from "@/presentation/errorDisplay";
 import { BodyField } from "../BodyField";
 

@@ -8,6 +8,7 @@ import { FormLink } from "@/components/ui/FormLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { PasswordField } from "@/components/ui/PasswordField";
 import { TextField } from "@/components/ui/TextField";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
 import {
   extractSerializedError,
@@ -27,7 +28,6 @@ import {
 } from "../fieldRules";
 import { renderSsoError, SsoButtons } from "../SsoButtons";
 import { isSessionStartedResult, type SsoErrorCode } from "../schema";
-import { useFocusKept } from "../useFocusKept";
 import { useLeaving } from "../useLeaving";
 
 export const CREDENTIALS_MESSAGE =

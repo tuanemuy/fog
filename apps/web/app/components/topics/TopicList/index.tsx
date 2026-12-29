@@ -7,7 +7,6 @@ import type {
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useOptimistic, useState, useTransition } from "react";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { HeaderActions } from "@/components/layout/ShellSlots";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -16,6 +15,7 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import { ResultCard } from "@/components/ui/ResultCard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { createTopicFn, trashTopicFn, updateTopicFn } from "../actions";

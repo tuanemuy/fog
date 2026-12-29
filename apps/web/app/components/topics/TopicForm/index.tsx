@@ -1,7 +1,6 @@
 "use client";
 
 import { type FormEvent, type Ref, useRef, useState } from "react";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { useRequiredText } from "@/components/knowledge/useRequiredText";
 import { Button } from "@/components/ui/Button";
 import { FormGroup } from "@/components/ui/FormGroup";
@@ -11,6 +10,7 @@ import {
   SHEET_TEXT_INPUT_CLASS,
   TEXT_INPUT_CLASS,
 } from "@/components/ui/TextField/styles";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
 
 export type TopicDraft = Readonly<{

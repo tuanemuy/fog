@@ -3,12 +3,12 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState } from "react";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { Button } from "@/components/ui/Button";
 import { CARD_META_CLASS } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { createDocumentFn } from "../actions";

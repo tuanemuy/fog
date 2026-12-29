@@ -8,11 +8,11 @@ import { FormLink } from "@/components/ui/FormLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { requestPasswordResetFn } from "../actions";
 import { type FormFailure, formFailure } from "../failure";
 import { isResetRequestedResult } from "../schema";
-import { useFocusKept } from "../useFocusKept";
 
 export const RESET_REQUESTED_MESSAGE = "再設定の依頼を受け付けました";
 

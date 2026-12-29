@@ -7,13 +7,13 @@ import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { PasswordField } from "@/components/ui/PasswordField";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { executePasswordResetFn } from "../actions";
 import { type FormFailure, formFailure } from "../failure";
 import { PASSWORD_TOO_SHORT_MESSAGE, passwordRefusal } from "../fieldRules";
 import { isSessionStartedResult } from "../schema";
-import { useFocusKept } from "../useFocusKept";
 import { useLeaving } from "../useLeaving";
 
 /**

@@ -13,7 +13,6 @@ import {
   useState,
   useTransition,
 } from "react";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { KnowledgeBody } from "@/components/knowledge/KnowledgeBody";
 import { TopicRail } from "@/components/knowledge/TopicRail";
 import { ScreenHeader } from "@/components/layout/PageHeader";
@@ -22,6 +21,7 @@ import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { trashTopicFn, updateTopicFn } from "../actions";

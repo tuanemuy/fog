@@ -3,7 +3,6 @@
 import { useServerFn } from "@tanstack/react-start";
 import { startTransition, useActionState, useId } from "react";
 import { type FormFailure, formFailure } from "@/components/auth/failure";
-import { useFocusKept } from "@/components/auth/useFocusKept";
 import { AuthTitle } from "@/components/layout/AuthFrame";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
@@ -11,6 +10,7 @@ import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
