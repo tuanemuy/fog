@@ -204,7 +204,7 @@ export function RevisionComparison({
                   aria-pressed={selected}
                   disabled={rollingBack}
                   onClick={() => toggle(revision)}
-                  className={`${ROW_CLASS} cursor-pointer rounded-sm transition-colors not-disabled:hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus disabled:cursor-default`}
+                  className={`${ROW_CLASS} cursor-pointer rounded-sm transition-colors not-disabled:hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-default`}
                 >
                   <RevisionRow revision={revision} selected={selected} />
                 </button>

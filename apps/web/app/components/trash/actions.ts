@@ -17,7 +17,7 @@ async function currentUserId() {
   return requireUserId();
 }
 
-/** 「もっと読む」 of P-12. */
+/** 「さらに表示」 of P-12. */
 export const listTrashFn = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware, noStoreMiddleware])
   .inputValidator(validateInput(listTrashSchema))

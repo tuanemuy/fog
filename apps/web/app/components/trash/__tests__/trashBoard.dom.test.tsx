@@ -2,21 +2,14 @@ import type {
   TrashItemView,
   TrashListView,
 } from "@repo/core/application/trash/view";
-import {
-  act,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
-import { toastRegion, withToasts } from "@/components/__tests__/toastFrame";
-import {
-  groupRows,
-  remainingLabel,
-  TrashBoard,
-} from "@/components/trash/TrashBoard";
+import { withShell } from "@/components/__tests__/shellFrame";
+import { toastRegion } from "@/components/__tests__/toastFrame";
+import { TrashBoard } from "@/components/trash/TrashBoard";
+import { remainingLabel, titleOf } from "@/components/trash/TrashRow";
 import { AppServerError } from "@/presentation/errorResponse";
 
 const mocks = vi.hoisted(() => ({
@@ -38,726 +31,818 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 vi.mock("@/components/trash/actions", () => mocks);
 
 afterEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 const NOW = new Date();
 const trashedAt = new Date(NOW.getTime() - 2 * 86_400_000);
-const expiresAt = new Date(NOW.getTime() + 12 * 86_400_000 + 3_600_000);
+const inDays = (days: number) =>
+  new Date(NOW.getTime() + (days - 1) * 86_400_000 + 3_600_000);
 
 const MEMO: TrashItemView = {
   kind: "memo",
   id: "m1",
-  excerpt: "昼に食べた店",
+  excerpt: "三条の川辺で夕方の光を撮る。",
   trashedAt,
-  expiresAt,
-};
-const DOC: TrashItemView = {
-  kind: "document",
-  id: "d1",
-  title: "2024年Q1レビュー",
-  topicId: "t9",
-  deletedWithTopic: false,
-  trashedAt,
-  expiresAt,
+  expiresAt: inDays(29),
 };
 const TOPIC: TrashItemView = {
   kind: "topic",
   id: "t1",
-  name: "旧サイト運用",
-  setDocumentIds: ["d2", "d3"],
+  name: "春の展示",
+  setDocumentIds: ["d1"],
+  firstSetDocumentTitle: "展示の記録",
   trashedAt,
-  expiresAt,
+  expiresAt: inDays(23),
 };
-const CHILD_A: TrashItemView = {
+const IN_SET: TrashItemView = {
+  kind: "document",
+  id: "d1",
+  title: "展示の記録",
+  topicId: "t1",
+  topic: { state: "trashed", name: "春の展示" },
+  deletedWithTopic: true,
+  trashedAt,
+  expiresAt: inDays(23),
+};
+const HOMELESS: TrashItemView = {
   kind: "document",
   id: "d2",
-  title: "ドメイン管理の手続き",
-  topicId: "t1",
-  deletedWithTopic: true,
+  title: "印刷の見積もり",
+  topicId: "t9",
+  topic: { state: "gone" },
+  deletedWithTopic: false,
   trashedAt,
-  expiresAt,
+  expiresAt: inDays(4),
 };
-const CHILD_B: TrashItemView = {
-  kind: "document",
-  id: "d3",
-  title: "サーバー移行",
-  topicId: "t1",
-  deletedWithTopic: true,
-  trashedAt,
-  expiresAt,
-};
-const ORPHAN: TrashItemView = {
-  kind: "document",
-  id: "d4",
-  title: "親が別ページ",
-  topicId: "t2",
-  deletedWithTopic: true,
-  trashedAt,
-  expiresAt,
-};
+const ALL = [MEMO, TOPIC, IN_SET, HOMELESS];
 
-function list(
+const list = (
   items: TrashItemView[],
   overrides: Partial<TrashListView> = {},
-): TrashListView {
-  return { items, totalCount: items.length, page: 1, limit: 100, ...overrides };
-}
+): TrashListView => ({
+  items,
+  totalCount: items.length,
+  retentionDays: 30,
+  page: 1,
+  limit: 100,
+  ...overrides,
+});
 
-// The board raises its successes as toasts, so it is drawn with the frame's
-// half of them: the provider and one region.
 async function draw(initial: TrashListView) {
-  return renderWithRouter(withToasts(<TrashBoard initial={initial} />), {
-    path: "/trash",
-  });
+  const rendered = await renderWithRouter(
+    withShell(<TrashBoard initial={initial} />),
+    { path: "/trash" },
+  );
+  // The reload answers with the same list: what the test sees move, the
+  // screen moved itself.
+  const invalidate = vi
+    .spyOn(rendered.router, "invalidate")
+    .mockResolvedValue();
+  return { ...rendered, invalidate };
 }
 
-/** The list item holding the row titled `title` (a nested one for a set's document). */
-const itemOf = (title: string) => {
-  const item = screen.getByText(title).closest("li");
-  if (item === null) throw new Error(`no list item around ${title}`);
-  return item;
-};
+function deferred() {
+  let resolve: (value: unknown) => void = () => {};
+  const promise = new Promise<unknown>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
+
+const offline = () =>
+  new AppServerError({
+    kind: "system",
+    code: "DATABASE_ERROR",
+    message: "x",
+    retryable: true,
+  });
+const notFound = (code: string) =>
+  new AppServerError({ kind: "notFound", code, message: "x" });
 
 const button = (name: string) =>
-  screen.getByRole("button", { name }) as HTMLButtonElement;
+  screen.getByRole<HTMLButtonElement>("button", { name });
+const press = (name: string) => fireEvent.click(button(name));
+const rows = () => screen.queryAllByRole("listitem");
+const texts = () => rows().map((row) => row.textContent);
+const rowOf = (item: TrashItemView) => {
+  const row = rows().find((candidate) =>
+    within(candidate).queryByText(titleOf(item)),
+  );
+  if (row === undefined) throw new Error(`no row of ${item.id}`);
+  return row;
+};
+const heading = () =>
+  screen.getByRole("heading", { level: 2, name: /項目|残り/ });
+const dialogOf = (name: string) => screen.findByRole("dialog", { name });
+const confirm = (dialog: HTMLElement, name: string) =>
+  fireEvent.click(within(dialog).getByRole("button", { name }));
+const toasted = (text: string) =>
+  waitFor(() => expect(toastRegion().textContent).toBe(text));
 
-/**
- * Escape on a native `<dialog>`, which jsdom does not implement: the
- * cancelable `cancel` event, and, unless it is refused, the close it asks
- * for. Answers whether the dialog refused it.
- */
-function pressEscape(dialog: HTMLDialogElement): boolean {
-  let refused = false;
-  act(() => {
-    refused = !dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
-    if (refused) return;
-    // jsdom has no `close()`; what closing is, to the page, is the attribute
-    // going away and the `close` event React listens for.
-    dialog.removeAttribute("open");
-    dialog.dispatchEvent(new Event("close"));
-  });
-  return refused;
-}
-
-describe("remainingLabel / groupRows", () => {
+describe("remainingLabel", () => {
   it("rounds the days up and says imminent past the deadline", () => {
-    expect(remainingLabel(expiresAt, NOW)).toBe("残り13日");
-    expect(remainingLabel(new Date(NOW.getTime() + 1), NOW)).toBe("残り1日");
-    expect(remainingLabel(new Date(NOW.getTime() - 1), NOW)).toBe(
-      "まもなく削除",
-    );
-  });
-
-  it("nests a set's documents under their topic and leaves the rest flat", () => {
-    const rows = groupRows([TOPIC, CHILD_A, MEMO, CHILD_B, ORPHAN, DOC]);
-    expect(rows.map((r) => `${r.item.kind}:${r.item.id}`)).toEqual([
-      "topic:t1",
-      "memo:m1",
-      "document:d4",
-      "document:d1",
-    ]);
-    expect(rows[0]?.children.map((c) => c.id)).toEqual(["d2", "d3"]);
+    const at = (ms: number) => new Date(NOW.getTime() + ms);
+    expect(remainingLabel(at(12 * 86_400_000 + 1), NOW)).toBe("残り 13日");
+    expect(remainingLabel(at(1), NOW)).toBe("残り 1日");
+    expect(remainingLabel(at(0), NOW)).toBe("まもなく削除");
+    expect(remainingLabel(at(-1), NOW)).toBe("まもなく削除");
   });
 });
 
-describe("TrashBoard", () => {
-  it("shows the one-sentence empty state with a bare 空にする disabled", async () => {
-    await draw(list([]));
-    const sentence = screen.getByText("ゴミ箱は空です");
-    expect(sentence.parentElement?.textContent).toBe("ゴミ箱は空です");
-    expect(screen.queryByRole("list", { name: "ゴミ箱の項目" })).toBeNull();
-    expect(button("空にする").disabled).toBe(true);
+describe("the list", () => {
+  it("draws each item with its kind, days left and how it stands to its topic", async () => {
+    await draw(list(ALL));
+    expect(heading().textContent).toBe("削除した項目");
+    expect(texts()).toEqual([
+      "メモ残り 29日三条の川辺で夕方の光を撮る。復元完全に削除",
+      "トピック残り 23日春の展示ドキュメント1件「展示の記録」復元完全に削除",
+      "ドキュメント残り 23日展示の記録「春の展示」と一緒に削除復元完全に削除",
+      "ドキュメント残り 4日印刷の見積もり元のトピックは完全に削除されています復元完全に削除",
+    ]);
+    expect(button("春の展示 を復元").textContent).toBe("復元");
+    expect(button("春の展示 を完全に削除").textContent).toBe("完全に削除");
     expect(
-      screen.getByText(
-        "ここにある項目は保持期限を過ぎると完全に削除されます。",
+      rows().map((row) =>
+        within(row).getByText(/^残り/).classList.contains("text-urgent"),
       ),
-    ).toBeTruthy();
-  });
-
-  it("draws every kind with its badge and days left only, the set as an indent under its topic, and icon buttons named by the row", async () => {
-    await draw(list([TOPIC, CHILD_A, CHILD_B, MEMO, DOC, ORPHAN]));
+    ).toEqual([false, false, false, true]);
+    expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
     expect(screen.queryByText("ゴミ箱は空です")).toBeNull();
-    expect(button("空にする（6）").disabled).toBe(false);
+  });
 
-    const memo = itemOf("昼に食べた店");
-    expect(within(memo).getByText("メモ")).toBeTruthy();
-    expect(within(memo).getByText("残り13日")).toBeTruthy();
-    expect(memo.querySelector("time")).toBeNull();
-    expect(memo.textContent).not.toContain("に削除");
-
-    const restore = within(memo).getByRole("button", {
-      name: "昼に食べた店 を復元",
-    });
-    expect(restore.textContent).toBe("");
-    expect(restore.querySelector("svg")?.getAttribute("data-icon")).toBe(
-      "restore",
+  it("counts a larger set, and says nothing of a topic without one or a lone document", async () => {
+    await draw(
+      list([
+        { ...TOPIC, setDocumentIds: ["d1", "d3"] },
+        {
+          ...TOPIC,
+          id: "t2",
+          name: "空のトピック",
+          setDocumentIds: [],
+          firstSetDocumentTitle: null,
+        },
+        {
+          ...IN_SET,
+          id: "d5",
+          title: "ひとりの文書",
+          deletedWithTopic: false,
+          topic: { state: "live", name: "京都の週末" },
+        },
+      ]),
     );
-    const hardDelete = within(memo).getByRole("button", {
-      name: "昼に食べた店 を完全に削除",
-    });
-    expect(hardDelete.textContent).toBe("");
-    expect(hardDelete.querySelector("svg")?.getAttribute("data-icon")).toBe(
-      "delete",
-    );
+    expect(texts()).toEqual([
+      "トピック残り 23日春の展示ドキュメント2件「展示の記録」ほか復元完全に削除",
+      "トピック残り 23日空のトピック復元完全に削除",
+      "ドキュメント残り 23日ひとりの文書復元完全に削除",
+    ]);
+  });
 
-    const topic = itemOf("旧サイト運用");
-    expect(within(topic).getByText("トピック")).toBeTruthy();
-    expect(within(topic).getAllByText("残り13日")).toHaveLength(1);
-    expect(topic.textContent).not.toContain("ドキュメント2件");
-    const children = within(topic).getByRole("list", {
-      name: "セットで削除されたドキュメント",
-    });
-    const child = itemOf("ドメイン管理の手続き");
-    expect(children.contains(child)).toBe(true);
-    expect(within(child).queryByText("残り13日")).toBeNull();
-    expect(within(child).queryByText("ドキュメント")).toBeNull();
+  it("says the trash is empty, for how long it keeps things, with 空にする out of reach", async () => {
+    await draw(list([], { retentionDays: 14 }));
+    expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
     expect(
-      within(child).getByRole("button", {
-        name: "ドメイン管理の手続き を復元",
-      }),
+      screen.getByText("削除した項目はここに14日間残ります。"),
     ).toBeTruthy();
-
-    const orphan = itemOf("親が別ページ");
-    expect(children.contains(orphan)).toBe(false);
-    expect(within(orphan).getByText("ドキュメント")).toBeTruthy();
-    expect(within(orphan).getByText("残り13日")).toBeTruthy();
-    expect(orphan.textContent).not.toContain("セットで削除");
-
-    expect(screen.queryByRole("button", { name: "もっと読む" })).toBeNull();
+    expect(button("空にする").disabled).toBe(true);
+    expect(rows()).toEqual([]);
   });
 
-  it("marks only the row being acted on busy, saying what is in flight in place of its days left", async () => {
-    let release: (value: unknown) => void = () => {};
-    mocks.restoreMemoFn.mockReturnValueOnce(
-      new Promise((resolve) => {
-        release = resolve;
-      }),
+  it("leads from the right column to the retention setting", async () => {
+    const { expectInternalHrefsToResolve } = await draw(
+      list(ALL, { retentionDays: 14 }),
     );
-    await draw(list([MEMO, DOC]));
-    fireEvent.click(button("昼に食べた店 を復元"));
-    const memo = itemOf("昼に食べた店");
-    await waitFor(() => expect(within(memo).getByText("復元中…")).toBeTruthy());
-    expect(within(memo).queryByText("残り13日")).toBeNull();
-    expect(memo.querySelector('[aria-busy="true"]')).not.toBeNull();
-    expect(button("昼に食べた店 を復元").disabled).toBe(true);
-    expect(button("昼に食べた店 を完全に削除").disabled).toBe(true);
-
-    const doc = itemOf("2024年Q1レビュー");
-    expect(within(doc).getByText("残り13日")).toBeTruthy();
-    expect(within(doc).queryByText("復元中…")).toBeNull();
-    expect(doc.querySelector("[aria-busy]")).toBeNull();
-    expect(button("2024年Q1レビュー を復元").disabled).toBe(false);
-
-    release({ memoId: "m1" });
-    await waitFor(() => expect(screen.queryByText("昼に食べた店")).toBeNull());
-  });
-
-  it("disables a set's documents while their topic is acted on, naming the action on the topic only", async () => {
-    let release: (value: unknown) => void = () => {};
-    mocks.restoreTopicFn.mockReturnValueOnce(
-      new Promise((resolve) => {
-        release = resolve;
-      }),
-    );
-    await draw(list([TOPIC, CHILD_A, MEMO]));
-    expect(button("ドメイン管理の手続き を復元").disabled).toBe(false);
-    fireEvent.click(button("旧サイト運用 を復元"));
-    const topic = itemOf("旧サイト運用");
-    await waitFor(() =>
-      expect(within(topic).getAllByText("復元中…")).toHaveLength(1),
-    );
-    expect(button("ドメイン管理の手続き を復元").disabled).toBe(true);
-    expect(button("ドメイン管理の手続き を完全に削除").disabled).toBe(true);
+    const rail = within(
+      screen.getByRole("complementary", { name: "補足" }),
+    ).getByRole("navigation", { name: "保持期間" });
     expect(
-      within(itemOf("ドメイン管理の手続き")).queryByText("復元中…"),
-    ).toBeNull();
-    expect(button("昼に食べた店 を復元").disabled).toBe(false);
-
-    release({ topicId: "t1", restoredDocumentIds: ["d2", "d3"] });
-    await waitFor(() => expect(screen.queryByText("旧サイト運用")).toBeNull());
-    expect(screen.queryByText("ドメイン管理の手続き")).toBeNull();
-    await waitFor(() =>
-      expect(toastRegion().textContent).toBe("トピックを復元しました"),
-    );
+      within(rail)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["14日間", "/settings/retention"],
+      ["設定で変更する", "/settings/retention"],
+    ]);
+    expectInternalHrefsToResolve();
   });
+});
 
-  it("restores a memo optimistically with a toast and nothing to press, and puts the row back with the error under it and a retry", async () => {
-    mocks.restoreMemoFn
-      .mockRejectedValueOnce(
-        new AppServerError({
-          kind: "system",
-          code: "DATABASE_ERROR",
-          message: "x",
-          retryable: true,
-        }),
-      )
-      .mockResolvedValueOnce({ memoId: "m1" });
-    const { router } = await draw(list([MEMO, DOC]));
-    const invalidate = vi.spyOn(router, "invalidate");
-    fireEvent.click(button("昼に食べた店 を復元"));
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("復元できませんでした");
-    const memo = itemOf("昼に食べた店");
-    expect(memo.contains(alert)).toBe(true);
-    // The row's line: its text column and its buttons side by side.
-    const line = within(memo)
-      .getByText("昼に食べた店")
-      .closest("div")?.parentElement;
-    expect(
-      line?.contains(within(memo).getByRole("button", { name: "リトライ" })),
-    ).toBe(false);
-    expect(line?.contains(button("昼に食べた店 を復元"))).toBe(true);
-    expect(within(itemOf("2024年Q1レビュー")).queryByRole("alert")).toBeNull();
+describe("restoring", () => {
+  it("keeps the row busy without its actions, then takes it out with a toast", async () => {
+    const answer = deferred();
+    mocks.restoreMemoFn.mockReturnValueOnce(answer.promise);
+    const { invalidate } = await draw(list(ALL));
+    button("三条の川辺で夕方の光を撮る。 を復元").focus();
+    press("三条の川辺で夕方の光を撮る。 を復元");
+    await waitFor(() =>
+      expect(rowOf(MEMO).textContent).toBe(
+        "メモ復元中…三条の川辺で夕方の光を撮る。",
+      ),
+    );
+    expect(rowOf(MEMO).getAttribute("aria-busy")).toBe("true");
+    expect(button("春の展示 を復元").disabled).toBe(false);
+    // Emptying now would race with it.
+    expect(button("空にする").disabled).toBe(true);
     expect(toastRegion().textContent).toBe("");
-
-    fireEvent.click(within(alert).getByRole("button", { name: "リトライ" }));
-    await waitFor(() => expect(screen.queryByText("昼に食べた店")).toBeNull());
-    await waitFor(() =>
-      expect(toastRegion().textContent).toBe("メモを復元しました"),
+    answer.resolve({ memoId: "m1" });
+    await toasted("元の位置に復元しました");
+    expect(rows()).toHaveLength(3);
+    expect(button("空にする").disabled).toBe(false);
+    expect(mocks.restoreMemoFn).toHaveBeenCalledWith({
+      data: { memoId: "m1" },
+    });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "削除した項目" }),
     );
-    expect(within(toastRegion()).queryAllByRole("link")).toEqual([]);
-    expect(within(toastRegion()).queryAllByRole("button")).toEqual([]);
-    expect(
-      screen.queryByRole("link", { name: "タイムラインで見る" }),
-    ).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(button("空にする（1）")).toBeTruthy();
-    expect(invalidate).toHaveBeenCalled();
   });
 
-  it("asks before a set restore — counting the set when its topic is loaded — and restores the whole set on confirmation", async () => {
+  it("brings a topic back with its set, whose rows wait for it", async () => {
+    const answer = deferred();
+    mocks.restoreTopicFn.mockReturnValueOnce(answer.promise);
+    await draw(list(ALL));
+    press("春の展示 を復元");
+    await waitFor(() =>
+      expect(button("展示の記録 を復元").disabled).toBe(true),
+    );
+    expect(button("展示の記録 を完全に削除").disabled).toBe(true);
+    expect(within(rowOf(IN_SET)).queryByText("復元中…")).toBeNull();
+    answer.resolve({ topicId: "t1", restoredDocumentIds: ["d1"] });
+    await toasted("元の位置に復元しました");
+    expect(texts().map((text) => text?.includes("春の展示"))).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it("tells a failure under its row, and 再試行 there tries again", async () => {
+    mocks.restoreMemoFn
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValueOnce({ memoId: "m1" });
+    await draw(list(ALL));
+    press("三条の川辺で夕方の光を撮る。 を復元");
+    const alert = await screen.findByRole("alert");
+    expect(rowOf(MEMO).contains(alert)).toBe(true);
+    expect(within(alert).getByText("復元できませんでした。")).toBeTruthy();
+    expect(within(rowOf(MEMO)).getByText("残り 29日")).toBeTruthy();
+    expect(toastRegion().textContent).toBe("");
+    confirm(alert, "再試行");
+    await toasted("元の位置に復元しました");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("carries two failures at once, each under its own row", async () => {
+    mocks.restoreMemoFn.mockRejectedValue(offline());
+    mocks.restoreTopicFn.mockResolvedValue("not an answer");
+    await draw(list(ALL));
+    press("三条の川辺で夕方の光を撮る。 を復元");
+    press("春の展示 を復元");
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    expect(within(rowOf(MEMO)).getByRole("alert")).toBeTruthy();
+    expect(within(rowOf(TOPIC)).getByRole("alert")).toBeTruthy();
+  });
+
+  it("asks before bringing the topic back with its document, and does both", async () => {
     mocks.restoreDocumentFn
       .mockResolvedValueOnce({
         result: "setRestoreConfirmationRequired",
-        documentId: "d2",
+        documentId: "d1",
         topicId: "t1",
-        topicName: "旧サイト運用",
+        topicName: "春の展示",
       })
       .mockResolvedValueOnce({
         result: "restored",
-        documentId: "d2",
+        documentId: "d1",
         restoredTopicId: "t1",
       });
-    await draw(list([TOPIC, CHILD_A, CHILD_B, MEMO]));
-    fireEvent.click(button("ドメイン管理の手続き を復元"));
-    const confirm = await screen.findByRole("dialog", {
-      name: "トピックごと復元しますか？",
-    });
+    await draw(list([...ALL, { ...IN_SET, id: "d3", title: "搬入の段取り" }]));
+    press("展示の記録 を復元");
+    const dialog = await dialogOf("トピックも一緒に復元しますか？");
     expect(
-      within(confirm).getByText(
-        "トピック「旧サイト運用」もゴミ箱にあります。トピックとそのドキュメント（2件）も一緒に復元されます。",
+      within(dialog).getByText(
+        "「展示の記録」を復元するには、元のトピック「春の展示」も復元する必要があります。",
       ),
     ).toBeTruthy();
-    fireEvent.click(
-      within(confirm).getByRole("button", { name: "トピックごと復元" }),
-    );
-    await waitFor(() => expect(screen.queryByText("旧サイト運用")).toBeNull());
-    expect(screen.queryByText("サーバー移行")).toBeNull();
-    expect(screen.getByText("昼に食べた店")).toBeTruthy();
-    expect(mocks.restoreDocumentFn).toHaveBeenLastCalledWith({
-      data: { documentId: "d2", confirmSetRestore: true },
-    });
-    await waitFor(() =>
-      expect(toastRegion().textContent).toBe("トピックごと復元しました"),
-    );
+    expect(rows()).toHaveLength(5);
+    expect(toastRegion().textContent).toBe("");
+    confirm(dialog, "一緒に復元");
+    await toasted("元の位置に復元しました");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocks.restoreDocumentFn.mock.calls.map(([input]) => input)).toEqual([
+      { data: { documentId: "d1" } },
+      { data: { documentId: "d1", confirmSetRestore: true } },
+    ]);
+    expect(rows()).toEqual([rowOf(MEMO), rowOf(HOMELESS)]);
   });
 
-  it("asks before a set restore without a count when the topic is not on the loaded page", async () => {
-    mocks.restoreDocumentFn.mockResolvedValueOnce({
+  it("leaves everything as it was when that is declined", async () => {
+    mocks.restoreDocumentFn.mockResolvedValue({
       result: "setRestoreConfirmationRequired",
-      documentId: "d4",
-      topicId: "t2",
-      topicName: "別ページのトピック",
-    });
-    await draw(list([ORPHAN]));
-    fireEvent.click(button("親が別ページ を復元"));
-    const confirm = await screen.findByRole("dialog", {
-      name: "トピックごと復元しますか？",
-    });
-    expect(
-      within(confirm).getByText(
-        "トピック「別ページのトピック」もゴミ箱にあります。トピックとそのドキュメントも一緒に復元されます。",
-      ),
-    ).toBeTruthy();
-    expect(confirm.textContent).not.toContain("件");
-  });
-
-  it("cancelling the set restore leaves everything in place", async () => {
-    mocks.restoreDocumentFn.mockResolvedValueOnce({
-      result: "setRestoreConfirmationRequired",
-      documentId: "d2",
+      documentId: "d1",
       topicId: "t1",
-      topicName: "旧サイト運用",
+      topicName: "春の展示",
     });
-    await draw(list([TOPIC, CHILD_A]));
-    fireEvent.click(button("ドメイン管理の手続き を復元"));
-    const confirm = await screen.findByRole("dialog");
-    fireEvent.click(
-      within(confirm).getByRole("button", { name: "キャンセル" }),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByText("ドメイン管理の手続き")).toBeTruthy();
+    const { invalidate } = await draw(list(ALL));
+    press("展示の記録 を復元");
+    confirm(await dialogOf("トピックも一緒に復元しますか？"), "キャンセル");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(rows()).toHaveLength(4);
+    expect(button("展示の記録 を復元").disabled).toBe(false);
     expect(mocks.restoreDocumentFn).toHaveBeenCalledTimes(1);
+    expect(invalidate).not.toHaveBeenCalled();
   });
 
-  it("asks for a destination when the topic is gone: an existing topic, or a new one; an unavailable choice is explained", async () => {
+  it("asks anew when the topic was erased while the confirmation stood", async () => {
     mocks.restoreDocumentFn
+      .mockResolvedValueOnce({
+        result: "setRestoreConfirmationRequired",
+        documentId: "d1",
+        topicId: "t1",
+        topicName: "春の展示",
+      })
       .mockResolvedValueOnce({
         result: "destinationSelectionRequired",
         documentId: "d1",
-      })
-      .mockRejectedValueOnce(
-        new AppServerError({
-          kind: "notFound",
-          code: "TOPIC_NOT_FOUND",
-          message: "x",
-        }),
-      )
-      .mockResolvedValueOnce({
-        result: "restored",
-        documentId: "d1",
-        restoredTopicId: "tNew",
       });
-    mocks.loadRestoreDestinationsFn.mockResolvedValue({
-      topics: [
-        { id: "tA", name: "読書メモ", status: "active" },
-        { id: "tB", name: "確定申告", status: "archived" },
-      ],
-    });
-    await draw(list([DOC, MEMO]));
-    fireEvent.click(button("2024年Q1レビュー を復元"));
-    const picker = await screen.findByRole("dialog", {
-      name: "復元先のトピック",
-    });
-    expect(
-      within(picker).getByText("元のトピックは完全に削除されています。"),
-    ).toBeTruthy();
-    const group = within(picker).getByRole("group", {
-      name: "復元先のトピック",
-    });
-    await waitFor(() =>
-      expect(within(group).getAllByRole("radio")).toHaveLength(3),
-    );
-    const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
-    expect(radios.map((radio) => radio.closest("label")?.textContent)).toEqual([
-      "読書メモ",
-      "確定申告（完了）",
-      "新しいトピックを作成",
-    ]);
-    expect(radios.map((radio) => radio.checked)).toEqual([true, false, false]);
-    expect(within(picker).queryByLabelText("トピック名")).toBeNull();
+    mocks.loadRestoreDestinationsFn.mockResolvedValue({ topics: [] });
+    await draw(list(ALL));
+    press("展示の記録 を復元");
+    confirm(await dialogOf("トピックも一緒に復元しますか？"), "一緒に復元");
+    expect(await dialogOf("復元先のトピック")).toBeTruthy();
+    expect(rows()).toHaveLength(4);
+    expect(toastRegion().textContent).toBe("");
+  });
+});
 
-    fireEvent.click(within(group).getByLabelText("確定申告（完了）"));
-    fireEvent.click(within(picker).getByRole("button", { name: "復元" }));
-    const alert = await within(picker).findByRole("alert");
-    expect(alert.textContent).toContain("そのトピックは選べません");
-    expect(
-      within(alert).getByRole("button", { name: "候補を読み直す" }),
-    ).toBeTruthy();
-    expect(mocks.restoreDocumentFn).toHaveBeenLastCalledWith({
+describe("choosing where a document without its topic goes", () => {
+  const TOPICS = [
+    { id: "tA", name: "京都の週末", status: "active" },
+    { id: "tB", name: "小さな本づくり", status: "archived" },
+  ];
+  beforeEach(() => {
+    mocks.restoreDocumentFn.mockResolvedValueOnce({
+      result: "destinationSelectionRequired",
+      documentId: "d2",
+    });
+    mocks.loadRestoreDestinationsFn.mockResolvedValue({ topics: TOPICS });
+  });
+  const open = async () => {
+    const drawn = await draw(list(ALL));
+    press("印刷の見積もり を復元");
+    const sheet = await dialogOf("復元先のトピック");
+    return { ...drawn, sheet };
+  };
+  const options = (sheet: HTMLElement) =>
+    within(sheet)
+      .queryAllByRole<HTMLInputElement>("radio")
+      .map((radio) => [radio.closest("label")?.textContent, radio.checked]);
+  const choose = async (sheet: HTMLElement, name: RegExp) =>
+    fireEvent.click(await within(sheet).findByLabelText(name));
+  const nameField = (sheet: HTMLElement) =>
+    within(sheet).getByRole<HTMLInputElement>("textbox", {
+      name: "トピック名",
+    });
+  const lastRequest = () => mocks.restoreDocumentFn.mock.lastCall?.[0];
+
+  it("offers the topics there are, completed ones too, and restores into the chosen one", async () => {
+    const { sheet } = await open();
+    await waitFor(() =>
+      expect(options(sheet)).toEqual([
+        ["京都の週末", true],
+        ["小さな本づくり　·　完了済み", false],
+        ["トピックを作成", false],
+      ]),
+    );
+    expect(within(sheet).queryByRole("textbox")).toBeNull();
+    await choose(sheet, /^小さな本づくり/);
+    const answer = deferred();
+    mocks.restoreDocumentFn.mockReturnValueOnce(answer.promise);
+    confirm(sheet, "ここに復元");
+    const busy = await within(sheet).findByRole<HTMLButtonElement>("button", {
+      name: "復元中…",
+    });
+    expect(busy.disabled).toBe(true);
+    // What is in flight is not left behind by Escape.
+    const cancel = new Event("cancel", { cancelable: true });
+    fireEvent(sheet, cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(sheet.isConnected).toBe(true);
+    answer.resolve({
+      result: "restored",
+      documentId: "d2",
+      restoredTopicId: null,
+    });
+    await toasted("復元しました");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(lastRequest()).toEqual({
       data: {
-        documentId: "d1",
+        documentId: "d2",
         destination: { kind: "existing", topicId: "tB" },
       },
     });
-
-    fireEvent.click(within(group).getByLabelText("新しいトピックを作成"));
-    fireEvent.change(within(picker).getByLabelText("トピック名"), {
-      target: { value: " 新しい置き場 " },
-    });
-    fireEvent.click(within(picker).getByRole("button", { name: "復元" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(mocks.restoreDocumentFn).toHaveBeenLastCalledWith({
-      data: {
-        documentId: "d1",
-        destination: { kind: "new", name: "新しい置き場", description: null },
-      },
-    });
-    expect(screen.queryByText("2024年Q1レビュー")).toBeNull();
-    await waitFor(() =>
-      expect(toastRegion().textContent).toBe("ドキュメントを復元しました"),
-    );
+    expect(rows()).toHaveLength(3);
   });
 
-  it("offers only a new topic when there is none to choose; a blank name is refused on its field, and a name error offers no candidate reload", async () => {
-    mocks.restoreDocumentFn
-      .mockResolvedValueOnce({
-        result: "destinationSelectionRequired",
-        documentId: "d1",
-      })
-      .mockRejectedValueOnce(
-        new AppServerError({
-          kind: "business",
-          code: "TOPIC_NAME_TOO_LONG",
-          message: "x",
-        }),
-      );
-    mocks.loadRestoreDestinationsFn.mockResolvedValue({ topics: [] });
-    await draw(list([DOC]));
-    fireEvent.click(button("2024年Q1レビュー を復元"));
-    const picker = await screen.findByRole("dialog");
-    const form = within(picker).getByRole("form", { name: "復元先のトピック" });
-    await waitFor(() =>
-      expect(
-        (
-          within(picker).getByLabelText(
-            "新しいトピックを作成",
-          ) as HTMLInputElement
-        ).checked,
-      ).toBe(true),
-    );
-    expect(within(picker).getAllByRole("radio")).toHaveLength(1);
-    const name = within(picker).getByLabelText(
-      "トピック名",
-    ) as HTMLInputElement;
-    fireEvent.change(name, { target: { value: "   " } });
-    fireEvent.submit(form);
-    const blank = within(picker).getByRole("alert");
-    expect(blank.textContent).toBe("トピック名を入力してください");
-    expect(name.getAttribute("aria-invalid")).toBe("true");
-    expect(name.getAttribute("aria-describedby")).toBe(blank.id);
+  it("restores into a new topic, refusing a blank or too long name with the input kept", async () => {
+    const { sheet } = await open();
+    await choose(sheet, /トピックを作成/);
+    const field = nameField(sheet);
+    fireEvent.change(field, { target: { value: "　 " } });
+    confirm(sheet, "作成して復元");
+    expect(
+      within(sheet).getByText("トピック名を入力してください"),
+    ).toBeTruthy();
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    const long = "あ".repeat(101);
+    fireEvent.change(field, { target: { value: long } });
+    expect(field.getAttribute("aria-invalid")).toBeNull();
+    confirm(sheet, "作成して復元");
+    expect(
+      within(sheet).getByText("トピック名は100文字以内で入力してください"),
+    ).toBeTruthy();
+    expect(field.value).toBe(long);
     expect(mocks.restoreDocumentFn).toHaveBeenCalledTimes(1);
 
-    fireEvent.change(name, { target: { value: "長すぎる名前" } });
-    expect(within(picker).queryByRole("alert")).toBeNull();
-    expect(name.hasAttribute("aria-invalid")).toBe(false);
-    fireEvent.submit(form);
-    const rejected = await within(picker).findByRole("alert");
-    expect(rejected.textContent).toBe(
-      "トピック名は100文字以内で入力してください",
-    );
-    expect(
-      within(picker).queryByRole("button", { name: "候補を読み直す" }),
-    ).toBeNull();
+    mocks.restoreDocumentFn.mockResolvedValueOnce({
+      result: "restored",
+      documentId: "d2",
+      restoredTopicId: "tNew",
+    });
+    // 100 characters, not 100 UTF-16 units.
+    const name = "𠮟".repeat(100);
+    fireEvent.change(field, { target: { value: ` ${name} ` } });
+    confirm(sheet, "作成して復元");
+    await toasted("復元しました");
+    expect(lastRequest()).toEqual({
+      data: {
+        documentId: "d2",
+        destination: { kind: "new", name, description: null },
+      },
+    });
   });
 
-  it("keeps the destination picker up when Escape is pressed mid-restore, and it stays usable afterwards", async () => {
-    let settle: (value: unknown) => void = () => {};
-    mocks.restoreDocumentFn
-      .mockResolvedValueOnce({
-        result: "destinationSelectionRequired",
-        documentId: "d1",
-      })
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          settle = resolve;
-        }),
-      );
-    mocks.loadRestoreDestinationsFn.mockResolvedValue({
-      topics: [{ id: "tA", name: "読書メモ", status: "active" }],
-    });
-    await draw(list([DOC]));
-    fireEvent.click(button("2024年Q1レビュー を復元"));
-    const picker = (await screen.findByRole("dialog", {
-      name: "復元先のトピック",
-    })) as HTMLDialogElement;
-    await waitFor(() =>
-      expect(within(picker).getAllByRole("radio")).toHaveLength(2),
-    );
-    fireEvent.click(within(picker).getByRole("button", { name: "復元" }));
-    await waitFor(() =>
-      expect(
-        within(picker).getByRole("button", { name: "復元中…" }),
-      ).toBeTruthy(),
-    );
-
-    // The dialog is the same element for as long as the restore runs, so a
-    // close it does not refuse is one it never comes back from.
-    expect(pressEscape(picker)).toBe(true);
-    expect(picker.hasAttribute("open")).toBe(true);
-    expect(screen.getByRole("dialog", { name: "復元先のトピック" })).toBe(
-      picker,
-    );
-
-    settle({ result: "destinationSelectionRequired", documentId: "d1" });
-    await waitFor(() =>
-      expect(within(picker).getByRole("button", { name: "復元" })).toBeTruthy(),
-    );
-    expect(within(picker).getAllByRole("radio")).toHaveLength(2);
-    // Once nothing is in flight, Escape closes it as it always did.
-    expect(pressEscape(picker)).toBe(false);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  });
-
-  it("confirms a hard delete — naming the set for a topic, not for a lone item — then removes the rows with a toast", async () => {
-    mocks.hardDeleteTrashItemFn.mockResolvedValue({ deleted: true });
-    await draw(list([TOPIC, CHILD_A, CHILD_B, MEMO]));
-    fireEvent.click(button("昼に食べた店 を完全に削除"));
-    const lone = await screen.findByRole("dialog", {
-      name: "完全に削除しますか？",
-    });
-    expect(
-      within(lone).getByText("履歴ごと消え、元に戻せません。").textContent,
-    ).toBe("履歴ごと消え、元に戻せません。");
-    fireEvent.click(within(lone).getByRole("button", { name: "キャンセル" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-    fireEvent.click(button("旧サイト運用 を完全に削除"));
-    const confirm = await screen.findByRole("dialog", {
-      name: "完全に削除しますか？",
-    });
-    expect(
-      within(confirm).getByText(
-        "履歴ごと消え、元に戻せません。このトピックのドキュメント（2件）も一緒に削除されます。",
-      ),
-    ).toBeTruthy();
-    fireEvent.click(
-      within(confirm).getByRole("button", { name: "完全に削除" }),
-    );
-    await waitFor(() => expect(screen.queryByText("旧サイト運用")).toBeNull());
-    expect(screen.queryByText("ドメイン管理の手続き")).toBeNull();
-    expect(mocks.hardDeleteTrashItemFn).toHaveBeenCalledWith({
-      data: { kind: "topic", id: "t1" },
-    });
-    expect(button("空にする（1）")).toBeTruthy();
-    await waitFor(() =>
-      expect(toastRegion().textContent).toBe("完全に削除しました"),
-    );
-  });
-
-  it("keeps the confirmation up while the trash empties, saying so on its button", async () => {
-    let release: (value: unknown) => void = () => {};
-    mocks.emptyTrashFn.mockReturnValueOnce(
-      new Promise((resolve) => {
-        release = resolve;
-      }),
-    );
-    await draw(list([MEMO, DOC]));
-    fireEvent.click(button("空にする（2）"));
-    const confirm = await screen.findByRole("dialog", {
-      name: "ゴミ箱を空にしますか？",
-    });
-    expect(
-      within(confirm).getByRole("button", { name: "空にする" }),
-    ).toBeTruthy();
-
-    fireEvent.click(within(confirm).getByRole("button", { name: "空にする" }));
-
-    const pending = await within(confirm).findByRole("button", {
-      name: "空にしています…",
-    });
-    expect((pending as HTMLButtonElement).disabled).toBe(true);
-    expect(
-      (
-        within(confirm).getByRole("button", {
-          name: "キャンセル",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-
-    release({ deletedCount: 2, failedCount: 0 });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() =>
-      expect(toastRegion().textContent).toBe("ゴミ箱を空にしました"),
-    );
-  });
-
-  it("empties on confirmation showing the count; a partial failure splits into a toast for what went and an alert with a retry for what stayed", async () => {
-    mocks.emptyTrashFn
-      .mockResolvedValueOnce({ deletedCount: 1, failedCount: 1 })
-      .mockResolvedValueOnce({ deletedCount: 1, failedCount: 0 });
-    await draw(list([MEMO, DOC]));
-    fireEvent.click(button("空にする（2）"));
-    const confirm = await screen.findByRole("dialog", {
-      name: "ゴミ箱を空にしますか？",
-    });
-    expect(
-      within(confirm).getByText(
-        "全件（2件）が完全に削除され、元に戻せません。",
-      ),
-    ).toBeTruthy();
-    fireEvent.click(within(confirm).getByRole("button", { name: "空にする" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("1件は削除できませんでした");
-    await waitFor(() =>
-      expect(toastRegion().textContent).toBe("1件を完全に削除しました"),
-    );
-    expect(toastRegion().textContent).not.toContain("削除できませんでした");
-
-    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
-    await waitFor(() =>
-      expect(toastRegion().textContent).toContain("ゴミ箱を空にしました"),
-    );
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(mocks.emptyTrashFn).toHaveBeenCalledTimes(2);
-  });
-
-  it("says a row that left the trash elsewhere is gone, drops it without a toast, and offers a reload", async () => {
-    mocks.hardDeleteTrashItemFn.mockRejectedValueOnce(
+  it("puts what the server refuses of the name on the field", async () => {
+    const { sheet } = await open();
+    await choose(sheet, /トピックを作成/);
+    fireEvent.change(nameField(sheet), { target: { value: "活版印刷" } });
+    mocks.restoreDocumentFn.mockRejectedValueOnce(
       new AppServerError({
-        kind: "notFound",
-        code: "TRASH_ITEM_NOT_FOUND",
+        kind: "business",
+        code: "TOPIC_NAME_MULTILINE",
         message: "x",
       }),
     );
-    const { router } = await draw(list([MEMO]));
-    fireEvent.click(button("昼に食べた店 を完全に削除"));
-    fireEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "完全に削除",
-      }),
-    );
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(
-      "「昼に食べた店」はゴミ箱に見つかりません。完全に削除されたか、別の画面で復元されています",
-    );
-    expect(alert.closest("li")).toBeNull();
+    confirm(sheet, "作成して復元");
     expect(
-      screen.queryByRole("button", { name: "昼に食べた店 を復元" }),
-    ).toBeNull();
-    expect(toastRegion().textContent).toBe("");
-    const invalidate = vi.spyOn(router, "invalidate");
-    fireEvent.click(
-      within(alert).getByRole("button", { name: "一覧を読み直す" }),
-    );
-    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      await within(sheet).findByText("トピック名に改行は使えません"),
+    ).toBeTruthy();
+    expect(nameField(sheet).getAttribute("aria-invalid")).toBe("true");
+    expect(nameField(sheet).value).toBe("活版印刷");
   });
 
-  it("loads the next page on もっと読む, showing the load in its place", async () => {
-    let release: (value: unknown) => void = () => {};
-    mocks.listTrashFn.mockReturnValueOnce(
-      new Promise((resolve) => {
-        release = resolve;
-      }),
-    );
-    await draw(list([MEMO], { totalCount: 2 }));
-    fireEvent.click(button("もっと読む"));
-    await waitFor(() => expect(screen.getByText("読み込み中")).toBeTruthy());
-    expect(screen.queryByRole("button", { name: "もっと読む" })).toBeNull();
-    release(list([DOC], { page: 2, totalCount: 2 }));
+  it("offers only a new one when there is no topic", async () => {
+    mocks.loadRestoreDestinationsFn.mockResolvedValue({ topics: [] });
+    const { sheet } = await open();
     await waitFor(() =>
-      expect(screen.getByText("2024年Q1レビュー")).toBeTruthy(),
+      expect(options(sheet)).toEqual([["トピックを作成", true]]),
     );
-    expect(mocks.listTrashFn).toHaveBeenCalledWith({
-      data: { page: 2, limit: 100 },
+    expect(nameField(sheet)).toBeTruthy();
+  });
+
+  it("reads the topics again when the chosen one is gone, keeping the document in the trash", async () => {
+    const { sheet } = await open();
+    await waitFor(() => expect(options(sheet)).toHaveLength(3));
+    mocks.restoreDocumentFn.mockRejectedValueOnce(notFound("TOPIC_NOT_FOUND"));
+    mocks.loadRestoreDestinationsFn.mockResolvedValue({
+      topics: TOPICS.slice(1),
     });
-    expect(screen.queryByRole("button", { name: "もっと読む" })).toBeNull();
-    expect(screen.queryByText("読み込み中")).toBeNull();
+    confirm(sheet, "ここに復元");
+    expect(
+      await within(sheet).findByText(
+        "選んだトピックが見つかりません。ほかのトピックを選んでください。",
+      ),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(options(sheet)).toEqual([
+        ["小さな本づくり　·　完了済み", true],
+        ["トピックを作成", false],
+      ]),
+    );
+    expect(rows()).toHaveLength(4);
+    await choose(sheet, /トピックを作成/);
+    expect(within(sheet).queryByRole("alert")).toBeNull();
   });
 
-  it("keeps the rows loaded so far when the next page fails, and retries it", async () => {
-    mocks.listTrashFn
-      .mockRejectedValueOnce(
-        new AppServerError({
-          kind: "system",
-          code: "DATABASE_ERROR",
-          message: "x",
-          retryable: true,
-        }),
-      )
-      .mockResolvedValueOnce(list([DOC], { page: 2, totalCount: 2 }));
-    await draw(list([MEMO], { totalCount: 2 }));
-    fireEvent.click(button("もっと読む"));
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("続きを読み込めませんでした");
-    expect(screen.getByText("昼に食べた店")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "もっと読む" })).toBeNull();
-    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
-    await waitFor(() =>
-      expect(screen.getByText("2024年Q1レビュー")).toBeTruthy(),
+  it("keeps the choice when the restore fails", async () => {
+    const { sheet } = await open();
+    await choose(sheet, /^小さな本づくり/);
+    mocks.restoreDocumentFn.mockRejectedValueOnce(offline());
+    confirm(sheet, "ここに復元");
+    expect(
+      await within(sheet).findByText("復元できませんでした。"),
+    ).toBeTruthy();
+    expect(options(sheet)[1]?.[1]).toBe(true);
+    expect(
+      within(sheet).getByRole<HTMLButtonElement>("button", {
+        name: "ここに復元",
+      }).disabled,
+    ).toBe(false);
+  });
+
+  it("closes over a document that left the trash meanwhile", async () => {
+    const { sheet } = await open();
+    await waitFor(() => expect(options(sheet)).toHaveLength(3));
+    mocks.restoreDocumentFn.mockRejectedValueOnce(
+      notFound("TRASH_ITEM_NOT_FOUND"),
     );
+    confirm(sheet, "ここに復元");
+    expect(
+      await screen.findByText("項目は別の画面で削除されました。"),
+    ).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("reads the topics again on 再試行 when they did not load", async () => {
+    mocks.loadRestoreDestinationsFn
+      .mockReset()
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValueOnce({ topics: TOPICS });
+    const { sheet } = await open();
+    const alert = await within(sheet).findByRole("alert");
+    expect(
+      within(alert).getByText("トピックを読み込めませんでした。"),
+    ).toBeTruthy();
+    expect(
+      within(sheet).getByRole<HTMLButtonElement>("button", {
+        name: "ここに復元",
+      }).disabled,
+    ).toBe(true);
+    confirm(alert, "再試行");
+    await waitFor(() => expect(options(sheet)).toHaveLength(3));
+    expect(within(sheet).queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("完全に削除", () => {
+  it.each([
+    [
+      "a memo",
+      MEMO,
+      "このメモを履歴も含めて完全に削除します。元に戻せません。",
+    ],
+    [
+      "a document",
+      HOMELESS,
+      "「印刷の見積もり」を、履歴も含めて完全に削除します。元に戻せません。",
+    ],
+    [
+      "a topic and its set",
+      TOPIC,
+      "「春の展示」と、その中のドキュメント1件を、履歴も含めて完全に削除します。元に戻せません。",
+    ],
+    [
+      "a topic without documents",
+      { ...TOPIC, setDocumentIds: [], firstSetDocumentTitle: null },
+      "「春の展示」を、履歴も含めて完全に削除します。元に戻せません。",
+    ],
+  ] as const)("names what goes for %s", async (_, item, sentence) => {
+    await draw(list([item]));
+    fireEvent.click(screen.getByRole("button", { name: /を完全に削除$/ }));
+    const dialog = await dialogOf("完全に削除しますか？");
+    expect(within(dialog).getByText(sentence)).toBeTruthy();
+    confirm(dialog, "キャンセル");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocks.hardDeleteTrashItemFn).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("erases a topic with its set, saying so on the row meanwhile", async () => {
+    const answer = deferred();
+    mocks.hardDeleteTrashItemFn.mockReturnValueOnce(answer.promise);
+    const { invalidate } = await draw(list(ALL));
+    press("春の展示 を完全に削除");
+    confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(within(rowOf(TOPIC)).getByText("削除中…")).toBeTruthy();
+    answer.resolve({ deleted: true });
+    await toasted("完全に削除しました");
+    expect(rows()).toEqual([rowOf(MEMO), rowOf(HOMELESS)]);
+    expect(mocks.hardDeleteTrashItemFn).toHaveBeenCalledWith({
+      data: { kind: "topic", id: "t1" },
+    });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a failure under its row, and does not ask again on 再試行", async () => {
+    mocks.hardDeleteTrashItemFn
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValueOnce({ deleted: true });
+    await draw(list([MEMO]));
+    fireEvent.click(screen.getByRole("button", { name: /を完全に削除$/ }));
+    confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
+    const alert = await screen.findByRole("alert");
+    expect(rowOf(MEMO).contains(alert)).toBe(true);
+    expect(
+      within(alert).getByText("完全に削除できませんでした。"),
+    ).toBeTruthy();
+    confirm(alert, "再試行");
+    await toasted("完全に削除しました");
+    expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
+  });
+
+  it("says above the list that an item had gone elsewhere, and 再試行 reads it again", async () => {
+    mocks.hardDeleteTrashItemFn.mockRejectedValueOnce(
+      notFound("TRASH_ITEM_NOT_FOUND"),
+    );
+    const { invalidate } = await draw(list(ALL));
+    press("印刷の見積もり を完全に削除");
+    confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByText("項目は別の画面で削除されました。"),
+    ).toBeTruthy();
+    expect(alert.closest("li")).toBeNull();
+    expect(rows()).toHaveLength(3);
+    expect(toastRegion().textContent).toBe("");
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    confirm(alert, "再試行");
+    expect(invalidate).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("空にする", () => {
+  const start = async () => {
+    press("空にする");
+    const dialog = await dialogOf("ゴミ箱の12件を完全に削除しますか？");
+    confirm(dialog, "完全に削除");
+  };
+
+  it("asks with the whole count, and does nothing when declined", async () => {
+    await draw(list(ALL, { totalCount: 12 }));
+    press("空にする");
+    const dialog = await dialogOf("ゴミ箱の12件を完全に削除しますか？");
+    expect(
+      within(dialog).getByText("履歴も削除され、元に戻せません。"),
+    ).toBeTruthy();
+    confirm(dialog, "キャンセル");
+    expect(mocks.emptyTrashFn).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(4);
+  });
+
+  it("holds every row while it runs, then says the trash is empty", async () => {
+    const answer = deferred();
+    mocks.emptyTrashFn.mockReturnValueOnce(answer.promise);
+    await draw(list(ALL, { totalCount: 12, limit: 4 }));
+    await start();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(button("削除中…").disabled).toBe(true);
+    for (const row of rows()) {
+      expect(within(row).getByText("削除中…")).toBeTruthy();
+      expect(within(row).queryByRole("button")).toBeNull();
+    }
+    expect(button("さらに表示").disabled).toBe(true);
+    answer.resolve({ deletedCount: 12, failedCount: 0 });
+    await toasted("ゴミ箱を空にしました");
+    expect(await screen.findByText("ゴミ箱は空です")).toBeTruthy();
+    expect(button("空にする").disabled).toBe(true);
+  });
+
+  it("keeps the count of what went and what stayed above the rest, and 再試行 goes on", async () => {
+    mocks.emptyTrashFn
+      .mockResolvedValueOnce({ deletedCount: 11, failedCount: 1 })
+      .mockResolvedValueOnce({ deletedCount: 1, failedCount: 0 });
+    await draw(list([MEMO], { totalCount: 12 }));
+    await start();
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByText(
+        "12件中11件を削除しました。残り1件は削除できませんでした。",
+      ),
+    ).toBeTruthy();
+    await toasted("11件を完全に削除しました");
+    expect(heading().textContent).toBe("残り 1件");
+    await waitFor(() => expect(button("空にする").disabled).toBe(false));
+    expect(rows()).toHaveLength(1);
+    confirm(alert, "再試行");
+    expect(await screen.findByText("ゴミ箱は空です")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mocks.emptyTrashFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("raises no toast when nothing could be erased, and drops the count once a row leaves", async () => {
+    mocks.emptyTrashFn.mockResolvedValueOnce({
+      deletedCount: 0,
+      failedCount: 12,
+    });
+    mocks.restoreMemoFn.mockResolvedValueOnce({ memoId: "m1" });
+    await draw(list(ALL, { totalCount: 12 }));
+    await start();
+    await screen.findByText(
+      "12件中0件を削除しました。残り12件は削除できませんでした。",
+    );
+    expect(toastRegion().textContent).toBe("");
+    await waitFor(() => expect(button("空にする").disabled).toBe(false));
+    press("三条の川辺で夕方の光を撮る。 を復元");
+    await toasted("元の位置に復元しました");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(heading().textContent).toBe("削除した項目");
+  });
+
+  it("keeps the list when the whole of it fails, with 再試行 above", async () => {
+    mocks.emptyTrashFn
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValueOnce({ deletedCount: 12, failedCount: 0 });
+    await draw(list(ALL, { totalCount: 12 }));
+    await start();
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByText("ゴミ箱を空にできませんでした。"),
+    ).toBeTruthy();
+    expect(rows()).toHaveLength(4);
+    expect(button("空にする").disabled).toBe(false);
+    confirm(alert, "再試行");
+    await toasted("ゴミ箱を空にしました");
+  });
+});
+
+describe("a fresh list from the server", () => {
+  it("replaces what this screen had worked out, but not the count of an emptying", async () => {
+    mocks.listTrashFn.mockResolvedValueOnce(
+      list([IN_SET, HOMELESS], { page: 2, totalCount: 4, limit: 2 }),
+    );
+    mocks.emptyTrashFn.mockResolvedValueOnce({
+      deletedCount: 3,
+      failedCount: 1,
+    });
+    let refresh: (next: TrashListView) => void = () => {};
+    function Loaded() {
+      const [initial, setInitial] = useState(
+        list([MEMO, TOPIC], { totalCount: 4, limit: 2 }),
+      );
+      refresh = setInitial;
+      return <TrashBoard initial={initial} />;
+    }
+    const { router } = await renderWithRouter(withShell(<Loaded />), {
+      path: "/trash",
+    });
+    vi.spyOn(router, "invalidate").mockImplementation(async () =>
+      refresh(list([HOMELESS], { limit: 2, retentionDays: 7 })),
+    );
+    press("さらに表示");
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    press("空にする");
+    confirm(await dialogOf("ゴミ箱の4件を完全に削除しますか？"), "完全に削除");
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rowOf(HOMELESS)).toBeTruthy();
+    expect(heading().textContent).toBe("残り 1件");
+    expect(
+      screen.getByText(
+        "4件中3件を削除しました。残り1件は削除できませんでした。",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "7日間" })).toBeTruthy();
+  });
+});
+
+describe("さらに表示", () => {
+  const first = () => list([MEMO, TOPIC], { totalCount: 4, limit: 2 });
+
+  it("adds the next page once each, and goes once everything is read", async () => {
+    const next = deferred();
+    mocks.listTrashFn.mockReturnValueOnce(next.promise);
+    await draw(first());
+    press("さらに表示");
+    expect(await screen.findByText("読み込み中…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+    expect(mocks.listTrashFn).toHaveBeenCalledWith({
+      data: { page: 2, limit: 2 },
+    });
+    // The first page moved on by one meanwhile: its last row comes again.
+    next.resolve(list([TOPIC, HOMELESS], { page: 2, totalCount: 4, limit: 2 }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(screen.queryByText("読み込み中…")).toBeNull();
+    expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+  });
+
+  it("offers 再試行 in the button's place, with the rows kept", async () => {
+    mocks.listTrashFn
+      .mockRejectedValueOnce(offline())
+      .mockResolvedValueOnce(
+        list([IN_SET, HOMELESS], { page: 2, totalCount: 5, limit: 2 }),
+      );
+    await draw(first());
+    press("さらに表示");
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByText("続きを読み込めませんでした。"),
+    ).toBeTruthy();
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+    confirm(alert, "再試行");
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(button("さらに表示").disabled).toBe(false);
   });
 });

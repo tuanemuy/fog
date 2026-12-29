@@ -47,6 +47,19 @@ export const hardDeleteTrashItemSchema = z.object({
 
 const isDate = (value: unknown): value is Date => value instanceof Date;
 
+function isOriginalTopic(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  switch (value.state) {
+    case "live":
+    case "trashed":
+      return typeof value.name === "string";
+    case "gone":
+      return true;
+    default:
+      return false;
+  }
+}
+
 function isTrashItem(value: unknown): boolean {
   if (!isRecord(value) || typeof value.id !== "string") return false;
   if (!isDate(value.trashedAt) || !isDate(value.expiresAt)) return false;
@@ -57,11 +70,15 @@ function isTrashItem(value: unknown): boolean {
       return (
         typeof value.title === "string" &&
         typeof value.topicId === "string" &&
+        isOriginalTopic(value.topic) &&
         typeof value.deletedWithTopic === "boolean"
       );
     case "topic":
       return (
-        typeof value.name === "string" && Array.isArray(value.setDocumentIds)
+        typeof value.name === "string" &&
+        Array.isArray(value.setDocumentIds) &&
+        (value.firstSetDocumentTitle === null ||
+          typeof value.firstSetDocumentTitle === "string")
       );
     default:
       return false;
@@ -74,6 +91,7 @@ export function isTrashList(value: unknown): value is TrashListView {
     Array.isArray(value.items) &&
     value.items.every(isTrashItem) &&
     typeof value.totalCount === "number" &&
+    typeof value.retentionDays === "number" &&
     typeof value.page === "number" &&
     typeof value.limit === "number"
   );
