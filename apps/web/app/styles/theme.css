@@ -12,7 +12,7 @@
    A text step carries its line height with it (`text-body` sets both), so a
    screen never pairs them by hand. Single-value sizes ride `--spacing-*` and
    max-widths ride `--container-*`. What no namespace can hold — the paddings
-   of several values `--pad-*`, the width `--border-mark` — stays out and is
+   of several values `--pad-*`, the widths `--border-*` — stays out and is
    consumed as `p-(--pad-btn)`. A token that is projected is consumed by its
    utility name, never as `(--token)` (`lint/designTokens.test.ts` holds both
    rules). */

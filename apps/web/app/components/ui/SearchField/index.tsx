@@ -6,7 +6,7 @@ import { IconButton } from "@/components/ui/IconButton";
 const KEYWORD_MAX = 500;
 
 const BOX_CLASS =
-  "flex items-center gap-md rounded-control bg-surface p-(--pad-search) has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus";
+  "flex items-center gap-md rounded-control bg-surface p-(--pad-search) has-[input:focus-visible]:inset-ring-(length:--border-field) has-[input:focus-visible]:inset-ring-dock has-[input:focus-visible]:outline-hidden";
 
 const INPUT_CLASS =
   "min-w-[0] flex-1 bg-transparent font-base text-field font-medium text-ink outline-none placeholder:text-muted";
@@ -30,8 +30,8 @@ export type SearchFieldProps = Readonly<{
 
 /**
  * The keyword field every screen searches from: the search screen, the
- * timeline's filter and the memo picker. The box is ringed while the input
- * has the focus; the × keeps its own ring.
+ * timeline's filter and the memo picker. The box has the text field's focus
+ * line while the input has the focus; the × keeps a ring of its own.
  */
 export function SearchField({
   label,

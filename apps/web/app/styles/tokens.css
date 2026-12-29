@@ -149,6 +149,8 @@
 
   /* 強調の線 — 位置を指定して開いたメモの下線 */
   --border-mark: 2px;
+  /* フォーカスのある入力欄の内側の線 */
+  --border-field: 1.5px;
 
   /* Icon */
   --icon-dock: 22px;

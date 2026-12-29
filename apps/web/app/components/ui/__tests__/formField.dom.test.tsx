@@ -81,7 +81,13 @@ describe("TextField", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "8文字以上で入力してください",
     );
-    expect(input.classList.contains("aria-invalid:outline-urgent")).toBe(true);
+    // Red only while the focus is elsewhere: the two lines never meet.
+    expect(
+      input.classList.contains("aria-invalid:not-focus-visible:outline-urgent"),
+    ).toBe(true);
+    expect(input.classList.contains("focus-visible:inset-ring-dock")).toBe(
+      true,
+    );
   });
 
   it("puts the error under the control and the helper under the label", () => {
