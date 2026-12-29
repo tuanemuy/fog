@@ -104,6 +104,7 @@
   --spacing-landing: var(--space-landing);
   --spacing-landing-lg: var(--space-landing-lg);
   --spacing-safe-top: var(--space-safe-top);
+  --spacing-safe-top-low: var(--space-safe-top-low);
   --spacing-safe-bottom: var(--space-safe-bottom);
   --spacing-safe-inset: var(--space-safe-inset);
   --spacing-safe-dock: var(--space-safe-dock);
@@ -138,6 +139,8 @@
   --spacing-auth-form: var(--size-auth-form);
   --spacing-auth-reset: var(--size-auth-reset);
   --spacing-auth-password: var(--size-auth-password);
+  --spacing-auth-done: var(--size-auth-done);
+  --spacing-auth-done-clear: var(--size-auth-done-clear);
   --spacing-auth-authorize: var(--size-auth-authorize);
   --spacing-auth-refused: var(--size-auth-refused);
   --spacing-auth-settled: var(--size-auth-settled);

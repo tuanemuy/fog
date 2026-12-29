@@ -104,6 +104,7 @@
     env(safe-area-inset-top, 0px) +
     var(--space-header-top)
   );
+  --space-safe-top-low: calc(var(--space-safe-top) + var(--space-2xl));
   --space-safe-bottom: max(
     var(--space-2xl),
     calc(env(safe-area-inset-bottom, 0px) + var(--space-md))
@@ -184,6 +185,8 @@
   --size-auth-form: 38.5rem;
   --size-auth-reset: 25rem;
   --size-auth-password: 22.5rem;
+  --size-auth-done: 40.5rem;
+  --size-auth-done-clear: 30.5rem;
   --size-auth-authorize: 36.5rem;
   --size-auth-refused: 16rem;
   --size-auth-settled: 14rem;

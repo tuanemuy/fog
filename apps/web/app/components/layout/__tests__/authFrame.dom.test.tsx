@@ -32,7 +32,7 @@ describe("AuthFrame", () => {
     expect(screen.queryByRole("button", { name: "メモを書く" })).toBeNull();
   });
 
-  it("draws the sentence closer under the title of a finished screen", () => {
+  it("draws the title closer to the lockup on a narrow screen, and the sentence closer under it, when there is more to fit", () => {
     const gapOf = (sentence: string) =>
       [...screen.getByText(sentence).classList].filter((name) =>
         name.startsWith("mt-"),
@@ -47,6 +47,10 @@ describe("AuthFrame", () => {
     );
     expect(gapOf("入力の前")).toEqual(["mt-xl"]);
     expect(gapOf("済んだあと")).toEqual(["mt-md"]);
+    const closedUp = (name: string) =>
+      screen.getByRole("heading", { name }).classList.contains("max-lg:-mt-xl");
+    expect(closedUp("ログイン")).toBe(false);
+    expect(closedUp("完了")).toBe(true);
   });
 
   it("leaves the page's heading to the screen", () => {

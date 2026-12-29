@@ -13,6 +13,9 @@ import { ToastProvider, ToastRegion } from "@/components/ui/Toast";
  * login, signup, the password reset and its done page, and AI client
  * authorization; the screen draws only what comes after the lockup.
  *
+ * On a narrow screen a screen marked `data-auth-low` starts further down, with
+ * the lockup: the password reset, which has less to fit.
+ *
  * It hosts the toasts, at the foot of the screen. It draws no heading: the
  * screen's `AuthTitle` is the page's `h1`, and a route error or 404 standing
  * in for the screen makes its sentence the `h1` instead
@@ -21,7 +24,7 @@ import { ToastProvider, ToastRegion } from "@/components/ui/Toast";
 export function AuthFrame({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <ToastProvider>
-      <main className="mx-auto flex min-h-dvh w-floating max-w-auth flex-col pt-safe-top pb-screen-end font-base text-ink lg:justify-center lg:pt-screen-end">
+      <main className="mx-auto flex min-h-dvh w-floating max-w-auth flex-col pt-safe-top pb-screen-end font-base text-ink max-lg:has-[[data-auth-low]]:pt-safe-top-low lg:justify-center lg:pt-screen-end">
         <div className="-ml-xs flex">
           <BrandLockup />
         </div>
@@ -41,7 +44,10 @@ export type AuthTitleProps = Readonly<{
   children: ReactNode;
   /** The sentence under the title. */
   lead?: ReactNode;
-  /** Draws the sentence close under the title: a screen that says it is done. */
+  /**
+   * Draws the title closer to the lockup on a narrow screen and the sentence
+   * closer under it: a screen with more to fit (a failure, lists to go over).
+   */
   dense?: boolean;
 }>;
 
@@ -56,7 +62,7 @@ export function AuthTitle({
     <>
       <h1
         id={id}
-        className="text-display font-medium text-balance break-keep supports-[word-break:auto-phrase]:[word-break:auto-phrase] wrap-anywhere"
+        className={`${dense ? "max-lg:-mt-xl " : ""}text-display font-medium text-balance break-keep supports-[word-break:auto-phrase]:[word-break:auto-phrase] wrap-anywhere`}
       >
         {children}
       </h1>
