@@ -31,6 +31,16 @@ describe("Markdown", () => {
     expect(task?.classList.contains(BULLET)).toBe(false);
   });
 
+  it("puts one step above every block of a document, whatever its size", () => {
+    draw("段落\n\n# 大\n\n### 小\n\n次の段落", "document");
+    for (const text of ["段落", "大", "小", "次の段落"]) {
+      expect(
+        screen.getByText(text).classList.contains("not-first:mt-lg"),
+        text,
+      ).toBe(true);
+    }
+  });
+
   it("gives a document's headings steps of their own and keeps a memo's at the text's", () => {
     draw("## 構成\n\n### 詳細\n\n本文", "memo");
     draw("# 週末の予定\n\n## 決めたこと\n\n### 理由", "document");

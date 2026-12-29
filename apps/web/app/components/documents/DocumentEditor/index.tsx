@@ -123,7 +123,10 @@ export function DocumentEditor({
                 className={TEXT_INPUT_CLASS}
               />
               {reason === "" ? (
-                <p id={noteId} className="text-meta font-regular text-muted">
+                <p
+                  id={noteId}
+                  className="mt-md text-meta font-regular text-muted"
+                >
                   未入力の場合は「手動編集」と記録されます。
                 </p>
               ) : null}

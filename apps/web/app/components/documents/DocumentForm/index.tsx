@@ -152,7 +152,7 @@ export function DocumentForm({
           <p className="text-meta font-regular text-muted wrap-anywhere">
             保存先　{topicName}
           </p>
-          <div className="mb-xs w-full lg:max-w-auth">
+          <div className="-mt-2xs mb-2xs w-full lg:mt-[0] lg:max-w-auth">
             <TextField
               label="タイトル"
               name="title"

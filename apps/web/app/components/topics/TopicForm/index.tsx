@@ -76,7 +76,7 @@ export function TopicForm({
     }
   };
 
-  const gap = inSheet ? "gap-md" : "gap-xl";
+  const gap = inSheet ? "gap-md" : "gap-lg";
   const confirm = (
     <Button
       variant="primary"
@@ -105,7 +105,9 @@ export function TopicForm({
           {error}
         </InlineAlert>
       )}
-      <div className={`flex w-full flex-col lg:max-w-auth ${gap}`}>
+      <div
+        className={`flex w-full flex-col lg:max-w-auth ${gap} ${inSheet ? "" : "pb-2xs"}`}
+      >
         <TextField
           ref={nameRef}
           label="トピック名"
@@ -119,23 +121,25 @@ export function TopicForm({
           readOnly={pending}
           error={name.refused ? BLANK_TOPIC_NAME_MESSAGE : null}
         />
-        <FormGroup label="説明（任意）" inSheet={inSheet}>
-          {(control) => (
-            <textarea
-              {...control}
-              name="description"
-              rows={1}
-              placeholder="傘をさして歩きたい場所。"
-              value={description}
-              onChange={(event) => {
-                setDescription(event.target.value);
-                name.ask();
-              }}
-              readOnly={pending}
-              className={`${inSheet ? SHEET_TEXT_INPUT_CLASS : TEXT_INPUT_CLASS} block resize-none field-sizing-content`}
-            />
-          )}
-        </FormGroup>
+        <div className={inSheet ? "" : "pt-2xs"}>
+          <FormGroup label="説明（任意）" inSheet={inSheet}>
+            {(control) => (
+              <textarea
+                {...control}
+                name="description"
+                rows={1}
+                placeholder="傘をさして歩きたい場所。"
+                value={description}
+                onChange={(event) => {
+                  setDescription(event.target.value);
+                  name.ask();
+                }}
+                readOnly={pending}
+                className={`${inSheet ? SHEET_TEXT_INPUT_CLASS : TEXT_INPUT_CLASS} block resize-none field-sizing-content`}
+              />
+            )}
+          </FormGroup>
+        </div>
       </div>
       {onCancel === undefined ? (
         confirm

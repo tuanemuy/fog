@@ -66,7 +66,7 @@ export async function DocumentFeed({
       <Link
         to="/topics/$topicId"
         params={{ topicId: document.topicId }}
-        className="inline-flex max-w-full items-center gap-sm rounded-sm text-control font-medium text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="flex w-fit max-w-full items-center gap-sm rounded-sm text-control font-medium text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <span className="flex shrink-0 text-ink">
           <Icon name="grid" size="lg" />
@@ -78,7 +78,7 @@ export async function DocumentFeed({
       </Link>
       <h2
         id={TITLE_ID}
-        className="mt-md text-display font-medium wrap-anywhere lg:mt-lg"
+        className="mt-lg text-display font-medium wrap-anywhere"
       >
         {document.title}
       </h2>

@@ -60,9 +60,9 @@ type Typesetting = Readonly<{
   block: string;
 }>;
 
-// Each element carries its own space above it (`not-first:`), never below.
-// `em` resolves against the element
-// that holds the margin, which is why these stay in `em`.
+// Each element carries its own space above it (`not-first:`), never below. In a
+// document it is one step whatever the size of the text under it; `em` would
+// give a heading more than a paragraph.
 const TYPESETTING = {
   memo: {
     root: "font-base text-body font-medium text-ink wrap-anywhere",
@@ -75,12 +75,12 @@ const TYPESETTING = {
   },
   document: {
     root: "font-base text-body font-medium text-ink wrap-anywhere",
-    paragraph: "whitespace-pre-wrap not-first:mt-[1.1em]",
-    majorHeading: "text-section font-medium not-first:mt-[1.1em]",
-    minorHeading: "text-label font-medium not-first:mt-[1.1em]",
+    paragraph: "whitespace-pre-wrap not-first:mt-lg",
+    majorHeading: "text-section font-medium not-first:mt-lg",
+    minorHeading: "text-label font-medium not-first:mt-lg",
     list: "not-first:mt-[0.8em]",
     orderedList: "list-decimal pl-xl not-first:mt-[0.8em]",
-    block: "not-first:mt-[1.1em]",
+    block: "not-first:mt-lg",
   },
 } as const satisfies Record<MarkdownVariant, Typesetting>;
 
