@@ -40,7 +40,9 @@ export function InlineAlert({ children, retry, action }: InlineAlertProps) {
         </button>
       )}
       {action === undefined ? null : (
-        <span className="shrink-0 whitespace-nowrap text-ink">{action}</span>
+        <span className="mr-md shrink-0 self-center whitespace-nowrap text-ink">
+          {action}
+        </span>
       )}
     </div>
   );

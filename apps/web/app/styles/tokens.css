@@ -118,6 +118,7 @@
   --pad-btn-sm: 0.65rem 1.125rem;
   --pad-chip: 0.5625rem 1rem;
   --pad-input: 0.925rem 0.875rem;
+  --pad-setting: 0.6875rem 1.1875rem 0.6875rem 0.8125rem;
   --pad-search: 0.95rem 1rem;
   --pad-dock: 0.09rem 0.3125rem;
   --pad-result: 1.125rem 1.125rem 1.4375rem;
@@ -169,6 +170,15 @@
   --size-bar-line: 0.75rem;
   --size-bar-line-w: 16.125rem;
   --size-submit: 5.125rem;
+
+  /* 認証の画面の本文の高さ（広い画面）。中央に置く画面が、エラーが出ても
+     動かないように、最初の状態の高さで場所を取る */
+  --size-auth-form: 38.5rem;
+  --size-auth-reset: 25rem;
+  --size-auth-password: 22.5rem;
+  --size-auth-authorize: 36.5rem;
+  --size-auth-refused: 16rem;
+  --size-auth-settled: 14rem;
 
   /* 本文欄の高さ */
   --size-editor-body: 9.75rem;

@@ -5,6 +5,8 @@ export type SkeletonCardsProps = Readonly<{
   asPageHeading?: boolean;
   /** How many: one in a picker, where the full four would not fit. */
   count?: 1 | 2 | 3 | 4;
+  /** One gap between the cards at every width, as the settings have it. */
+  even?: boolean;
 }>;
 
 const CARDS = ["1", "2", "3", "4"] as const;
@@ -16,10 +18,14 @@ const CARDS = ["1", "2", "3", "4"] as const;
 export function SkeletonCards({
   asPageHeading = false,
   count = 4,
+  even = false,
 }: SkeletonCardsProps) {
   return (
     <LoadingRegion asPageHeading={asPageHeading}>
-      <div className="flex flex-col gap-md lg:gap-xl" data-skeleton="">
+      <div
+        className={`flex flex-col ${even ? "gap-lg" : "gap-md lg:gap-xl"}`}
+        data-skeleton=""
+      >
         {CARDS.slice(0, count).map((card) => (
           <div
             key={card}

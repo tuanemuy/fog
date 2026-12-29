@@ -129,6 +129,12 @@
   --spacing-bar-line: var(--size-bar-line);
   --spacing-bar-line-w: var(--size-bar-line-w);
   --spacing-submit: var(--size-submit);
+  --spacing-auth-form: var(--size-auth-form);
+  --spacing-auth-reset: var(--size-auth-reset);
+  --spacing-auth-password: var(--size-auth-password);
+  --spacing-auth-authorize: var(--size-auth-authorize);
+  --spacing-auth-refused: var(--size-auth-refused);
+  --spacing-auth-settled: var(--size-auth-settled);
   --spacing-editor-body: var(--size-editor-body);
   --spacing-document-body: var(--size-document-body);
   --spacing-sidebar: var(--width-sidebar);
