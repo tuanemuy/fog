@@ -38,6 +38,9 @@ export type RestoreDestinationSheetProps = Readonly<{
   onClose: () => void;
 }>;
 
+/** Why the document stayed in the trash; asking again helps unless the choice was at fault. */
+type Refusal = Readonly<{ message: string; retryable: boolean }>;
+
 /** The value of 「トピックを作成」; every other one is a topic id. */
 const NEW_TOPIC = "";
 
@@ -67,7 +70,7 @@ export function RestoreDestinationSheet({
   const [choice, setChoice] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Refusal | null>(null);
   const [pending, setPending] = useState(false);
   const form = useFocusKept<HTMLFormElement>(pending);
   const nameField = useRef<HTMLInputElement>(null);
@@ -118,14 +121,19 @@ export function RestoreDestinationSheet({
     } catch (failure) {
       const { kind } = toDisplayError(failure);
       if (kind === "notFound") {
-        setError(
-          "選んだトピックが見つかりません。ほかのトピックを選んでください。",
-        );
+        setError({
+          message:
+            "選んだトピックが見つかりません。ほかのトピックを選んでください。",
+          retryable: false,
+        });
         void read();
       } else if (kind === "business" && choice === NEW_TOPIC) {
         setNameError(displayFailure(failure, WHAT_FAILED));
       } else {
-        setError(displayFailure(failure, WHAT_FAILED));
+        setError({
+          message: displayFailure(failure, WHAT_FAILED),
+          retryable: true,
+        });
       }
     } finally {
       setPending(false);
@@ -146,7 +154,17 @@ export function RestoreDestinationSheet({
           void submit();
         }}
       >
-        {error === null ? null : <InlineAlert>{error}</InlineAlert>}
+        {error === null ? null : (
+          <InlineAlert
+            retry={
+              error.retryable
+                ? { label: "再試行", onRetry: () => void submit() }
+                : undefined
+            }
+          >
+            {error.message}
+          </InlineAlert>
+        )}
         {loadError !== null ? (
           <InlineAlert retry={{ label: "再試行", onRetry: () => void read() }}>
             {loadError}

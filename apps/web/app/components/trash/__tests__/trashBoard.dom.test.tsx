@@ -117,6 +117,8 @@ const offline = () =>
     message: "x",
     retryable: true,
   });
+const VANISHED = "項目は別の画面で復元されたか、完全に削除されました。";
+
 const notFound = (code: string) =>
   new AppServerError({ kind: "notFound", code, message: "x" });
 
@@ -363,6 +365,22 @@ describe("restoring", () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
+  it("says the document may be back already when its topic was restored elsewhere", async () => {
+    mocks.restoreDocumentFn
+      .mockResolvedValueOnce({
+        result: "setRestoreConfirmationRequired",
+        documentId: "d1",
+        topicId: "t1",
+        topicName: "春の展示",
+      })
+      .mockRejectedValueOnce(notFound("TRASH_ITEM_NOT_FOUND"));
+    await draw(list(ALL));
+    press("展示の記録 を復元");
+    confirm(await dialogOf("トピックも一緒に復元しますか？"), "一緒に復元");
+    expect(await screen.findByText(VANISHED)).toBeTruthy();
+    expect(toastRegion().textContent).toBe("");
+  });
+
   it("asks anew when the topic was erased while the confirmation stood", async () => {
     mocks.restoreDocumentFn
       .mockResolvedValueOnce({
@@ -532,6 +550,8 @@ describe("choosing where a document without its topic goes", () => {
         "選んだトピックが見つかりません。ほかのトピックを選んでください。",
       ),
     ).toBeTruthy();
+    // The same request would only be refused again.
+    expect(within(sheet).queryByRole("button", { name: "再試行" })).toBeNull();
     await waitFor(() =>
       expect(options(sheet)).toEqual([
         ["小さな本づくり　·　完了済み", true],
@@ -561,6 +581,50 @@ describe("choosing where a document without its topic goes", () => {
     ).toBe(false);
   });
 
+  it("restores into the same new topic on 再試行", async () => {
+    const { sheet } = await open();
+    await choose(sheet, /トピックを作成/);
+    fireEvent.change(nameField(sheet), { target: { value: "活版印刷" } });
+    mocks.restoreDocumentFn.mockRejectedValueOnce(offline());
+    confirm(sheet, "作成して復元");
+    const retry = async () => {
+      const again = await within(sheet).findByRole("button", {
+        name: "再試行",
+      });
+      again.focus();
+      fireEvent.click(again);
+    };
+    mocks.restoreDocumentFn.mockRejectedValueOnce(offline());
+    await retry();
+    await waitFor(() =>
+      expect(mocks.restoreDocumentFn).toHaveBeenCalledTimes(3),
+    );
+    await waitFor(() =>
+      expect(sheet.contains(document.activeElement)).toBe(true),
+    );
+    const answer = deferred();
+    mocks.restoreDocumentFn.mockReturnValueOnce(answer.promise);
+    await retry();
+    expect(
+      await within(sheet).findByRole("button", { name: "復元中…" }),
+    ).toBeTruthy();
+    expect(within(sheet).queryByRole("alert")).toBeNull();
+    answer.resolve({
+      result: "restored",
+      documentId: "d2",
+      restoredTopicId: null,
+    });
+    await toasted("復元しました");
+    expect(mocks.restoreDocumentFn).toHaveBeenCalledTimes(4);
+    expect(lastRequest()).toEqual({
+      data: {
+        documentId: "d2",
+        destination: { kind: "new", name: "活版印刷", description: null },
+      },
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("closes over a document that left the trash meanwhile", async () => {
     const { sheet } = await open();
     await waitFor(() => expect(options(sheet)).toHaveLength(3));
@@ -568,9 +632,7 @@ describe("choosing where a document without its topic goes", () => {
       notFound("TRASH_ITEM_NOT_FOUND"),
     );
     confirm(sheet, "ここに復元");
-    expect(
-      await screen.findByText("項目は別の画面で削除されました。"),
-    ).toBeTruthy();
+    expect(await screen.findByText(VANISHED)).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(rows()).toHaveLength(3);
   });
@@ -671,9 +733,7 @@ describe("完全に削除", () => {
     press("印刷の見積もり を完全に削除");
     confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
     const alert = await screen.findByRole("alert");
-    expect(
-      within(alert).getByText("項目は別の画面で削除されました。"),
-    ).toBeTruthy();
+    expect(within(alert).getByText(VANISHED)).toBeTruthy();
     expect(alert.closest("li")).toBeNull();
     expect(rows()).toHaveLength(3);
     expect(toastRegion().textContent).toBe("");

@@ -168,10 +168,11 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
     setNotice(null);
   };
 
+  // The answer is the same for a restored item and an erased one.
   const vanished = (item: TrashItemView) => {
     drop([keyOf(item)]);
     setNotice({
-      message: "項目は別の画面で削除されました。",
+      message: "項目は別の画面で復元されたか、完全に削除されました。",
       retry: () => {
         focusList();
         setNotice(null);
