@@ -91,7 +91,7 @@ export function Dialog({
     return () => {
       const element = opener.current;
       if (element instanceof HTMLElement && element.isConnected) {
-        element.focus();
+        element.focus({ preventScroll: true });
       }
     };
   }, []);

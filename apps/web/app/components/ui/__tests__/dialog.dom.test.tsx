@@ -146,9 +146,12 @@ describe("Dialog", () => {
     fireEvent.click(opener);
     const close = screen.getByRole("button", { name: "閉じる" });
     close.focus();
+    const focused = vi.spyOn(opener, "focus");
     fireEvent.click(close);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
+    // Where the reader had scrolled to is not the dialog's to change.
+    expect(focused).toHaveBeenLastCalledWith({ preventScroll: true });
   });
 });
 
