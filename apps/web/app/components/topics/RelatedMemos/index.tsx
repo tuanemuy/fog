@@ -31,15 +31,20 @@ export function RelatedMemos({
   }, [router]);
   if (memos.length === 0) return null;
   return (
-    <section ref={section} id={RELATED_MEMOS_ID} aria-labelledby={HEADING_ID}>
+    <section
+      ref={section}
+      id={RELATED_MEMOS_ID}
+      aria-labelledby={HEADING_ID}
+      className="pt-xs"
+    >
       <SectionHeading id={HEADING_ID}>関連メモ</SectionHeading>
-      <ul className="font-base">
+      <ul className="mt-lg flex flex-col gap-lg font-base">
         {memos.map((memo) =>
           memo.deleted ? (
             <li
               key={memo.memoId}
               aria-disabled="true"
-              className="pt-lg text-control font-medium text-muted"
+              className="text-meta font-regular text-muted"
             >
               削除済みのメモ
             </li>
@@ -48,11 +53,11 @@ export function RelatedMemos({
               <Link
                 to="/"
                 search={{ memo: memo.memoId }}
-                className="block border-b border-line py-lg text-ink transition-colors hover:text-muted focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-focus"
+                className="block border-b border-line pt-xs pb-lg text-ink transition-colors hover:text-muted focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-focus"
               >
                 <time
                   dateTime={memo.postedAt.toISOString()}
-                  className="block text-label font-semibold tracking-latin"
+                  className="flex min-h-line-sm items-center text-label font-semibold tracking-latin"
                 >
                   {formatDateTime(memo.postedAt, today)}
                 </time>

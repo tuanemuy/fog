@@ -133,11 +133,15 @@ describe("TopicDetail: 完了", () => {
     const update = deferred<unknown>();
     mocks.updateTopicFn.mockReturnValueOnce(update.promise);
     const { invalidate } = await draw();
-    fireEvent.click(screen.getByRole("button", { name: "完了にする" }));
+    const toggle = screen.getByRole("button", { name: "完了にする" });
+    toggle.focus();
+    fireEvent.click(toggle);
     const undo = (await screen.findByRole("button", {
       name: "進行中に戻す",
     })) as HTMLButtonElement;
-    expect(undo.disabled).toBe(true);
+    expect(undo.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(undo);
+    fireEvent.click(undo);
     expect(mocks.updateTopicFn).toHaveBeenCalledExactlyOnceWith({
       data: { topicId: "t1", archived: true },
     });
@@ -146,7 +150,9 @@ describe("TopicDetail: 完了", () => {
       topicView("t1", "読書メモ", { status: "archived", version: 1 }),
     );
     await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(undo.disabled).toBe(false));
+    await waitFor(() =>
+      expect(undo.getAttribute("aria-disabled")).toBe("false"),
+    );
     expect(undo.textContent).toBe("進行中に戻す");
 
     mocks.updateTopicFn.mockResolvedValueOnce(
@@ -263,10 +269,14 @@ describe("TopicDetail: edit", () => {
     fireEvent.click(editButton());
     const { form, name } = editForm();
     fireEvent.change(name, { target: { value: "後" } });
+    name.focus();
     fireEvent.submit(form);
+    // What a browser does to the focus of a button once it is disabled.
+    name.blur();
     const alert = await within(form).findByRole("alert");
     expect(alert.textContent).toBe("保存できませんでした。再試行");
     expect(form.firstElementChild).toBe(alert);
+    expect(document.activeElement).toBe(form);
     expect(name.value).toBe("後");
     expect(title()).toBe("読書メモ");
   });

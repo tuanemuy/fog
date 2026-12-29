@@ -447,9 +447,16 @@ describe("TopicList: delete", () => {
     expect(other?.contains(alert)).toBe(false);
     expect(toastsShown()).toEqual([]);
 
-    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    const retry = within(alert).getByRole("button", { name: "再試行" });
+    retry.focus();
+    fireEvent.click(retry);
     await waitFor(() => expect(mocks.trashTopicFn).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(cardNames()).toEqual(["隣"]));
     expect(screen.queryByRole("alert")).toBeNull();
+    // Both the retry and its card are gone: the keyboard goes on from the list.
+    await waitFor(() =>
+      expect(document.activeElement?.contains(other ?? null)).toBe(true),
+    );
+    expect(document.activeElement).not.toBe(document.body);
   });
 });

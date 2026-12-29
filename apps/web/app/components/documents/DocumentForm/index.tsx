@@ -7,6 +7,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { useFocusKept } from "@/components/auth/useFocusKept";
+import { KnowledgeBody } from "@/components/knowledge/KnowledgeBody";
 import { useRequiredText } from "@/components/knowledge/useRequiredText";
 import { HeaderBar } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -70,6 +72,8 @@ export function DocumentForm({
   const locked = useRef(false);
   const pending = phase === "pending";
 
+  const form = useFocusKept<HTMLFormElement>(pending);
+
   const submit = async () => {
     if (locked.current || title.missing) return;
     locked.current = true;
@@ -94,7 +98,7 @@ export function DocumentForm({
     if (refusals > 0) head.current?.scrollIntoView?.({ block: "nearest" });
   }, [refusals]);
 
-  const confirm = (variant: "primary" | "primary-sm") => (
+  const confirm = (variant: "primary" | "primary-pill") => (
     <Button
       variant={variant}
       type="submit"
@@ -107,10 +111,12 @@ export function DocumentForm({
   const drawsHeader = pageTitle !== undefined;
   return (
     <form
+      ref={form}
+      tabIndex={-1}
       noValidate
       aria-label={label}
       aria-busy={pending}
-      className="font-base"
+      className="flex flex-1 flex-col font-base outline-none"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         void submit();
@@ -118,63 +124,65 @@ export function DocumentForm({
     >
       {drawsHeader ? (
         <HeaderBar>
-          <span className="flex lg:hidden">
-            <Button variant="text" disabled={pending} onClick={onCancel}>
+          <span className="flex pl-sm lg:hidden">
+            <Button variant="text-strong" disabled={pending} onClick={onCancel}>
               キャンセル
             </Button>
           </span>
           <h1 className="min-w-[0] text-body font-medium lg:text-display">
             {pageTitle}
           </h1>
-          <span className="flex lg:hidden">{confirm("primary-sm")}</span>
+          <span className="flex lg:hidden">{confirm("primary-pill")}</span>
         </HeaderBar>
       ) : null}
-      <div className="flex flex-col gap-xl">
-        {hasHead ? (
-          <div ref={head} className="flex flex-col gap-md">
-            {notice}
-            {error === null ? null : (
-              <InlineAlert
-                retry={{ label: "再試行", onRetry: () => void submit() }}
-              >
-                {error}
-              </InlineAlert>
-            )}
+      <KnowledgeBody>
+        <div className="flex flex-1 flex-col gap-lg">
+          {hasHead ? (
+            <div ref={head} className="flex flex-col gap-md">
+              {notice}
+              {error === null ? null : (
+                <InlineAlert
+                  retry={{ label: "再試行", onRetry: () => void submit() }}
+                >
+                  {error}
+                </InlineAlert>
+              )}
+            </div>
+          ) : null}
+          <p className="text-meta font-regular text-muted wrap-anywhere">
+            保存先　{topicName}
+          </p>
+          <div className="mb-xs w-full lg:max-w-auth">
+            <TextField
+              label="タイトル"
+              name="title"
+              autoComplete="off"
+              value={title.value}
+              onChange={(event) => title.change(event.target.value)}
+              onKeyDown={title.onKeyDown}
+              readOnly={pending}
+              error={title.refused ? blankFieldMessage("documentTitle") : null}
+            />
           </div>
-        ) : null}
-        <p className="text-body font-medium text-muted wrap-anywhere">
-          保存先　{topicName}
-        </p>
-        <div className="w-full lg:max-w-auth">
-          <TextField
-            label="タイトル"
-            name="title"
-            autoComplete="off"
-            value={title.value}
-            onChange={(event) => title.change(event.target.value)}
-            onKeyDown={title.onKeyDown}
+          <BodyField
+            value={body}
+            onChange={(next) => {
+              setBody(next);
+              title.ask();
+            }}
             readOnly={pending}
-            error={title.refused ? blankFieldMessage("documentTitle") : null}
           />
+          {children}
+          <div
+            className={`mt-auto grid-cols-2 gap-md pt-sm lg:pb-sm ${drawsHeader ? "hidden lg:grid" : "grid"}`}
+          >
+            <Button variant="secondary" disabled={pending} onClick={onCancel}>
+              キャンセル
+            </Button>
+            {confirm("primary")}
+          </div>
         </div>
-        <BodyField
-          value={body}
-          onChange={(next) => {
-            setBody(next);
-            title.ask();
-          }}
-          readOnly={pending}
-        />
-        {children}
-        <div
-          className={`mt-lg grid-cols-2 gap-md ${drawsHeader ? "hidden lg:grid" : "grid"}`}
-        >
-          <Button variant="secondary" disabled={pending} onClick={onCancel}>
-            キャンセル
-          </Button>
-          {confirm("primary")}
-        </div>
-      </div>
+      </KnowledgeBody>
     </form>
   );
 }

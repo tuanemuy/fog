@@ -7,12 +7,13 @@ import type {
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useOptimistic, useState, useTransition } from "react";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { HeaderActions } from "@/components/layout/ShellSlots";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { ResultCard } from "@/components/ui/ResultCard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
 import { displayFailure } from "@/presentation/errorDisplay";
@@ -95,6 +96,10 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
   const active = shown.filter((topic) => topic.status === "active");
   const done = shown.filter((topic) => topic.status === "archived");
 
+  // A deleted card takes the focus with it, and so does the alert its own
+  // retry dismissed.
+  const list = useFocusKept<HTMLDivElement>(deleting, deleteFailure);
+
   const createTopic = async (draft: TopicDraft) => {
     const topic = readServerFnResult(
       await create({ data: draft }),
@@ -169,7 +174,12 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
 
   const openCreate = () => setSheet({ kind: "create" });
   return (
-    <div className="flex flex-col gap-2xl font-base" aria-busy={deleting}>
+    <div
+      ref={list}
+      tabIndex={-1}
+      className="flex flex-col gap-2xl pt-md font-base outline-none lg:pt-xs"
+      aria-busy={deleting}
+    >
       <HeaderActions>
         <span className="flex lg:hidden">
           <IconButtonLink
@@ -198,17 +208,16 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
         )}
       </HeaderActions>
       {shown.length === 0 ? (
-        <Card>
-          <p className="text-card font-medium">トピックはまだありません</p>
-          <p className="mt-sm text-body font-medium text-muted">
-            最初のテーマを決めましょう。
-          </p>
-          <div className="mt-3xl flex flex-col">
-            <Button variant="primary" onClick={openCreate}>
+        <ResultCard
+          wide
+          title="トピックはまだありません"
+          description="最初のテーマを決めましょう。"
+          action={
+            <Button variant="primary-lg" onClick={openCreate}>
               トピックを作成
             </Button>
-          </div>
-        </Card>
+          }
+        />
       ) : null}
       {active.length === 0 ? null : (
         <section aria-labelledby={activeId}>
@@ -219,7 +228,7 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
         </section>
       )}
       {done.length === 0 ? null : (
-        <section aria-labelledby={doneId}>
+        <section aria-labelledby={doneId} className="pt-xs">
           <SectionHeading
             id={doneId}
             mark="done"

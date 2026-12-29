@@ -3,6 +3,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, useTransition } from "react";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { HeaderActions } from "@/components/layout/ShellSlots";
 import {
   ActionMenu,
@@ -33,6 +34,8 @@ export function DocumentActions({
   const [confirming, setConfirming] = useState(false);
   const [deleting, startDelete] = useTransition();
   const [error, setError] = useState<string | null>(null);
+
+  const notice = useFocusKept<HTMLDivElement>(deleting, error);
 
   const runDelete = () => {
     setError(null);
@@ -98,13 +101,15 @@ export function DocumentActions({
           </ActionMenuItem>
         </ActionMenu>
       </HeaderActions>
-      {error === null ? null : (
-        <div className="mb-xl">
-          <InlineAlert retry={{ label: "再試行", onRetry: runDelete }}>
-            {error}
-          </InlineAlert>
-        </div>
-      )}
+      <div ref={notice} tabIndex={-1} className="outline-none">
+        {error === null ? null : (
+          <div className="-mt-sm pb-2xl">
+            <InlineAlert retry={{ label: "再試行", onRetry: runDelete }}>
+              {error}
+            </InlineAlert>
+          </div>
+        )}
+      </div>
       <ConfirmDialog
         open={confirming}
         title={`「${title}」をゴミ箱に移動しますか？`}

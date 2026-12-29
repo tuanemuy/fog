@@ -158,7 +158,7 @@ describe("DocumentFeed", () => {
     const section = screen.getByRole("region", { name: "元になったメモ" });
     const [live, deleted] = within(section).getAllByRole("listitem");
     const link = within(live as HTMLElement).getByRole("link");
-    expect(link.textContent).toBe("1月1日 23:00ワイヤーフレーム");
+    expect(link.textContent).toBe("1月1日　23:00ワイヤーフレーム");
     expect(link.getAttribute("href")).toBe("/?memo=m1");
     expect(deleted?.textContent).toBe("削除済みのメモ");
     expect(deleted?.getAttribute("aria-disabled")).toBe("true");

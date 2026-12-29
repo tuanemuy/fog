@@ -4,9 +4,9 @@ import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
 import { NEW_DOCUMENT_TITLE } from "@/components/documents/DocumentComposer";
+import { KnowledgeSkeleton } from "@/components/knowledge/KnowledgeBody";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { Deferred } from "@/components/ui/Deferred";
-import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -44,21 +44,24 @@ export const Route = createFileRoute("/_app/topics_/$topicId_/documents/new")({
       title: "ドキュメント作成 — fog",
       path: `/topics/${params.topicId}/documents/new`,
     }),
+  pendingComponent: DocumentComposerPending,
   component: DocumentComposerPage,
 });
 
 function DocumentComposerPage() {
   const { Composer } = Route.useLoaderData();
   return (
-    <Suspense
-      fallback={
-        <>
-          <ScreenHeader title={NEW_DOCUMENT_TITLE} back="/topics/$topicId" />
-          <SkeletonCards />
-        </>
-      }
-    >
+    <Suspense fallback={<DocumentComposerPending />}>
       <Deferred promise={Composer} />
     </Suspense>
+  );
+}
+
+function DocumentComposerPending() {
+  return (
+    <>
+      <ScreenHeader title={NEW_DOCUMENT_TITLE} back="/topics/$topicId" />
+      <KnowledgeSkeleton />
+    </>
   );
 }

@@ -3,8 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
+import { KnowledgeSkeleton } from "@/components/knowledge/KnowledgeBody";
 import { Deferred } from "@/components/ui/Deferred";
-import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -48,14 +48,19 @@ export const Route = createFileRoute("/_app/documents_/$documentId")({
       title: "ドキュメント — fog",
       path: `/documents/${params.documentId}`,
     }),
+  pendingComponent: DocumentPending,
   component: DocumentPage,
 });
 
 function DocumentPage() {
   const { Document } = Route.useLoaderData();
   return (
-    <Suspense fallback={<SkeletonCards />}>
+    <Suspense fallback={<DocumentPending />}>
       <Deferred promise={Document} />
     </Suspense>
   );
+}
+
+function DocumentPending() {
+  return <KnowledgeSkeleton />;
 }

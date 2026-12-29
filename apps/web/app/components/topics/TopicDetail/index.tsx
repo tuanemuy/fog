@@ -13,6 +13,8 @@ import {
   useState,
   useTransition,
 } from "react";
+import { useFocusKept } from "@/components/auth/useFocusKept";
+import { KnowledgeBody } from "@/components/knowledge/KnowledgeBody";
 import { TopicRail } from "@/components/knowledge/TopicRail";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { useHiddenRail } from "@/components/layout/ShellSlots";
@@ -60,6 +62,7 @@ export function TopicDetail({ detail }: Readonly<{ detail: TopicDetailView }>) {
   const [done, showDone] = useOptimistic(topic.status === "archived");
   useHiddenRail(detail.documents.length === 0);
 
+  const page = useFocusKept<HTMLDivElement>(switching || deleting, failure);
   // The form and the page replace each other, so what had the focus is gone. In
   // an effect, because the menu that led here hands its own focus back first.
   useEffect(() => {
@@ -153,7 +156,12 @@ export function TopicDetail({ detail }: Readonly<{ detail: TopicDetailView }>) {
   };
 
   return (
-    <div className="font-base" aria-busy={switching || deleting}>
+    <div
+      ref={page}
+      tabIndex={-1}
+      className="flex flex-1 flex-col font-base outline-none"
+      aria-busy={switching || deleting}
+    >
       <ScreenHeader
         title={topic.name}
         back="/topics"
@@ -172,47 +180,55 @@ export function TopicDetail({ detail }: Readonly<{ detail: TopicDetailView }>) {
           </ActionMenu>
         }
       />
-      {editing ? (
-        <TopicForm
-          label="名前と説明を編集"
-          initial={topic}
-          submitLabel="保存"
-          pendingLabel="保存中…"
-          whatFailed="保存できませんでした。"
-          nameRef={nameField}
-          onSubmit={save}
-          onCancel={() => setEditing(false)}
-        />
-      ) : (
-        <div className="flex flex-col gap-2xl">
-          <div className="flex flex-col gap-lg">
-            {topic.description === null ? null : (
-              <p className="whitespace-pre-wrap text-body font-medium text-muted wrap-anywhere">
-                {topic.description}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-sm">
-              <Button
-                variant={done ? "chip-current" : "chip"}
-                disabled={switching}
-                onClick={() => switchDone(!done)}
-              >
-                {done ? "進行中に戻す" : "完了にする"}
-              </Button>
-              <Button ref={editButton} variant="chip" onClick={startEditing}>
-                編集
-              </Button>
+      <KnowledgeBody>
+        {editing ? (
+          <TopicForm
+            label="名前と説明を編集"
+            initial={topic}
+            submitLabel="保存"
+            pendingLabel="保存中…"
+            whatFailed="保存できませんでした。"
+            nameRef={nameField}
+            onSubmit={save}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <div className="flex flex-col gap-2xl">
+            <div className="flex flex-col gap-lg">
+              {topic.description === null ? null : (
+                <p className="whitespace-pre-wrap text-meta font-regular text-muted wrap-anywhere">
+                  {topic.description}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-sm">
+                <Button
+                  variant={done ? "chip-current" : "chip"}
+                  // Not `disabled`, which would drop the focus of whoever
+                  // pressed it.
+                  aria-disabled={switching}
+                  onClick={() => {
+                    if (!switching) switchDone(!done);
+                  }}
+                >
+                  {done ? "進行中に戻す" : "完了にする"}
+                </Button>
+                <Button ref={editButton} variant="chip" onClick={startEditing}>
+                  編集
+                </Button>
+              </div>
+              {failure === null ? null : (
+                <InlineAlert
+                  retry={{ label: "再試行", onRetry: failure.retry }}
+                >
+                  {failure.message}
+                </InlineAlert>
+              )}
             </div>
-            {failure === null ? null : (
-              <InlineAlert retry={{ label: "再試行", onRetry: failure.retry }}>
-                {failure.message}
-              </InlineAlert>
-            )}
+            <TopicDocuments topicId={topic.id} documents={detail.documents} />
+            <RelatedMemos memos={detail.relatedMemos} />
           </div>
-          <TopicDocuments topicId={topic.id} documents={detail.documents} />
-          <RelatedMemos memos={detail.relatedMemos} />
-        </div>
-      )}
+        )}
+      </KnowledgeBody>
       {detail.documents.length === 0 ? null : (
         <TopicRail
           detail={{ ...detail, topic }}

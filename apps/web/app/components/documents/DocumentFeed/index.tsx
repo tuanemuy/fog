@@ -57,7 +57,7 @@ export async function DocumentFeed({
   }
   const { document, sources, topic } = data;
   return (
-    <article aria-labelledby={TITLE_ID} className="font-base">
+    <article aria-labelledby={TITLE_ID} className="pt-md font-base lg:pt-xs">
       <DocumentActions
         documentId={document.id}
         title={document.title}
@@ -78,17 +78,17 @@ export async function DocumentFeed({
       </Link>
       <h2
         id={TITLE_ID}
-        className="mt-md text-display font-medium wrap-anywhere"
+        className="mt-md text-display font-medium wrap-anywhere lg:mt-lg"
       >
         {document.title}
       </h2>
-      <div className="mt-md border-b border-line pb-lg">
+      <div className="mt-lg border-b border-line pb-lg">
         <DocumentMeta revision={document.lastRevision} />
       </div>
       <div className="mt-lg">
         <Markdown body={document.body} variant="document" />
       </div>
-      <div className="mt-xl mb-3xl flex flex-wrap gap-md">
+      <div className="mt-lg mb-column flex flex-wrap gap-md">
         <ButtonLink
           variant="chip-current"
           to="/documents/$documentId/edit"

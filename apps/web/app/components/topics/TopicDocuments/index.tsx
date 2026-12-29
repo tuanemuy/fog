@@ -30,8 +30,10 @@ export function TopicDocuments({
   const today = useToday();
   const empty = documents.length === 0;
   return (
-    <section aria-labelledby={HEADING_ID}>
-      <div className="flex min-h-action flex-col justify-center lg:max-w-auth">
+    <section aria-labelledby={HEADING_ID} className="pt-xs">
+      <div
+        className={`flex flex-col justify-center lg:max-w-auth ${empty ? "" : "min-h-action"}`}
+      >
         <SectionHeading
           id={HEADING_ID}
           action={
@@ -50,8 +52,8 @@ export function TopicDocuments({
         </SectionHeading>
       </div>
       {empty ? (
-        <div className="flex flex-col gap-lg font-base">
-          <p className="text-body font-medium text-muted">
+        <div className="mt-lg flex flex-col gap-lg font-base">
+          <p className="text-meta font-regular text-muted">
             このトピックにはまだドキュメントがありません。
           </p>
           <ButtonLink

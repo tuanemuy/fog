@@ -26,14 +26,23 @@ export const Route = createFileRoute("/_app/topics")({
   },
   head: ({ match }) =>
     routeHead(match, { title: "トピック — fog", path: "/topics" }),
+  pendingComponent: TopicsPending,
   component: TopicsPage,
 });
 
 function TopicsPage() {
   const { Topics } = Route.useLoaderData();
   return (
-    <Suspense fallback={<SkeletonCards />}>
+    <Suspense fallback={<TopicsPending />}>
       <Deferred promise={Topics} />
     </Suspense>
+  );
+}
+
+function TopicsPending() {
+  return (
+    <div className="mt-md lg:mt-xs">
+      <SkeletonCards close />
+    </div>
   );
 }

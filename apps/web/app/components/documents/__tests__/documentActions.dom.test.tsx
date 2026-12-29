@@ -201,11 +201,14 @@ describe("DocumentActions", () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(toastsShown()).toEqual([]);
 
-    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    const retry = within(alert).getByRole("button", { name: "再試行" });
+    retry.focus();
+    fireEvent.click(retry);
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     expect(mocks.trashDocumentFn).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 
   it("treats a resolved value of the wrong shape as a failure", async () => {

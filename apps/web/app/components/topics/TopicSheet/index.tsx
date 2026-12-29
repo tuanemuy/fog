@@ -7,7 +7,7 @@ import { TopicForm, type TopicFormProps } from "../TopicForm";
 
 export type TopicSheetProps = Omit<
   TopicFormProps,
-  "label" | "onCancel" | "nameRef"
+  "label" | "onCancel" | "nameRef" | "inSheet"
 > &
   Readonly<{ title: string; onClose: () => void }>;
 
@@ -23,6 +23,7 @@ export function TopicSheet({
     <SheetDialog title={title} locked={saving} onClose={onClose}>
       <TopicForm
         {...form}
+        inSheet
         label={title}
         nameRef={opensDialogOn}
         onSubmit={async (draft) => {

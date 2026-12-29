@@ -3,12 +3,12 @@
 import { snippetOf } from "@repo/core/lib/text";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { loadTimelinePageFn } from "@/components/timeline/actions";
 import { isTimelinePageResult } from "@/components/timeline/schema";
 import { Button } from "@/components/ui/Button";
 import { opensDialogOn } from "@/components/ui/Dialog/autofocus";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Icon } from "@/components/ui/Icon";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { SearchField } from "@/components/ui/SearchField";
 import { SheetDialog } from "@/components/ui/SheetDialog";
@@ -100,6 +100,8 @@ export function SourceMemoPicker({
     void run("");
   }, [run]);
 
+  const area = useFocusKept<HTMLDivElement>(search.kind === "loading");
+
   const has = (memos: readonly PickedMemo[], memoId: string) =>
     memos.some((memo) => memo.memoId === memoId);
   const toggle = (memo: PickedMemo) =>
@@ -112,7 +114,11 @@ export function SourceMemoPicker({
   const found = search.kind === "found" ? search.memos : [];
   return (
     <SheetDialog title="メモを選ぶ" onClose={onClose}>
-      <div className="flex flex-col gap-md font-base">
+      <div
+        ref={area}
+        tabIndex={-1}
+        className="flex flex-col gap-md font-base outline-none"
+      >
         <SearchField
           ref={(node) => {
             input.current = node;
@@ -155,20 +161,22 @@ export function SourceMemoPicker({
                     aria-pressed={on}
                     disabled={added}
                     onClick={() => toggle(memo)}
-                    className="block w-full cursor-pointer rounded-lg bg-surface p-lg text-left transition-colors not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-default"
+                    className="block w-full cursor-pointer rounded-lg bg-surface p-xl text-left transition-colors not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-default"
                   >
                     <span className="flex items-center gap-md text-label font-medium">
-                      {on ? <Icon name="check" size="sm" /> : null}
-                      <time dateTime={memo.postedAt.toISOString()}>
-                        {formatDateTime(memo.postedAt, today)}
-                      </time>
+                      <span>
+                        {on ? <span aria-hidden="true">{"✓　"}</span> : null}
+                        <time dateTime={memo.postedAt.toISOString()}>
+                          {formatDateTime(memo.postedAt, today)}
+                        </time>
+                      </span>
                       {added ? (
                         <span className="text-control text-muted">
                           追加済み
                         </span>
                       ) : null}
                     </span>
-                    <span className="mt-sm block text-body font-medium text-muted wrap-anywhere">
+                    <span className="mt-md block text-body font-medium text-muted wrap-anywhere">
                       {memo.snippet}
                     </span>
                   </button>

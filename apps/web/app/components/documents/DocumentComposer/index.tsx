@@ -3,8 +3,9 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState } from "react";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { Button } from "@/components/ui/Button";
-import { CARD_META_CLASS, Card } from "@/components/ui/Card";
+import { CARD_META_CLASS } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
@@ -30,6 +31,7 @@ export function DocumentComposer({
   const { cancel, openSaved } = useDocumentExit();
   const sourcesId = useId();
   const [picked, setPicked] = useState<readonly PickedMemo[]>([]);
+  const sources = useFocusKept<HTMLElement>(false, picked);
   const [picking, setPicking] = useState(false);
 
   return (
@@ -63,41 +65,49 @@ export function DocumentComposer({
           )
         }
       >
-        <section aria-labelledby={sourcesId}>
+        <section
+          ref={sources}
+          tabIndex={-1}
+          aria-labelledby={sourcesId}
+          className="outline-none"
+        >
           <div className="flex items-center justify-between gap-md">
-            <h2 id={sourcesId} className="text-body font-semibold">
+            <h2 id={sourcesId} className="text-body font-medium">
               元になるメモ（任意）
             </h2>
-            <Button variant="text-sm-muted" onClick={() => setPicking(true)}>
-              ＋ メモを選ぶ
-            </Button>
+            <span className="-my-xs flex">
+              <Button variant="text-sm-muted" onClick={() => setPicking(true)}>
+                ＋ メモを選ぶ
+              </Button>
+            </span>
           </div>
           {picked.length === 0 ? null : (
-            <ul className="mt-md flex flex-col gap-md">
+            <ul className="mt-lg flex flex-col gap-lg">
               {picked.map((memo) => {
                 const postedAt = formatDateTime(memo.postedAt, today);
                 return (
-                  <li key={memo.memoId}>
-                    <Card>
-                      <div className="flex items-start justify-between gap-md">
-                        <p className="min-w-[0] text-label font-medium">
-                          選択中　·　{postedAt}
-                        </p>
-                        <IconButton
-                          icon="close"
-                          label={`${postedAt}のメモを外す`}
-                          placement="bare"
-                          onClick={() =>
-                            setPicked((current) =>
-                              current.filter(
-                                ({ memoId }) => memoId !== memo.memoId,
-                              ),
-                            )
-                          }
-                        />
-                      </div>
-                      <p className={CARD_META_CLASS}>{memo.snippet}</p>
-                    </Card>
+                  <li
+                    key={memo.memoId}
+                    className="rounded-lg bg-surface px-xl py-lg"
+                  >
+                    <div className="flex items-start justify-between gap-md">
+                      <p className="min-w-[0] text-label font-medium">
+                        選択中　·　{postedAt}
+                      </p>
+                      <IconButton
+                        icon="close"
+                        label={`${postedAt}のメモを外す`}
+                        placement="bare"
+                        onClick={() =>
+                          setPicked((current) =>
+                            current.filter(
+                              ({ memoId }) => memoId !== memo.memoId,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                    <p className={CARD_META_CLASS}>{memo.snippet}</p>
                   </li>
                 );
               })}

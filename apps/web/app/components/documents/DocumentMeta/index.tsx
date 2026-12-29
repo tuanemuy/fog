@@ -11,7 +11,7 @@ export function DocumentMeta({
 }: Readonly<{ revision: DocumentRevisionMetaView }>) {
   const today = useToday();
   return (
-    <p className="text-meta font-medium text-muted wrap-anywhere">
+    <p className="text-meta font-regular text-muted wrap-anywhere">
       <time dateTime={revision.createdAt.toISOString()}>
         {formatDateTime(revision.createdAt, today)}
       </time>

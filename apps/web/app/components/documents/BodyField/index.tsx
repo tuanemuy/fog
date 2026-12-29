@@ -2,7 +2,6 @@
 
 import { useId, useRef } from "react";
 import { flushSync } from "react-dom";
-import { Button } from "@/components/ui/Button";
 import { applyBodyFormat, type BodyFormat } from "../format";
 
 const FORMATS: ReadonlyArray<
@@ -43,21 +42,22 @@ export function BodyField({
 
   return (
     <div className="rounded-lg bg-surface p-xl has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus">
-      <div className="flex flex-wrap items-center justify-between gap-md border-b border-line pb-md">
-        <label htmlFor={id} className="text-body font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-md border-b border-line pb-lg">
+        <label htmlFor={id} className="text-label font-medium">
           本文
         </label>
         <fieldset aria-label="本文の書式" className="flex gap-lg">
           {FORMATS.map(({ format: kind, label, name }) => (
-            <Button
+            <button
               key={kind}
-              variant="text-sm-muted"
+              type="button"
               aria-label={name}
               disabled={readOnly}
               onClick={() => format(kind)}
+              className="-my-xs cursor-pointer rounded-sm py-xs text-body font-semibold text-muted transition-colors select-none not-disabled:hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-default"
             >
               {label}
-            </Button>
+            </button>
           ))}
         </fieldset>
       </div>
@@ -70,7 +70,7 @@ export function BodyField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         readOnly={readOnly}
-        className="mt-md block min-h-document-body w-full resize-none bg-transparent text-body font-medium text-ink outline-none placeholder:text-muted read-only:text-muted field-sizing-content"
+        className="mt-lg block min-h-document-body w-full resize-none bg-transparent text-body font-medium text-ink outline-none placeholder:text-muted read-only:text-muted field-sizing-content"
       />
     </div>
   );

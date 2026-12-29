@@ -1,12 +1,16 @@
 "use client";
 
 import { type FormEvent, type Ref, useRef, useState } from "react";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { useRequiredText } from "@/components/knowledge/useRequiredText";
 import { Button } from "@/components/ui/Button";
 import { FormGroup } from "@/components/ui/FormGroup";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { TextField } from "@/components/ui/TextField";
-import { TEXT_INPUT_CLASS } from "@/components/ui/TextField/styles";
+import {
+  SHEET_TEXT_INPUT_CLASS,
+  TEXT_INPUT_CLASS,
+} from "@/components/ui/TextField/styles";
 import { displayFailure } from "@/presentation/errorDisplay";
 
 export type TopicDraft = Readonly<{
@@ -28,6 +32,7 @@ export type TopicFormProps = Readonly<{
   /** Draws キャンセル beside the confirmation. */
   onCancel?: () => void;
   nameRef?: Ref<HTMLInputElement>;
+  inSheet?: boolean;
 }>;
 
 export const BLANK_TOPIC_NAME_MESSAGE = "名前を入力してください";
@@ -42,12 +47,15 @@ export function TopicForm({
   onSubmit,
   onCancel,
   nameRef,
+  inSheet = false,
 }: TopicFormProps) {
   const name = useRequiredText(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
+
+  const form = useFocusKept<HTMLFormElement>(pending);
 
   const submit = async () => {
     if (inFlight.current || name.missing) return;
@@ -68,6 +76,7 @@ export function TopicForm({
     }
   };
 
+  const gap = inSheet ? "gap-md" : "gap-xl";
   const confirm = (
     <Button
       variant="primary"
@@ -80,10 +89,12 @@ export function TopicForm({
   );
   return (
     <form
+      ref={form}
+      tabIndex={-1}
       noValidate
       aria-label={label}
       aria-busy={pending}
-      className="flex flex-col gap-xl"
+      className={`flex flex-col outline-none ${gap}`}
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         void submit();
@@ -94,10 +105,11 @@ export function TopicForm({
           {error}
         </InlineAlert>
       )}
-      <div className="flex w-full flex-col gap-xl lg:max-w-auth">
+      <div className={`flex w-full flex-col lg:max-w-auth ${gap}`}>
         <TextField
           ref={nameRef}
           label="トピック名"
+          inSheet={inSheet}
           name="name"
           placeholder="名前を入力"
           autoComplete="off"
@@ -107,7 +119,7 @@ export function TopicForm({
           readOnly={pending}
           error={name.refused ? BLANK_TOPIC_NAME_MESSAGE : null}
         />
-        <FormGroup label="説明（任意）">
+        <FormGroup label="説明（任意）" inSheet={inSheet}>
           {(control) => (
             <textarea
               {...control}
@@ -120,7 +132,7 @@ export function TopicForm({
                 name.ask();
               }}
               readOnly={pending}
-              className={`${TEXT_INPUT_CLASS} block resize-none field-sizing-content`}
+              className={`${inSheet ? SHEET_TEXT_INPUT_CLASS : TEXT_INPUT_CLASS} block resize-none field-sizing-content`}
             />
           )}
         </FormGroup>

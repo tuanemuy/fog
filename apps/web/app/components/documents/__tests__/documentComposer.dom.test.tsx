@@ -170,9 +170,13 @@ describe("DocumentComposer: the form", () => {
     const { form, title, body, navigate } = await draw();
     fireEvent.change(title, { target: { value: "残る" } });
     fireEvent.change(body, { target: { value: "残る本文" } });
+    title.focus();
     fireEvent.submit(form);
+    // What a browser does to the focus of a button once it is disabled.
+    title.blur();
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("作成できませんでした。再試行");
+    expect(document.activeElement).toBe(form);
     expect(
       alert.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -361,10 +365,15 @@ describe("DocumentComposer: the memo picker", () => {
     expect(added.disabled).toBe(true);
     expect(added.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "1月1日 23:00のメモを外す" }),
-    );
+    const letGo = screen.getByRole("button", {
+      name: "1月1日 23:00のメモを外す",
+    });
+    letGo.focus();
+    fireEvent.click(letGo);
     expect(screen.queryByText("一つ目")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "元になるメモ（任意）" }),
+    );
   });
 
   it("forgets what was chosen when it is closed without adding", async () => {

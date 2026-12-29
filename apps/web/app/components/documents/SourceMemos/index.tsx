@@ -4,7 +4,7 @@ import type { SourceMemoView } from "@repo/core/application/knowledge/view";
 import { CARD_META_CLASS, CardLink } from "@/components/ui/Card";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToday } from "@/components/ui/Today";
-import { formatDateTime } from "@/presentation/time";
+import { formatPostedAt } from "@/presentation/time";
 
 const HEADING_ID = "source-memos";
 
@@ -27,7 +27,7 @@ export function SourceMemos({
             <li
               key={memo.memoId}
               aria-disabled="true"
-              className="text-control font-medium text-muted"
+              className="text-meta font-regular text-muted"
             >
               削除済みのメモ
             </li>
@@ -38,7 +38,7 @@ export function SourceMemos({
                   dateTime={memo.postedAt.toISOString()}
                   className="block text-label font-medium"
                 >
-                  {formatDateTime(memo.postedAt, today)}
+                  {formatPostedAt(memo.postedAt, today)}
                 </time>
                 <span className={CARD_META_CLASS}>{memo.snippet}</span>
               </CardLink>

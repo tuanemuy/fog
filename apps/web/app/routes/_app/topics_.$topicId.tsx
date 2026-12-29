@@ -3,9 +3,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
+import { KnowledgeSkeleton } from "@/components/knowledge/KnowledgeBody";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { Deferred } from "@/components/ui/Deferred";
-import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -41,21 +41,24 @@ export const Route = createFileRoute("/_app/topics_/$topicId")({
       title: "トピック — fog",
       path: `/topics/${params.topicId}`,
     }),
+  pendingComponent: TopicPending,
   component: TopicPage,
 });
 
 function TopicPage() {
   const { Topic } = Route.useLoaderData();
   return (
-    <Suspense
-      fallback={
-        <>
-          <ScreenHeader title="トピック" back="/topics" />
-          <SkeletonCards />
-        </>
-      }
-    >
+    <Suspense fallback={<TopicPending />}>
       <Deferred promise={Topic} />
     </Suspense>
+  );
+}
+
+function TopicPending() {
+  return (
+    <>
+      <ScreenHeader title="トピック" back="/topics" />
+      <KnowledgeSkeleton />
+    </>
   );
 }
