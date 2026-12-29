@@ -149,12 +149,16 @@ describe("AiConnectionsPanel", () => {
     expect(toastsShown().join("")).not.toContain("解除できませんでした");
 
     fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    // The alert is away while the retry runs; the toast says that it ended.
+    await waitFor(() =>
+      expect(toastsShown()).toEqual([
+        "2件の接続を解除しました",
+        "1件の接続を解除しました",
+      ]),
+    );
+    await screen.findByRole("button", { name: "すべての接続を解除" });
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(mocks.revokeAllAiClientConnectionsFn).toHaveBeenCalledTimes(2);
-    expect(toastsShown()).toEqual([
-      "2件の接続を解除しました",
-      "1件の接続を解除しました",
-    ]);
   });
 
   it("raises no toast when nothing was revoked and something could not be", async () => {

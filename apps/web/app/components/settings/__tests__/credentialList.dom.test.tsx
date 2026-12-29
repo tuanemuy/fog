@@ -202,7 +202,7 @@ describe("CredentialList on P-13", () => {
     await waitFor(() => expect(toastsShown()).toEqual(["連携を解除しました"]));
     expect(screen.queryByRole("alert")).toBeNull();
     // The row that held the focus is gone: the keyboard goes on from the list.
-    expectFocusOnTheList();
+    await waitFor(expectFocusOnTheList);
   });
 
   it("puts the row back with a failure to try again between the password entry and the link", async () => {

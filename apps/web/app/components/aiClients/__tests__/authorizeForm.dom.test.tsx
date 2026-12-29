@@ -176,8 +176,10 @@ describe("AuthorizeForm", () => {
       const alert = await screen.findByRole("alert");
       expect(alert.textContent).toBe("接続を完了できませんでした。再試行");
       // The button pressed was replaced while it ran.
-      expect(document.activeElement).toBe(
-        screen.getByRole("form", { name: "アクセス許可の決定" }),
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole("form", { name: "アクセス許可の決定" }),
+        ),
       );
       expect(
         screen.getByRole("form", { name: "アクセス許可の決定" })

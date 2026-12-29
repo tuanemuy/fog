@@ -134,7 +134,14 @@ describe("PasswordResetRequestForm", () => {
       data: { email: "nobody@example.com" },
     });
     expect(requestForm()).toBeTruthy();
-    expect(button("再設定メールを送信").disabled).toBe(false);
+    // The toast is raised inside the action, which ends in a later render.
+    expect(
+      (
+        await screen.findByRole<HTMLButtonElement>("button", {
+          name: "再設定メールを送信",
+        })
+      ).disabled,
+    ).toBe(false);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(router.state.location.search).toEqual({});
   });
@@ -158,6 +165,7 @@ describe("PasswordResetRequestForm", () => {
       [{ data: { email: "user@example.com" } }],
       [{ data: { email: "user@example.com" } }],
     ]);
+    await screen.findByRole("button", { name: "再設定メールを送信" });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

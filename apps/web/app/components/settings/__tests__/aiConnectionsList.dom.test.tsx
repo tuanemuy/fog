@@ -171,7 +171,7 @@ describe("AiConnectionsList", () => {
     expect(alert.textContent).toBe("接続を解除できませんでした。再試行");
     expect(row(1).contains(alert)).toBe(true);
     expect(row(0).contains(alert)).toBe(false);
-    expect(document.activeElement).not.toBe(document.body);
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     expect(document.activeElement?.contains(alert)).toBe(true);
     expect(
       screen.getByRole("button", { name: "Cursor の接続を解除" }),
