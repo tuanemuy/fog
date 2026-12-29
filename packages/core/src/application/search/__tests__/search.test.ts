@@ -91,7 +91,9 @@ describe("searchProcedure", () => {
           {
             type: "document",
             id: "d1" as never,
+            title: "title of d1",
             snippet: "s1",
+            bodySnippet: "body of d1",
             timestamp: AT,
             topicId: "t1" as never,
             sourceMemoIds: ["m1" as never],
@@ -106,7 +108,9 @@ describe("searchProcedure", () => {
           {
             type: "document",
             id: "d2" as never,
+            title: "title of d2",
             snippet: "s3",
+            bodySnippet: "body of d2",
             timestamp: AT,
             topicId: "t1" as never,
             sourceMemoIds: [],
@@ -114,7 +118,9 @@ describe("searchProcedure", () => {
           {
             type: "document",
             id: "d3" as never,
+            title: "title of d3",
             snippet: "s4",
+            bodySnippet: "body of d3",
             timestamp: AT,
             topicId: "t2" as never,
             sourceMemoIds: [],
@@ -145,7 +151,9 @@ describe("searchProcedure", () => {
         {
           type: "document",
           id: "d1",
+          title: "title of d1",
           snippet: "s1",
+          bodySnippet: "body of d1",
           timestamp: AT,
           topicId: "t1",
           topicName: "読書",
@@ -161,7 +169,9 @@ describe("searchProcedure", () => {
         {
           type: "document",
           id: "d2",
+          title: "title of d2",
           snippet: "s3",
+          bodySnippet: "body of d2",
           timestamp: AT,
           topicId: "t1",
           topicName: "読書",
@@ -170,7 +180,9 @@ describe("searchProcedure", () => {
         {
           type: "document",
           id: "d3",
+          title: "title of d3",
           snippet: "s4",
+          bodySnippet: "body of d3",
           timestamp: AT,
           topicId: "t2",
           topicName: "仕事",
@@ -215,7 +227,9 @@ describe("searchProcedure", () => {
           {
             type: "document",
             id: "d1" as never,
+            title: "title of d1",
             snippet: "s",
+            bodySnippet: "body of d1",
             timestamp: AT,
             topicId: "gone" as never,
             sourceMemoIds: [],

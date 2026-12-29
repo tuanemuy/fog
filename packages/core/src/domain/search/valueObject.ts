@@ -86,7 +86,11 @@ export type MemoSearchResultItem = Readonly<{
 export type DocumentSearchResultItem = Readonly<{
   type: "document";
   id: DocumentId;
+  title: string;
+  /** From the title and the body together, so a hit in either shows. */
   snippet: string;
+  /** From the body alone, for a face that shows the title beside it; empty with an empty body. */
+  bodySnippet: string;
   timestamp: Date;
   topicId: TopicId;
   sourceMemoIds: readonly MemoId[];

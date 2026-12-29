@@ -101,7 +101,9 @@ export function searchProcedure(
     return {
       type: "document",
       id: item.id,
+      title: item.title,
       snippet: item.snippet,
+      bodySnippet: item.bodySnippet,
       timestamp: item.timestamp,
       topicId: item.topicId,
       topicName,

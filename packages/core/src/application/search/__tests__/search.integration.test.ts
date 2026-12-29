@@ -87,7 +87,9 @@ describe("search — hits and their shape", () => {
     expect(byId.get(doc.id)).toEqual({
       type: "document",
       id: doc.id,
+      title: "資料",
       snippet: "資料 fogsearch 検索Aの資料本文",
+      bodySnippet: "fogsearch 検索Aの資料本文",
       timestamp: doc.updatedAt,
       topicId: t.id,
       topicName: "検索テストA",
