@@ -3,8 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
-import { RevisionHistorySkeleton } from "@/components/memoHistory/RevisionHistorySkeleton";
 import { Deferred } from "@/components/ui/Deferred";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -26,18 +26,15 @@ const renderDocumentHistory = createServerFn({ method: "GET" })
     };
   });
 
-/**
- * P-10. The memo history's shape under the document's title, which the
- * sheet draws as the page's `h1`.
- */
+/** P-10. */
 export const Route = createFileRoute("/_app/documents_/$documentId_/history")({
   staticData: {
     header: {
       kind: "back",
-      entity: "document",
+      title: "変更履歴",
       back: "/documents/$documentId",
-      h1: "sheet",
     },
+    rail: true,
   },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
@@ -49,7 +46,7 @@ export const Route = createFileRoute("/_app/documents_/$documentId_/history")({
   },
   head: ({ match, params }) =>
     routeHead(match, {
-      title: "ドキュメント履歴 — fog",
+      title: "変更履歴 — fog",
       path: `/documents/${params.documentId}/history`,
     }),
   component: DocumentHistoryPage,
@@ -58,10 +55,8 @@ export const Route = createFileRoute("/_app/documents_/$documentId_/history")({
 function DocumentHistoryPage() {
   const { History } = Route.useLoaderData();
   return (
-    <div className="pb-sheet-end">
-      <Suspense fallback={<RevisionHistorySkeleton subject="document" />}>
-        <Deferred promise={History} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<SkeletonCards />}>
+      <Deferred promise={History} />
+    </Suspense>
   );
 }

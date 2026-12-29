@@ -1,32 +1,26 @@
-import type {
-  RevisionDiffView,
-  RevisionSummaryView,
-} from "@repo/core/application/memo/view";
+import type { RevisionSummaryView } from "@repo/core/application/memo/view";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
-import { toastRegion, withToasts } from "@/components/__tests__/toastFrame";
+import { withShell } from "@/components/__tests__/shellFrame";
+import { toastRegion, toastsShown } from "@/components/__tests__/toastFrame";
 import { RevisionHistory } from "@/components/memoHistory/RevisionHistory";
 import { AppServerError } from "@/presentation/errorResponse";
-import { formatDateTime } from "@/presentation/time";
+
+type DiffInput = {
+  data: {
+    memoId: string;
+    baseRevisionNumber: number;
+    targetRevisionNumber: number;
+  };
+};
+type RollbackInput = {
+  data: { memoId: string; targetRevisionNumber: number };
+};
 
 const mocks = vi.hoisted(() => ({
-  diffMemoRevisionsFn:
-    vi.fn<
-      (input: {
-        data: {
-          memoId: string;
-          baseRevisionNumber: number;
-          targetRevisionNumber: number;
-        };
-      }) => Promise<unknown>
-    >(),
-  rollbackMemoFn:
-    vi.fn<
-      (input: {
-        data: { memoId: string; targetRevisionNumber: number };
-      }) => Promise<unknown>
-    >(),
+  diffMemoRevisionsFn: vi.fn<(input: DiffInput) => Promise<unknown>>(),
+  rollbackMemoFn: vi.fn<(input: RollbackInput) => Promise<unknown>>(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
@@ -40,275 +34,376 @@ vi.mock("@/components/memoHistory/actions", () => ({
 }));
 
 afterEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
-const AT = [
-  new Date("2026-07-20T01:00:00Z"),
-  new Date("2026-07-20T02:00:00Z"),
-  new Date("2026-07-20T03:00:00Z"),
-] as const;
-const TIME = AT.map(formatDateTime);
+const revision = (
+  revisionNumber: number,
+  createdAt: string,
+  clientName?: string,
+): RevisionSummaryView => ({
+  revisionNumber,
+  createdAt: new Date(createdAt),
+  actor:
+    clientName === undefined
+      ? { kind: "user" }
+      : { kind: "aiClient", clientName },
+});
 
-const THREE: RevisionSummaryView[] = [
-  { revisionNumber: 1, actor: { kind: "user" }, createdAt: AT[0] },
-  {
-    revisionNumber: 2,
-    actor: { kind: "aiClient", clientName: "Claude" },
-    createdAt: AT[1],
-  },
-  { revisionNumber: 3, actor: { kind: "user" }, createdAt: AT[2] },
+// 6月18日 10:24, 10:29, 10:32 as the display time zone sees them.
+const THREE = [
+  revision(1, "2026-06-18T01:24:00Z"),
+  revision(2, "2026-06-18T01:29:00Z", "Claude Desktop"),
+  revision(3, "2026-06-18T01:32:00Z"),
 ];
 
-function revisionView(revisionNumber: number, body: string) {
-  return {
-    revisionNumber,
-    body,
-    actor: { kind: "user" } as const,
-    createdAt: AT[0],
-  };
+const GUIDE = "履歴を2件選ぶと、変更点を確認できます。";
+const RESTORE = "10:24の内容に戻す";
+
+const side = (revisionNumber: number, body: string) => ({
+  revisionNumber,
+  body,
+  actor: { kind: "user" },
+  createdAt: new Date("2026-06-18T01:24:00Z"),
+});
+
+const diffOf = (base: string, target: string) => ({
+  base: side(1, base),
+  target: side(3, target),
+});
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
 }
 
-function rows() {
-  return within(screen.getByRole("list", { name: "履歴" })).getAllByRole(
-    "listitem",
-  );
-}
-
-function row(n: number) {
-  return within(rows()[n - 1] as HTMLElement).getByRole("button");
-}
-
-function diffRegion() {
-  return screen.getByRole("region", { name: /の差分$/ });
-}
-
-function linesOf(role: "deletion" | "insertion") {
-  return within(diffRegion())
-    .queryAllByRole(role)
-    .map((el) => el.textContent);
-}
-
-function render(revisions: RevisionSummaryView[]) {
+function draw(revisions: readonly RevisionSummaryView[] = THREE) {
   return renderWithRouter(
-    withToasts(<RevisionHistory memoId="m1" revisions={revisions} />),
+    withShell(
+      <RevisionHistory
+        memoId="m1"
+        memo={{
+          body: "鴨川を歩くなら、朝のうちに。",
+          postedAt: new Date("2026-06-18T01:24:00Z"),
+          isTrashed: false,
+        }}
+        revisions={revisions}
+      />,
+    ),
     { path: "/memos/$memoId/history" },
   );
 }
 
-const toasts = () => within(toastRegion());
+const list = (name = "変更履歴") => screen.getByRole("list", { name });
+const row = (n: number) =>
+  within(list()).getAllByRole("button")[n - 1] as HTMLElement;
+const pick = (...rows: number[]) => {
+  for (const n of rows) fireEvent.click(row(n));
+};
+const pressed = () =>
+  within(list())
+    .getAllByRole("button")
+    .map((button) => button.getAttribute("aria-pressed"));
+const changes = () => screen.getByRole("region", { name: /^変更点/ });
+const textsOf = (role: "deletion" | "insertion") =>
+  within(changes())
+    .queryAllByRole(role)
+    .map((element) => element.textContent);
 
-describe("RevisionHistory with one revision", () => {
-  it("shows the row without selection or rollback", async () => {
-    await render([THREE[0] as RevisionSummaryView]);
-    const items = rows();
-    expect(items).toHaveLength(1);
-    expect(items[0]?.textContent).toContain(TIME[0]);
-    expect(within(items[0] as HTMLElement).queryByRole("button")).toBeNull();
-    expect(document.querySelector("[aria-pressed]")).toBeNull();
-    expect(screen.queryByRole("button", { name: "この内容に戻す" })).toBeNull();
+describe("the memo above its history", () => {
+  it("shows the memo's day, its current body and the ways to the timeline", async () => {
+    await draw();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "6月18日のメモ" }),
+    ).toBeTruthy();
+    expect(screen.getByText("鴨川を歩くなら、朝のうちに。")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "タイムラインで見る" })
+        .getAttribute("href"),
+    ).toBe("/?memo=m1");
+    const rail = within(
+      screen.getByRole("complementary", { name: "補足" }),
+    ).getByRole("navigation", { name: "元のメモ" });
+    expect(
+      within(rail)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["6月18日 10:24", "/?memo=m1"],
+      ["タイムラインへ", "/"],
+    ]);
   });
 });
 
-describe("RevisionHistory two-point selection", () => {
-  it("lists ascending under 履歴 with when and who, each row a toggle", async () => {
-    await render(THREE);
+describe("one version", () => {
+  it("shows it as what was first written, with nothing to compare or restore", async () => {
+    await draw([THREE[0] as RevisionSummaryView]);
+    expect(list("作成時の内容").textContent).toBe("01あなた6月18日 10:24");
+    expect(screen.queryByRole("heading", { name: "変更履歴" })).toBeNull();
+    expect(screen.queryByText(GUIDE)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("picking two versions", () => {
+  it("lists them oldest first with number, writer and time", async () => {
+    await draw();
     expect(
-      screen.getByRole("heading", { level: 2, name: "履歴" }),
-    ).toBeTruthy();
-    const items = rows();
-    expect(items).toHaveLength(3);
-    expect(items.map((item) => item.textContent)).toEqual([
-      `${TIME[0]}あなた`,
-      `${TIME[1]}Claude`,
-      `${TIME[2]}あなた`,
+      within(list())
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "01あなた6月18日 10:24",
+      "02Claude Desktop6月18日 10:29",
+      "03あなた6月18日 10:32",
     ]);
-    expect(row(1).getAttribute("aria-pressed")).toBe("false");
-    expect(screen.queryByRole("button", { name: "この内容に戻す" })).toBeNull();
+    expect(pressed()).toEqual(["false", "false", "false"]);
+    expect(screen.getByText(GUIDE)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /^変更点/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /の内容に戻す$/ })).toBeNull();
   });
 
-  it("takes the first click as base, the second as target, and draws the diff", async () => {
-    mocks.diffMemoRevisionsFn.mockResolvedValue({
-      base: revisionView(1, "a\nold"),
-      target: revisionView(3, "a\nnew"),
-    } satisfies RevisionDiffView);
-    await render(THREE);
-
-    fireEvent.click(row(1));
-    expect(row(1).getAttribute("aria-pressed")).toBe("true");
-    expect(within(row(1)).getByText("比較元")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "この内容に戻す" })).toBeTruthy();
-    expect(screen.getByText(`比較元 · ${TIME[0]}`)).toBeTruthy();
+  it("asks for the second after the first, then compares in the order picked", async () => {
+    mocks.diffMemoRevisionsFn.mockResolvedValue(diffOf("a\nold", "a\nnew"));
+    await draw();
+    pick(1);
+    expect(pressed()).toEqual(["true", "false", "false"]);
+    expect(
+      screen.getByText("10:24の内容と比べる履歴をもう1件選んでください。"),
+    ).toBeTruthy();
+    expect(screen.queryByText(GUIDE)).toBeNull();
     expect(mocks.diffMemoRevisionsFn).not.toHaveBeenCalled();
-    expect(screen.queryByRole("region", { name: /の差分$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: RESTORE })).toBeNull();
 
-    fireEvent.click(row(3));
-    expect(within(row(3)).getByText("比較先")).toBeTruthy();
-    expect(within(row(2)).queryByText("比較先")).toBeNull();
+    pick(3);
+    expect(pressed()).toEqual(["true", "false", "true"]);
+    expect(screen.queryByText(/もう1件選んでください/)).toBeNull();
     expect(mocks.diffMemoRevisionsFn).toHaveBeenCalledWith({
       data: { memoId: "m1", baseRevisionNumber: 1, targetRevisionNumber: 3 },
     });
-    await waitFor(() => expect(linesOf("deletion")).toEqual(["old"]));
-    expect(linesOf("insertion")).toEqual(["new"]);
-    const context = within(diffRegion()).getByText("a");
-    expect(context.closest("del, ins")).toBeNull();
     expect(
-      screen.getByRole("region", {
-        name: `${TIME[0]} → ${TIME[2]} の差分`,
-      }),
+      screen.getByRole("heading", { name: "変更点　10:24 → 10:32" }),
     ).toBeTruthy();
-
-    // Clicking the target again clears it and the diff.
-    fireEvent.click(row(3));
-    expect(row(3).getAttribute("aria-pressed")).toBe("false");
-    expect(screen.queryByRole("region", { name: /の差分$/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "この内容に戻す" })).toBeTruthy();
-
-    // Clicking the base clears both.
-    fireEvent.click(row(1));
-    expect(row(1).getAttribute("aria-pressed")).toBe("false");
-    expect(screen.queryByRole("button", { name: "この内容に戻す" })).toBeNull();
-
-    // 2 then 3: the first is the base, the second the target.
-    fireEvent.click(row(2));
-    fireEvent.click(row(3));
-    expect(mocks.diffMemoRevisionsFn).toHaveBeenLastCalledWith({
-      data: { memoId: "m1", baseRevisionNumber: 2, targetRevisionNumber: 3 },
-    });
-    expect(within(row(2)).getByText("比較元")).toBeTruthy();
-    expect(within(row(3)).getByText("比較先")).toBeTruthy();
+    await waitFor(() => expect(textsOf("deletion")).toEqual(["old"]));
+    expect(textsOf("insertion")).toEqual(["new"]);
+    expect(within(changes()).getByText("a").closest("del, ins")).toBeNull();
+    expect(screen.getByRole("button", { name: RESTORE })).toBeTruthy();
   });
 
-  it("lays Sk lines over the diff box while the two versions load", async () => {
-    let resolve: (value: unknown) => void = () => {};
-    mocks.diffMemoRevisionsFn.mockReturnValue(
-      new Promise((r) => {
-        resolve = r;
+  it("keeps the first pick as what a rollback restores, even when it is the later one", async () => {
+    mocks.diffMemoRevisionsFn.mockResolvedValue(diffOf("new", "old"));
+    await draw();
+    pick(3, 1);
+    expect(mocks.diffMemoRevisionsFn).toHaveBeenCalledWith({
+      data: { memoId: "m1", baseRevisionNumber: 3, targetRevisionNumber: 1 },
+    });
+    expect(
+      screen.getByRole("heading", { name: "変更点　10:32 → 10:24" }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "10:32の内容に戻す" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: RESTORE })).toBeNull();
+  });
+
+  it("puts the dates on both sides when the two are of different days", async () => {
+    mocks.diffMemoRevisionsFn.mockResolvedValue(diffOf("a", "b"));
+    await draw([
+      revision(1, "2026-06-17T01:24:00Z"),
+      revision(2, "2026-06-18T01:32:00Z"),
+    ]);
+    pick(1, 2);
+    expect(
+      await screen.findByRole("heading", {
+        name: "変更点　6月17日 10:24 → 6月18日 10:32",
       }),
+    ).toBeTruthy();
+  });
+
+  it("replaces the second with a third, and lets go of a row pressed again", async () => {
+    mocks.diffMemoRevisionsFn.mockResolvedValue(diffOf("a", "b"));
+    await draw();
+    pick(1, 2, 3);
+    expect(pressed()).toEqual(["true", "false", "true"]);
+    expect(mocks.diffMemoRevisionsFn).toHaveBeenLastCalledWith({
+      data: { memoId: "m1", baseRevisionNumber: 1, targetRevisionNumber: 3 },
+    });
+    // The first let go: the one left becomes the first.
+    pick(1);
+    expect(pressed()).toEqual(["false", "false", "true"]);
+    expect(
+      screen.getByText("10:32の内容と比べる履歴をもう1件選んでください。"),
+    ).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /^変更点/ })).toBeNull();
+    pick(3);
+    expect(screen.getByText(GUIDE)).toBeTruthy();
+  });
+
+  it("says so when the two are the same", async () => {
+    mocks.diffMemoRevisionsFn.mockResolvedValue(diffOf("same", "same"));
+    await draw();
+    pick(1, 3);
+    expect(await screen.findByText("選んだ2件の内容は同じです。")).toBeTruthy();
+    expect(within(changes()).queryByText("same")).toBeNull();
+    expect(screen.getByRole("button", { name: RESTORE })).toBeTruthy();
+  });
+
+  it("says the changes are loading, and does not draw a slower answer for an earlier pair", async () => {
+    const early = deferred<unknown>();
+    const late = deferred<unknown>();
+    mocks.diffMemoRevisionsFn
+      .mockReturnValueOnce(early.promise)
+      .mockReturnValueOnce(late.promise);
+    await draw();
+    pick(1, 2);
+    expect(within(changes()).getByRole("status").textContent).toBe(
+      "変更点を読み込んでいます…",
     );
-    await render(THREE);
-    fireEvent.click(row(1));
-    fireEvent.click(row(2));
-    const busy = await within(diffRegion()).findByRole("status");
-    expect(busy.getAttribute("aria-busy")).toBe("true");
-    expect(busy.textContent).toContain("差分を読み込み中");
-    expect(within(diffRegion()).queryByRole("deletion")).toBeNull();
-
-    resolve({
-      base: revisionView(1, "old"),
-      target: revisionView(2, "new"),
-    } satisfies RevisionDiffView);
-    await waitFor(() => expect(linesOf("deletion")).toEqual(["old"]));
-    expect(within(diffRegion()).queryByRole("status")).toBeNull();
+    pick(3);
+    late.resolve(diffOf("one", "three"));
+    await waitFor(() => expect(textsOf("insertion")).toEqual(["three"]));
+    expect(within(changes()).queryByRole("status")).toBeNull();
+    early.resolve(diffOf("one", "two"));
+    await early.promise;
+    await new Promise((r) => setTimeout(r));
+    expect(textsOf("insertion")).toEqual(["three"]);
   });
 
-  it("treats a diff of the wrong shape as a system error, and 再試行 fetches again", async () => {
+  it("offers 再試行 where the changes would stand when they cannot be read", async () => {
+    // An answer of the wrong shape is a system error, not a diff.
     mocks.diffMemoRevisionsFn.mockResolvedValueOnce({ status: 500 });
-    await render(THREE);
-    fireEvent.click(row(1));
-    fireEvent.click(row(2));
-    const alert = await within(diffRegion()).findByRole("alert");
+    await draw();
+    pick(1, 3);
+    const alert = await within(changes()).findByRole("alert");
     expect(
-      within(alert).getByText("システムエラーが発生しました"),
+      within(alert).getByText("変更点を読み込めませんでした。"),
     ).toBeTruthy();
-    expect(within(diffRegion()).queryByRole("deletion")).toBeNull();
 
-    mocks.diffMemoRevisionsFn.mockResolvedValueOnce({
-      base: revisionView(1, "old"),
-      target: revisionView(2, "new"),
-    } satisfies RevisionDiffView);
+    mocks.diffMemoRevisionsFn.mockResolvedValueOnce(diffOf("old", "new"));
     fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
-    expect(mocks.diffMemoRevisionsFn).toHaveBeenCalledTimes(2);
     expect(mocks.diffMemoRevisionsFn).toHaveBeenLastCalledWith({
-      data: { memoId: "m1", baseRevisionNumber: 1, targetRevisionNumber: 2 },
+      data: { memoId: "m1", baseRevisionNumber: 1, targetRevisionNumber: 3 },
     });
-    await waitFor(() => expect(linesOf("deletion")).toEqual(["old"]));
-    expect(within(diffRegion()).queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(textsOf("deletion")).toEqual(["old"]));
+    expect(within(changes()).queryByRole("alert")).toBeNull();
   });
 });
 
-describe("RevisionHistory rollback", () => {
-  async function openConfirm() {
-    fireEvent.click(row(1));
-    fireEvent.click(screen.getByRole("button", { name: "この内容に戻す" }));
-    return screen.findByRole("dialog", { name: "この内容に戻しますか？" });
-  }
-
-  it("names the base by its time in the confirmation", async () => {
-    await render(THREE);
-    const dialog = await openConfirm();
-    expect(dialog.textContent).toContain(
-      `${TIME[0]} の内容で新しいリビジョンを作ります。これまでの履歴は残ります。`,
-    );
-  });
-
-  it("rolls back to the base, returns to the memo's position and says so in a toast", async () => {
-    mocks.rollbackMemoFn.mockResolvedValue({
-      result: "rolledBack",
-      memo: { id: "m1" },
+describe("restoring the first pick", () => {
+  async function ask() {
+    mocks.diffMemoRevisionsFn.mockResolvedValue(diffOf("old", "new"));
+    pick(1, 3);
+    fireEvent.click(await screen.findByRole("button", { name: RESTORE }));
+    return screen.findByRole("dialog", {
+      name: "6月18日 10:24の内容に戻しますか？",
     });
-    const { router } = await render(THREE);
+  }
+  const confirm = (dialog: HTMLElement) =>
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "この内容に戻す" }),
+    );
+
+  it("restores it, goes back to the memo's place and says so", async () => {
+    const answer = deferred<unknown>();
+    mocks.rollbackMemoFn.mockReturnValue(answer.promise);
+    const { router } = await draw();
     const navigate = vi.spyOn(router, "navigate");
     const invalidate = vi.spyOn(router, "invalidate");
-    const dialog = await openConfirm();
-    expect(toasts().queryByText(`${TIME[0]} の内容に戻しました`)).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "戻す" }));
+    const dialog = await ask();
+    expect(
+      within(dialog).getByText("現在の内容も履歴に残ります。"),
+    ).toBeTruthy();
+    confirm(dialog);
     expect(mocks.rollbackMemoFn).toHaveBeenCalledWith({
       data: { memoId: "m1", targetRevisionNumber: 1 },
     });
+    // Running: the dialog is gone, and neither the button nor a row reacts.
+    const running = await screen.findByRole("button", { name: "復元中…" });
+    expect(running).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(row(2)).toHaveProperty("disabled", true);
+    expect(toastsShown()).toEqual([]);
+
+    answer.resolve({ result: "rolledBack", memo: { id: "m1" } });
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(router.state.location.search).toMatchObject({ memo: "m1" });
     expect(
-      await toasts().findByText(`${TIME[0]} の内容に戻しました`),
+      await within(toastRegion()).findByText("10:24の内容に戻しました"),
     ).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
     // The window at `?memo=m1` is cached with the body from before.
     expect(invalidate.mock.invocationCallOrder[0]).toBeLessThan(
       navigate.mock.invocationCallOrder[0] ?? 0,
     );
   });
 
-  it("says in a toast when the content is already the same, and stays", async () => {
+  it("stays, and says nothing changed, when the content is already that one", async () => {
     mocks.rollbackMemoFn.mockResolvedValue({
       result: "unchanged",
       memo: { id: "m1" },
     });
-    const { router } = await render(THREE);
-    const before = router.state.location.pathname;
-    const dialog = await openConfirm();
-    fireEvent.click(within(dialog).getByRole("button", { name: "戻す" }));
+    const { router } = await draw();
+    const before = router.state.location.href;
+    confirm(await ask());
     expect(
-      await toasts().findByText("現在の内容は既にこのリビジョンと同じです"),
+      await within(toastRegion()).findByText(
+        "現在の内容と同じなので、変更はありません。",
+      ),
     ).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(router.state.location.pathname).toBe(before);
-    expect(router.state.location.search).not.toHaveProperty("memo");
-    expect(toasts().queryByText(`${TIME[0]} の内容に戻しました`)).toBeNull();
-  });
-
-  it("reports a rejection under the button, not in a toast", async () => {
-    mocks.rollbackMemoFn.mockRejectedValue(
-      new AppServerError({
-        kind: "notFound",
-        code: "MEMO_NOT_FOUND",
-        message: "x",
-      }),
+    expect(router.state.location.href).toBe(before);
+    expect(toastsShown()).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: RESTORE })).toHaveProperty(
+      "disabled",
+      false,
     );
-    await render(THREE);
-    const dialog = await openConfirm();
-    fireEvent.click(within(dialog).getByRole("button", { name: "戻す" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("対象が見つかりません");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(toasts().queryByText("対象が見つかりません")).toBeNull();
-    expect(screen.getByRole("button", { name: "この内容に戻す" })).toBeTruthy();
   });
 
-  it("does nothing when the confirmation is cancelled", async () => {
-    await render(THREE);
-    const dialog = await openConfirm();
+  it("reports a failure under the button, and 再試行 runs the same rollback", async () => {
+    mocks.rollbackMemoFn.mockRejectedValueOnce(
+      new AppServerError({ kind: "system", code: null, message: "x" }),
+    );
+    const { router } = await draw();
+    confirm(await ask());
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByText("10:24の内容に戻せませんでした。"),
+    ).toBeTruthy();
+    expect(toastsShown()).toEqual([]);
+    expect(
+      screen
+        .getByRole("button", { name: RESTORE })
+        .compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    mocks.rollbackMemoFn.mockResolvedValueOnce({
+      result: "rolledBack",
+      memo: { id: "m1" },
+    });
+    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    expect(mocks.rollbackMemoFn).toHaveBeenLastCalledWith({
+      data: { memoId: "m1", targetRevisionNumber: 1 },
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
+  it("drops the failure once another pair is picked", async () => {
+    mocks.rollbackMemoFn.mockRejectedValue(new Error("offline"));
+    await draw();
+    confirm(await ask());
+    await screen.findByRole("alert");
+    pick(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("restores nothing when the question is cancelled", async () => {
+    await draw();
+    const dialog = await ask();
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mocks.rollbackMemoFn).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: RESTORE })).toBeTruthy();
   });
 });

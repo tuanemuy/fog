@@ -1,8 +1,8 @@
 import { ButtonLink } from "@/components/ui/ButtonLink";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { extractSerializedError } from "@/presentation/errorResponse";
 import { guardStreamedRender } from "@/presentation/errorResponseMiddleware";
 import { serverData } from "@/presentation/serverAction";
+import { HistorySubjectMissing } from "../HistorySubject";
 import { RevisionHistory } from "../RevisionHistory";
 
 const loadRevisions = serverData(
@@ -15,24 +15,21 @@ const loadRevisions = serverData(
   ) => listMemoRevisions({ container, input: { userId, memoId } }),
 );
 
-/** P-05's "not found" state: a wrong or deleted id, with the way back. */
-export function MemoHistoryNotFound() {
+function MemoHistoryNotFound() {
   return (
-    <EmptyState
-      message="メモが見つかりません"
-      action={
-        <ButtonLink variant="fill" to="/">
-          タイムラインへ
-        </ButtonLink>
-      }
-    />
+    <HistorySubjectMissing title="メモが見つかりません">
+      <ButtonLink variant="text-sm" to="/">
+        タイムラインへ →
+      </ButtonLink>
+    </HistorySubjectMissing>
   );
 }
 
 /**
  * The streamed leaf of `/memos/:id/history`. Absence is a screen state,
  * not an error page, so `NotFoundError` is caught after the guard has
- * classified it; everything else keeps propagating.
+ * classified it; everything else keeps propagating. A trashed memo still has
+ * a history to answer with, but this screen reads it as absent.
  */
 export async function MemoHistoryFeed({ memoId }: { memoId: string }) {
   let view: Awaited<ReturnType<typeof loadRevisions>>;
@@ -48,10 +45,12 @@ export async function MemoHistoryFeed({ memoId }: { memoId: string }) {
     }
     throw error;
   }
+  if (view.memo.isTrashed) return <MemoHistoryNotFound />;
   return (
     <RevisionHistory
       key={memoId}
       memoId={view.memoId}
+      memo={view.memo}
       revisions={view.revisions}
     />
   );

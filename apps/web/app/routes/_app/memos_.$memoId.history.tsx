@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import { RevisionHistorySkeleton } from "@/components/memoHistory/RevisionHistorySkeleton";
 import { memoHistoryParamsSchema } from "@/components/memoHistory/schema";
 import { Deferred } from "@/components/ui/Deferred";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -25,7 +25,8 @@ const renderMemoHistory = createServerFn({ method: "GET" })
 /** P-05. `memos_` keeps it out of any `/memos` layout the tree may grow. */
 export const Route = createFileRoute("/_app/memos_/$memoId/history")({
   staticData: {
-    header: { kind: "back", entity: "memo", back: "/", h1: "header" },
+    header: { kind: "back", title: "メモの履歴", back: "/" },
+    rail: true,
   },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/_app/memos_/$memoId/history")({
   },
   head: ({ match, params }) =>
     routeHead(match, {
-      title: "メモ履歴 — fog",
+      title: "メモの履歴 — fog",
       path: `/memos/${params.memoId}/history`,
     }),
   component: MemoHistoryPage,
@@ -46,10 +47,8 @@ export const Route = createFileRoute("/_app/memos_/$memoId/history")({
 function MemoHistoryPage() {
   const { History } = Route.useLoaderData();
   return (
-    <div className="pb-sheet-end">
-      <Suspense fallback={<RevisionHistorySkeleton subject="memo" />}>
-        <Deferred promise={History} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<SkeletonCards />}>
+      <Deferred promise={History} />
+    </Suspense>
   );
 }
