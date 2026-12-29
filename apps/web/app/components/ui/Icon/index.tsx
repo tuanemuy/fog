@@ -86,7 +86,14 @@ const ICONS = {
   },
   "chevron-right": {
     viewBox: "0 0 20 20",
-    body: <path d="M7.5 4L13.5 10L7.5 16" strokeWidth="1.8" {...stroke} />,
+    body: <path d="M7 4L14 10L7 16" strokeWidth="3" {...stroke} />,
+  },
+  // The light one at the end of a settings row.
+  "chevron-row": {
+    viewBox: "0 0 18.4 18.4",
+    body: (
+      <path d="M6.9 3.83L12.27 9.2L6.9 14.57" strokeWidth="1.15" {...stroke} />
+    ),
   },
   // The larger, lighter glass at the head of a keyword field.
   keyword: {
@@ -255,33 +262,6 @@ const ICONS = {
         />
         <circle cx="10" cy="10" r="2.5" strokeWidth="1.4" {...stroke} />
         <path d="M3.5 16.5L16.5 3.5" strokeWidth="1.4" {...stroke} />
-      </>
-    ),
-  },
-  google: {
-    viewBox: "0 0 24 24",
-    body: (
-      <path
-        d="M20.5 12a8.5 8.5 0 1 1-2.5-6M12 12h8.5"
-        strokeWidth="1.6"
-        {...stroke}
-      />
-    ),
-  },
-  apple: {
-    viewBox: "0 0 24 24",
-    body: (
-      <>
-        <path
-          d="M16.2 8c2.1.3 3.8 2.2 3.8 4.7 0 3.4-2.4 7.5-4.9 7.5-.9 0-1.5-.6-2.6-.6s-1.8.6-2.7.6C7.3 20.2 5 16.1 5 12.7 5 9.6 7.1 7.8 9.5 7.8c1 0 2 .6 2.6.6.6 0 1.8-.5 3-.4Z"
-          strokeWidth="1.6"
-          {...stroke}
-        />
-        <path
-          d="M14.8 3.2c-.4 1.2-1.5 2.1-2.7 2.2 0-1.3 1.1-2.6 2.7-2.8 0 .2 0 .4 0 .6Z"
-          strokeWidth="1.6"
-          {...stroke}
-        />
       </>
     ),
   },
