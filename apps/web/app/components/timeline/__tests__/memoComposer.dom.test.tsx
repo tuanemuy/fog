@@ -200,8 +200,9 @@ describe("MemoComposerProvider: a failed post", () => {
     fireEvent.click(submit());
     expect((await screen.findByRole("alert")).textContent).toBe(FAILED);
     expect(field().value).toBe("朝の散歩");
+    // The failure and the end of the submit may be two renders.
+    await waitFor(() => expect(document.activeElement).toBe(field()));
     expect(field().disabled).toBe(false);
-    expect(document.activeElement).toBe(field());
 
     fireEvent.click(submit("再試行"));
     await waitFor(() => expect(editor()).toBeNull());
