@@ -9,7 +9,7 @@ export type ListMemoRevisionsInput = Readonly<{
   memoId: string;
 }>;
 
-/** S-TL-05, request side. Who and when only; bodies come with the diff. */
+/** S-TL-05, request side. The memo's current body, and who and when per revision; past bodies come with the diff. */
 export async function listMemoRevisions({
   container,
   input,
@@ -30,6 +30,11 @@ export function listMemoRevisionsProcedure(
   if (found === null) throw memoNotFound();
   return {
     memoId,
+    memo: {
+      body: found.entity.body,
+      postedAt: found.entity.postedAt,
+      isTrashed: found.entity.status === "trashed",
+    },
     latestRevisionNumber: found.entity.latestRevisionNumber,
     revisions: ctx.memoRepository
       .listRevisionSummaries(memoId)

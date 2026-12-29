@@ -19,6 +19,9 @@ export function createTrashGateway(
     listTrash(userId, input) {
       return callDurableObject(() => userData(userId).listTrash(input));
     },
+    getTrashItem(userId, ref) {
+      return callDurableObject(() => userData(userId).getTrashItem(ref));
+    },
     restoreMemo(userId, memoId) {
       return callDurableObject(() => userData(userId).restoreMemo(memoId));
     },

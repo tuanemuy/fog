@@ -1,8 +1,10 @@
+import { TrashRetentionDays } from "@repo/core/domain/identity/valueObject";
 import { ValidationError } from "../errors";
 import type { UserDataUnitOfWorkContext } from "../execution/unitOfWork";
 import type { ServiceArgs } from "../types";
 import type { ListTrashDto } from "./gateway";
-import { type TrashListView, toTrashItemView } from "./view";
+import { projectTrashItem } from "./projectTrashItem";
+import type { TrashListView } from "./view";
 
 export const TRASH_MAX_LIMIT = 100;
 
@@ -50,8 +52,11 @@ export function listTrashProcedure(
 ): TrashListView {
   const page = ctx.trashQueryPort.listTrashItems(input);
   return {
-    items: page.items.map(toTrashItemView),
+    items: page.items.map((item) => projectTrashItem(ctx, item)),
     totalCount: page.count,
+    retentionDays:
+      ctx.userSettingsRepository.find()?.entity.trashRetentionDays ??
+      TrashRetentionDays.default(),
     page: input.page,
     limit: input.limit,
   };

@@ -53,6 +53,11 @@ describe("listMemoRevisions", () => {
       input: { userId, memoId: memo.id },
     });
     expect(view.memoId).toBe(memo.id);
+    expect(view.memo).toEqual({
+      body: "three third",
+      postedAt: memo.postedAt,
+      isTrashed: false,
+    });
     expect(view.latestRevisionNumber).toBe(3);
     expect(view.revisions.map((r) => r.revisionNumber)).toEqual([1, 2, 3]);
     expect(view.revisions.map((r) => r.actor)).toEqual([
@@ -75,6 +80,11 @@ describe("listMemoRevisions", () => {
       input: { userId, memoId: memo.id },
     });
     expect(trashed.revisions).toHaveLength(3);
+    expect(trashed.memo).toEqual({
+      body: "three third",
+      postedAt: memo.postedAt,
+      isTrashed: true,
+    });
   });
 
   it("(b) answers one revision right after posting and NotFound for an unknown memo", async () => {

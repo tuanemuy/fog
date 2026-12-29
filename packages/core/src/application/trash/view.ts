@@ -1,4 +1,7 @@
-import type { TrashItem } from "@repo/core/domain/trash/valueObject";
+/** Where a trashed document's topic stands now; `gone` means permanently deleted. */
+export type OriginalTopicView =
+  | Readonly<{ state: "live" | "trashed"; name: string }>
+  | Readonly<{ state: "gone" }>;
 
 export type TrashItemView =
   | Readonly<{
@@ -13,6 +16,7 @@ export type TrashItemView =
       id: string;
       title: string;
       topicId: string;
+      topic: OriginalTopicView;
       deletedWithTopic: boolean;
       trashedAt: Date;
       expiresAt: Date;
@@ -22,17 +26,17 @@ export type TrashItemView =
       id: string;
       name: string;
       setDocumentIds: readonly string[];
+      /** The title of the first of `setDocumentIds`; `null` when the set is empty. */
+      firstSetDocumentTitle: string | null;
       trashedAt: Date;
       expiresAt: Date;
     }>;
 
-export function toTrashItemView(item: TrashItem): TrashItemView {
-  return item;
-}
-
 export type TrashListView = Readonly<{
   items: readonly TrashItemView[];
   totalCount: number;
+  /** The user's current setting, not what any listed item was stamped with. */
+  retentionDays: number;
   page: number;
   limit: number;
 }>;

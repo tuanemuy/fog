@@ -29,6 +29,7 @@ describe("listMemoRevisions", () => {
     const calls: [string, string][] = [];
     const view = {
       memoId: "memo-1",
+      memo: { body: MEMO.body, postedAt: MEMO.postedAt, isTrashed: false },
       latestRevisionNumber: 1,
       revisions: [
         {

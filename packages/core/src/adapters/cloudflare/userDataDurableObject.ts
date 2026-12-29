@@ -141,6 +141,7 @@ import type {
   RestoreDocumentDto,
   TrashItemRefDto,
 } from "@repo/core/application/trash/gateway";
+import { getTrashItemProcedure } from "@repo/core/application/trash/getTrashItem";
 import { hardDeleteTrashItemProcedure } from "@repo/core/application/trash/hardDeleteTrashItem";
 import { listTrashProcedure } from "@repo/core/application/trash/listTrash";
 import { restoreDocumentProcedure } from "@repo/core/application/trash/restoreDocument";
@@ -151,6 +152,7 @@ import type {
   RestoreDocumentView,
   RestoreMemoView,
   RestoreTopicView,
+  TrashItemView,
   TrashListView,
 } from "@repo/core/application/trash/view";
 import type { AccountState } from "@repo/core/domain/identity/ports/accountStore";
@@ -571,6 +573,14 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
   async listTrash(input: ListTrashDto): Promise<RpcEnvelope<TrashListView>> {
     return this.envelope(() =>
       this.runUnitOfWork((ctx) => listTrashProcedure(ctx, input)),
+    );
+  }
+
+  async getTrashItem(
+    ref: TrashItemRefDto,
+  ): Promise<RpcEnvelope<TrashItemView>> {
+    return this.envelope(() =>
+      this.runUnitOfWork((ctx) => getTrashItemProcedure(ctx, ref)),
     );
   }
 
