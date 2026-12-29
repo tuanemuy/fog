@@ -189,7 +189,7 @@ export function RestoreDestinationSheet({
                     setName(event.target.value);
                     setNameError(null);
                   }}
-                  className="w-full min-w-[0] rounded-sm bg-transparent text-field font-medium text-ink placeholder:text-muted read-only:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  className="w-full min-w-[0] rounded-sm bg-transparent text-field font-medium text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 />
               )}
             </FormGroup>
