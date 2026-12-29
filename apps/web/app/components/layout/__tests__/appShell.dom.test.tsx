@@ -149,6 +149,13 @@ describe("AppShell: the dock", () => {
     const nav = dock();
     if (nav === null) throw new Error("no dock");
     expect(currentIn(nav)).toEqual([current]);
+    // Icons only, so the current one is told by its light.
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .filter((link) => !link.classList.contains("text-dock-idle"))
+        .map((link) => link.getAttribute("aria-label")),
+    ).toEqual([current]);
     expect(
       [...nav.children].map((item) => item.getAttribute("aria-label")),
     ).toEqual(["タイムライン", "トピック", "メモを書く", "設定"]);
