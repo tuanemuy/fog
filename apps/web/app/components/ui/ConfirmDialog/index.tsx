@@ -51,7 +51,7 @@ export function ConfirmDialog({
     >
       <h2
         id={titleId}
-        className="text-headline font-semibold text-balance break-keep supports-[word-break:auto-phrase]:[word-break:auto-phrase] wrap-anywhere"
+        className="text-headline font-semibold tracking-title text-balance break-keep supports-[word-break:auto-phrase]:[word-break:auto-phrase] wrap-anywhere"
       >
         {title}
       </h2>

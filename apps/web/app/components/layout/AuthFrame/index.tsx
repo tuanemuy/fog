@@ -29,7 +29,7 @@ export function AuthFrame({ children }: Readonly<{ children: ReactNode }>) {
           <div className="mt-xl pt-2xl lg:pt-md">{children}</div>
         </PageHeadingOwnerProvider>
       </main>
-      <div className="pointer-events-none fixed inset-x-[0] bottom-safe-bottom z-20 flex justify-center px-gutter">
+      <div className="pointer-events-none fixed inset-x-[0] bottom-safe-bottom z-20 flex justify-center px-gutter lg:bottom-toast-end">
         <ToastRegion />
       </div>
     </ToastProvider>

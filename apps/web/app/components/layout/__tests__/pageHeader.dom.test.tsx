@@ -84,6 +84,20 @@ describe("PageHeader — back", () => {
     expect(back.parentElement?.classList.contains("lg:hidden")).toBe(true);
   });
 
+  // On a wide screen both read the same: there is no way back beside the title.
+  it("draws the title heavier than a destination's, on a narrow screen only", async () => {
+    const NARROW = "max-lg:font-semibold";
+    const { unmount } = await renderWithRouter(header(TRASH), {
+      path: "/trash",
+    });
+    const heading = () => screen.getByRole("heading", { level: 1 }).classList;
+    expect(heading().contains(NARROW)).toBe(true);
+    expect(heading().contains("font-medium")).toBe(true);
+    unmount();
+    await renderWithRouter(header({ kind: "top", title: "設定" }));
+    expect(heading().contains(NARROW)).toBe(false);
+  });
+
   it("leads to the declared place, filled with the current route's params", async () => {
     const { router, expectInternalHrefsToResolve } = await renderWithRouter(
       header({

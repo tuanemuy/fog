@@ -46,7 +46,7 @@ export function SearchField({
   const field = (
     <>
       <span className="flex shrink-0 text-muted">
-        <Icon name="search" size="lg" />
+        <Icon name="keyword" size="lg" />
       </span>
       <input
         ref={ref}

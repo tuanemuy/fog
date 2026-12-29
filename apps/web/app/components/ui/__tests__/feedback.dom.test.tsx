@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { LoadingRow } from "@/components/ui/LoadingRow";
-import { SkeletonCards, SkeletonRows } from "@/components/ui/SkeletonCards";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
 
 const glyphsIn = (element: Element) =>
   [...element.querySelectorAll("svg")].map((svg) =>
@@ -96,16 +96,5 @@ describe("SkeletonCards", () => {
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toBe("読み込み中");
     expect(heading.classList.contains("sr-only")).toBe(true);
-  });
-});
-
-describe("SkeletonRows", () => {
-  it("stands rows on the canvas instead of cards", () => {
-    const { container } = render(<SkeletonRows />);
-    expect(screen.getByRole("status").textContent).toBe("読み込み中");
-    expect(container.querySelector("[data-skeleton]")?.children).toHaveLength(
-      4,
-    );
-    expect(container.querySelector(".bg-surface")).toBeNull();
   });
 });

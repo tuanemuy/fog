@@ -11,7 +11,7 @@ export type ResultCardProps = Readonly<{
   wide?: boolean;
 }>;
 
-const TITLE_CLASS = "text-result font-semibold wrap-anywhere";
+const TITLE_CLASS = "text-result font-semibold tracking-title wrap-anywhere";
 
 /**
  * What stands where a whole screen would have: it could not be read, or there

@@ -8,7 +8,11 @@ const CARD_CLASS = "rounded-lg bg-surface font-base";
 
 /** A white card on the canvas: a notice, a panel of the right rail, a list. */
 export function Card({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className={`${CARD_CLASS} p-xl`}>{children}</div>;
+  return (
+    <div data-card="" className={`${CARD_CLASS} p-xl`}>
+      {children}
+    </div>
+  );
 }
 
 type CardAnchorProps = Omit<

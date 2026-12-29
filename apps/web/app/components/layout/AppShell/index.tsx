@@ -52,7 +52,8 @@ export type AppShellProps = Readonly<{
  * The frame of every signed-in screen, on the canvas: the sidebar card on a
  * wide screen, the dock on the tabs of a narrow one, and one column for the
  * screen with its header at the top. A route that declares `staticData.rail`
- * gets a second column beside it from `xl`; without one the column is centred.
+ * gets a second column beside it from `xl`; without one the column is centred
+ * between the sidebar and the edge of the frame.
  * The main landmark is a column at least as high as the screen, so a screen can
  * send its last control to the foot (`mt-auto`, on a root that is `flex-1`).
  *
@@ -129,7 +130,7 @@ function Frame({
           />
         </aside>
         <div
-          className={`flex min-w-[0] flex-1 justify-center ${hasRail ? "xl:justify-between" : ""}`}
+          className={`flex min-w-[0] flex-1 justify-center ${hasRail ? "lg:max-xl:-mr-edge lg:max-xl:-ml-column xl:justify-between" : "lg:-mr-edge lg:-ml-column"}`}
         >
           <div className="flex min-h-dvh w-full max-w-main flex-col px-gutter lg:px-[0]">
             <ShellSlotsProvider

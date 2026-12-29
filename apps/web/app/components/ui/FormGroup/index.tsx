@@ -25,6 +25,8 @@ export type FormGroupProps = Readonly<{
 }>;
 
 const LABEL_CLASS = "font-base text-body text-ink";
+// Drawn inside a `Card`, the sheet's label is a step larger.
+const SHEET_LABEL_CLASS = "font-medium in-data-card:text-label";
 const HELPER_CLASS = "font-base text-meta font-regular text-muted";
 
 /**
@@ -70,7 +72,7 @@ export function FormGroup({
         <div className="flex flex-col items-start gap-xs">
           <label
             htmlFor={id}
-            className={`${LABEL_CLASS} ${inSheet ? "font-medium" : "font-semibold"}`}
+            className={`${LABEL_CLASS} ${inSheet ? SHEET_LABEL_CLASS : "font-semibold tracking-latin"}`}
           >
             {label}
           </label>

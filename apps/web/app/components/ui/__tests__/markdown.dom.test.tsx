@@ -33,12 +33,13 @@ describe("Markdown", () => {
 
   it("gives a document's headings steps of their own and keeps a memo's at the text's", () => {
     draw("## 構成\n\n### 詳細\n\n本文", "memo");
-    draw("## 決めたこと\n\n### 理由\n\n本文", "document");
+    draw("# 週末の予定\n\n## 決めたこと\n\n### 理由", "document");
     const sized = (name: string) =>
       [...screen.getByRole("heading", { name }).classList].filter((utility) =>
         ["text-section", "text-label"].includes(utility),
       );
-    expect(sized("決めたこと")).toEqual(["text-section"]);
+    expect(sized("週末の予定")).toEqual(["text-section"]);
+    expect(sized("決めたこと")).toEqual(["text-label"]);
     expect(sized("理由")).toEqual(["text-label"]);
     expect(sized("構成")).toEqual([]);
     expect(sized("詳細")).toEqual([]);

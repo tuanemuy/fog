@@ -88,6 +88,16 @@ const ICONS = {
     viewBox: "0 0 20 20",
     body: <path d="M7.5 4L13.5 10L7.5 16" strokeWidth="1.8" {...stroke} />,
   },
+  // The larger, lighter glass at the head of a keyword field.
+  keyword: {
+    viewBox: "0 0 20.8 20.8",
+    body: (
+      <>
+        <circle cx="9.5" cy="9.5" r="7.8" strokeWidth="1.3" {...stroke} />
+        <path d="M15.8 16L19 19.1" strokeWidth="1.3" {...stroke} />
+      </>
+    ),
+  },
   search: {
     viewBox: "0 0 20 20",
     body: (

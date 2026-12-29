@@ -42,27 +42,3 @@ export function SkeletonCards({
     </LoadingRegion>
   );
 }
-
-const ROWS = ["1", "2", "3", "4"] as const;
-
-/** Rows on the bare canvas instead of cards, for a list that has no cards. */
-export function SkeletonRows() {
-  return (
-    <LoadingRegion>
-      <div className="flex flex-col" data-skeleton="">
-        {ROWS.map((row) => (
-          <div
-            key={row}
-            className="flex flex-col gap-md border-b border-line py-lg"
-          >
-            <span className="flex justify-between">
-              <span className="block h-bar-line w-1/6 rounded-full bg-line" />
-              <span className="block h-bar-line w-1/6 rounded-full bg-line" />
-            </span>
-            <span className="block h-bar-line w-4/5 rounded-full bg-line" />
-          </div>
-        ))}
-      </div>
-    </LoadingRegion>
-  );
-}

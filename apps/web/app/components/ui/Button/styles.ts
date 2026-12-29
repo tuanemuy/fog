@@ -34,27 +34,29 @@ export type ButtonVariant =
 const BASE =
   "inline-flex cursor-pointer items-center justify-center gap-sm select-none whitespace-nowrap font-base transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default";
 
-const BLOCK = "rounded-control p-(--pad-btn) text-body font-semibold";
+const BLOCK =
+  "rounded-control p-(--pad-btn) text-body font-semibold tracking-latin";
 // A button whose own action is running is disabled and still dark: what is pale
 // is what cannot be pressed yet.
 const DARK =
   "bg-dock text-surface focus-visible:outline-focus not-disabled:hover:bg-dock-hover disabled:not-aria-busy:bg-line disabled:not-aria-busy:text-muted";
 const LIGHT =
   "bg-surface text-ink focus-visible:outline-focus not-disabled:hover:bg-sheet disabled:text-muted";
-const CHIP = "min-w-chip rounded-full p-(--pad-chip) text-control font-medium";
+const CHIP =
+  "min-w-chip rounded-full p-(--pad-chip) text-control font-medium tracking-latin";
 const BARE = "rounded-sm bg-transparent py-xs focus-visible:outline-focus";
 
 const VARIANT = {
   primary: `${BLOCK} ${DARK}`,
-  "primary-lg": `rounded-control p-(--pad-btn-lg) text-body font-semibold ${DARK}`,
-  "primary-sm": `min-w-submit rounded-control p-(--pad-btn-sm) text-body font-semibold ${DARK}`,
-  "primary-pill": `min-w-pill rounded-full p-(--pad-btn-pill) text-body font-semibold ${DARK}`,
+  "primary-lg": `rounded-control p-(--pad-btn-lg) text-body font-semibold tracking-latin ${DARK}`,
+  "primary-sm": `min-w-submit rounded-control p-(--pad-btn-sm) text-body font-semibold tracking-latin ${DARK}`,
+  "primary-pill": `min-w-pill rounded-full p-(--pad-btn-pill) text-body font-semibold tracking-latin ${DARK}`,
   secondary: `${BLOCK} ${LIGHT}`,
   quiet: `${BLOCK} bg-canvas text-ink focus-visible:outline-focus not-disabled:hover:bg-line disabled:text-muted`,
   chip: `${CHIP} ${LIGHT}`,
   "chip-current": `${CHIP} ${DARK}`,
   text: `${BARE} text-body font-medium text-ink not-disabled:hover:text-muted disabled:opacity-35`,
-  "text-strong": `${BARE} text-body font-semibold text-ink not-disabled:hover:text-muted disabled:opacity-35`,
+  "text-strong": `${BARE} text-body font-semibold tracking-latin text-ink not-disabled:hover:text-muted disabled:opacity-35`,
   "text-sm": `${BARE} text-control font-medium text-ink not-disabled:hover:text-muted disabled:text-muted`,
   "text-sm-muted": `${BARE} text-control font-medium text-muted not-disabled:hover:text-ink`,
   "text-sm-danger":

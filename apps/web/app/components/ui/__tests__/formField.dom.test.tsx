@@ -48,6 +48,14 @@ describe("TextField", () => {
     expect(input.classList.contains("rounded-field")).toBe(false);
   });
 
+  // The words being sent stay readable; the button is what says it is running.
+  it("keeps what was typed in ink while it is being sent", () => {
+    render(<TextField label="メールアドレス" readOnly defaultValue="a" />);
+    const input = screen.getByRole("textbox");
+    expect(input.classList.contains("text-ink")).toBe(true);
+    expect(input.className).not.toMatch(/(read-only|disabled):text-/);
+  });
+
   it("is invalid and described by its error only while it has one", () => {
     const { rerender } = render(
       <TextField label="パスワード" type="password" helper="8文字以上" />,

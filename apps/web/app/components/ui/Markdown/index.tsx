@@ -97,7 +97,7 @@ const CELL = "border border-line px-sm py-xs text-left";
 const componentsFor = (t: Typesetting): Components => ({
   p: ({ children }) => <p className={t.paragraph}>{children}</p>,
   h1: ({ children }) => <h1 className={t.majorHeading}>{children}</h1>,
-  h2: ({ children }) => <h2 className={t.majorHeading}>{children}</h2>,
+  h2: ({ children }) => <h2 className={t.minorHeading}>{children}</h2>,
   h3: ({ children }) => <h3 className={t.minorHeading}>{children}</h3>,
   h4: ({ children }) => <h4 className={t.minorHeading}>{children}</h4>,
   h5: ({ children }) => <h5 className={t.minorHeading}>{children}</h5>,

@@ -78,6 +78,7 @@
   --font-weight-semibold: var(--weight-semibold);
 
   --tracking-latin: var(--tracking-latin);
+  --tracking-title: var(--tracking-title);
 
   /* Spacing */
   --spacing-2xs: var(--space-2xs);
@@ -91,6 +92,7 @@
   --spacing-result: var(--space-result);
   --spacing-gutter: var(--space-gutter);
   --spacing-edge: var(--space-edge);
+  --spacing-back: var(--space-back);
   --spacing-column: var(--space-column);
   --spacing-header-top-lg: var(--space-header-top-lg);
   --spacing-header-end: var(--space-header-end);

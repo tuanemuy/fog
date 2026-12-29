@@ -50,7 +50,7 @@ export type ScreenHeaderProps = Readonly<{
   actions?: ReactNode;
 }>;
 
-const TITLE_ROW_CLASS = "flex min-w-[0] items-center gap-md";
+const TITLE_ROW_CLASS = "flex min-w-[0] items-center gap-back";
 
 function HeaderTitle({
   title,
@@ -63,7 +63,9 @@ function HeaderTitle({
           <BackButton to={back} />
         </span>
       )}
-      <h1 className="min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display">
+      <h1
+        className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${back === undefined ? "" : "max-lg:font-semibold max-lg:tracking-title"}`}
+      >
         {title}
       </h1>
     </>

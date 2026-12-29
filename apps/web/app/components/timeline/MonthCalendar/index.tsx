@@ -90,7 +90,7 @@ export function MonthCalendar({ selected, onSelect }: MonthCalendarProps) {
                       aria-pressed={day === selected}
                       aria-current={day === today ? "date" : undefined}
                       onClick={() => onSelect(day)}
-                      className={`mx-auto flex size-day cursor-pointer items-center justify-center rounded-full text-body font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-focus ${look}`}
+                      className={`mx-auto flex size-day cursor-pointer items-center justify-center rounded-full text-body font-semibold tracking-latin transition-colors focus-visible:outline-2 focus-visible:outline-focus ${look}`}
                     >
                       {Number(day.slice(8))}
                     </button>

@@ -27,8 +27,10 @@ function Mark({ mark }: Readonly<{ mark: SectionMark }>) {
       );
     case "done":
       return (
-        <span className="flex size-mark shrink-0 items-center justify-center rounded-full bg-done">
-          <Icon name="check" size="sm" />
+        <span className="flex size-icon-lg shrink-0 items-center justify-center">
+          <span className="flex size-mark items-center justify-center rounded-full bg-done">
+            <Icon name="check" size="sm" />
+          </span>
         </span>
       );
     case "live":
@@ -49,7 +51,7 @@ export function SectionHeading({
     <div className="flex min-h-line items-center justify-between gap-md">
       <Heading
         id={id}
-        className="flex min-w-[0] items-center gap-md font-base text-section font-medium text-ink wrap-anywhere"
+        className="flex min-w-[0] items-center gap-md font-base text-section font-medium tracking-latin text-ink wrap-anywhere"
       >
         {mark === undefined ? null : <Mark mark={mark} />}
         {children}

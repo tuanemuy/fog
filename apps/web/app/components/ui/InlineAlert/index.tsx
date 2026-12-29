@@ -24,7 +24,7 @@ export function InlineAlert({ children, retry, action }: InlineAlertProps) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-sm rounded-md bg-surface p-md font-base text-control font-medium text-ink"
+      className="flex items-center gap-sm rounded-md bg-surface p-md font-base text-control font-medium text-ink"
     >
       <Icon name="error" size="lg" />
       <div className="min-w-[0] flex-1 text-urgent wrap-anywhere">
@@ -40,7 +40,7 @@ export function InlineAlert({ children, retry, action }: InlineAlertProps) {
         </button>
       )}
       {action === undefined ? null : (
-        <span className="mr-md shrink-0 self-center whitespace-nowrap text-ink">
+        <span className="mr-md shrink-0 whitespace-nowrap text-ink">
           {action}
         </span>
       )}

@@ -66,8 +66,10 @@
   --weight-medium: 500;
   --weight-semibold: 600;
 
-  /* 時刻など Manrope だけで組む文字の字間 */
+  /* 字間 — latin は時刻・太い文字・見出し・チップ、title は確認や結果の題。
+     ほかの段は字間を持たない */
   --tracking-latin: -0.02em;
+  --tracking-title: -0.03em;
 }
 
 :root {
@@ -84,6 +86,7 @@
   /* 画面の枠 — 左右の余白は狭い画面の値。広い画面の余白は枠の側で決まる */
   --space-gutter: 0.9375rem;
   --space-edge: 1.5rem;
+  --space-back: 0.5625rem;
   --space-column: 2.25rem;
   --space-header-top: 1rem;
   --space-header-top-lg: 3rem;
@@ -157,7 +160,7 @@
   --size-avatar-lg: 3.5rem;
   --size-day: 2rem;
   --size-step: 2.25rem;
-  --size-mark: 1.125rem;
+  --size-mark: 1.075rem;
   --size-brand: 3rem;
   --size-item: 3.25rem;
   --size-option: 3rem;
