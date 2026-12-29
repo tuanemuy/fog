@@ -20,7 +20,7 @@ export type TopicRailProps = Readonly<{
 }>;
 
 /**
- * The right column of P-07, P-08 and P-09: the topic with everything under it,
+ * The right column of P-07 to P-10: the topic with everything under it,
  * and the last change with the way to its history.
  */
 export function TopicRail({ detail, lastUpdate }: TopicRailProps) {

@@ -43,7 +43,9 @@ function RowAnchor({
           {current}
         </span>
       </span>
-      <Icon name="chevron-right" size="lg" />
+      <span className="flex shrink-0 text-muted">
+        <Icon name="chevron-row" size="lg" />
+      </span>
     </a>
   );
 }
