@@ -879,7 +879,7 @@ export interface MailSender {
 - **`tokenId` を nullable にしない。** 未登録 / SSO 専用ではトークンが発行されないが、**宛先の有無から独立に生成した不透明値**（トークンと同じ形・同じ長さ）を置く。`NULL` か否かが観測できると payload そのものが列挙オラクルになる。**行の形が4ケースで一字も違わないことが、経路一致の実体である**
 - **consumer は payload から送信内容を組み立てない。** 宛先・生リセットトークン・`providerIdempotencyKey` は発行元 DO への送信材料 RPC で取得する（async/index.md）。**本文はこの3つに含まれない** — URL の組み立てとレンダリングは `MailSender` アダプターが行う
 - **メール種別の値域は `"password-reset"` の1値であり、これが全数である。** draft ファクトリはこれを union 型で受け、裸の `string` にしない（下の draft ファクトリ）。**現時点でこの値を読んで分岐する主体は無い** — consumer は業務判断を1つも持たず（async/index.md「consumer の一覧と責務」）、送信材料 RPC 側にも今は分岐が無い。載せているのは**2つ目のメール種別が現れたときに送信材料 RPC が分岐する材料**にするためであり、値域を増やす変更は同時に RPC 側の分岐を定めることを条件とする。**payload が「`tokenId` / メール種別の2つだけ」であることは動かさない**
-- **他のイベント型を定義しない。** 登録・パスワード変更・ゴミ箱保持期限の変更はいずれも consumer を持たず、`spec/requirements.md` に監査要件も無い。**consumer が存在せず明示的な監査要件も無いイベントは定義しない**（判定規則2 は「独立した consumer へ委譲する」を要求するので、consumer が無いイベントは類型を名乗れない）
+- **他のイベント型を定義しない。** 登録・パスワード変更・ゴミ箱の保持期間の変更はいずれも consumer を持たず、`spec/requirements.md` に監査要件も無い。**consumer が存在せず明示的な監査要件も無いイベントは定義しない**（判定規則2 は「独立した consumer へ委譲する」を要求するので、consumer が無いイベントは類型を名乗れない）
 
 #### draft ファクトリ
 
@@ -923,7 +923,7 @@ export function passwordResetRequestedDraft(input: {
 - ★ linkSsoCredential — SSO 連携の追加（pages P-13。S-AC-02 エッジケース）。`User.addCredential` の遷移と、認証情報側の予約獲得・確定、`CredentialLocatorStore` への逆引き記録からなる手続きである。追加できるのは `kind: "sso"` の要素だけで、**`unlinkSsoCredential` が解除する対象を作る唯一の経路**である。`sessionEpoch` は進めない
 - ★ unlinkSsoCredential — SSO 連携の解除（pages P-03 / P-13）。`User.removeCredential` の遷移と、`CredentialLocatorStore` / 認証情報側の写像の除去からなる手続きである。対象が `kind: "sso"` であることと、最後のログイン手段でないことをドメイン側で検査する
 - ★ revokeAiClientConnection — 接続の失効（S-AC-06）。対象 `connectionId` は設定画面からの外部入力だが、引くのは自分の Durable Object の中だけなので `AiClientConnectionRepository.findById(connectionId)` で足りる。不在は NotFound（到達可能性による構造的保証。ユースケース側の `connection.userId` 照合は不要）。取得結果が active なら `AiClientConnection.revoke` → `save`
-- ★ changeTrashRetentionDays — ゴミ箱保持期限の変更（S-ST-01）
+- ★ changeTrashRetentionDays — ゴミ箱の保持期間の変更（S-ST-01）
 - ★ getCurrentUser — 現在のユーザー情報の読み取り（設定画面 P-13 とリセット完了画面 P-03 の表示用）。email・**保有クレデンシャルの一覧**（要素は `credentialId` / `kind` / `label` / `usableForLogin`。パスワード変更 UI の表示判定にも使う: `usableForLogin` が真の `kind: "email"` の要素が無ければ非表示 S-AC-07）・trashRetentionDays を返す。人間 UI 専用の読み取りユースケース
 
 補足: getCurrentUser の戻り値は表示用 DTO（view）であり、パスワードの検証材料等の資格情報は含めない。**`provider` / `providerSubject` も返さない**（`label` は provider 名までで subject を含まない）。`email` の取得は認証情報側の原本を本人の自己参照として1件だけ復号する経路であり、一覧表示のために複数件をまとめて復号する経路は開かない。
