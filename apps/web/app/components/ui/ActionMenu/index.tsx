@@ -146,8 +146,7 @@ type MenuAnchorProps = Omit<
 function MenuAnchor({ icon, children, ...rest }: MenuAnchorProps) {
   const close = useCloseMenu();
   return (
-    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: the click is the anchor's, bubbling
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Enter on the anchor arrives as the same click
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the click is the anchor's, bubbling; Enter on it arrives as the same click
     <li onClick={close}>
       <a {...rest} className={ITEM_CLASS} style={undefined}>
         <Icon name={icon} size="lg" />

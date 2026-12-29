@@ -4,11 +4,11 @@ import { createLink } from "@tanstack/react-router";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
-const CARD_CLASS = "rounded-lg bg-surface px-xl py-lg font-base";
+const CARD_CLASS = "rounded-lg bg-surface font-base";
 
 /** A white card on the canvas: a notice, a panel of the right rail, a list. */
 export function Card({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className={CARD_CLASS}>{children}</div>;
+  return <div className={`${CARD_CLASS} p-xl`}>{children}</div>;
 }
 
 type CardAnchorProps = Omit<
@@ -26,7 +26,7 @@ function CardAnchor({ children, icon = "arrow", ...rest }: CardAnchorProps) {
   return (
     <a
       {...rest}
-      className={`${CARD_CLASS} flex items-start justify-between gap-md text-ink transition-colors hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
+      className={`${CARD_CLASS} flex items-start px-xl py-lg justify-between gap-md text-ink transition-colors hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
       style={undefined}
     >
       <span className="min-w-[0] flex-1 wrap-anywhere">{children}</span>

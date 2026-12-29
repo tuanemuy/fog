@@ -22,15 +22,12 @@ export type FormGroupProps = Readonly<{
   children: (control: FieldControlProps) => ReactNode;
 }>;
 
-const LABEL_CLASS =
-  "font-base text-body font-semibold text-ink";
-const HELPER_CLASS =
-  "font-base text-meta font-regular text-muted";
+const LABEL_CLASS = "font-base text-body font-semibold text-ink";
+const HELPER_CLASS = "font-base text-meta font-regular text-muted";
 
 /**
- * One field of a form: label,
- * the requirement under it, the control, and the field's error under the
- * control. The group owns the ids, so the wiring cannot be half done: the
+ * One field of a form: label, the requirement under it, the control, and the
+ * field's error under the control. The group owns the ids, so the wiring cannot be half done: the
  * control is drawn by `children`, which receives the `id` the label points at
  * and the `aria-describedby` / `aria-invalid` that name the error and the
  * helper. `TextField` / `TextAreaField` are this group around the two text

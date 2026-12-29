@@ -63,7 +63,12 @@ export function ConfirmDialog({
         <Button variant="quiet" onClick={onDecline} disabled={pending}>
           {cancelLabel}
         </Button>
-        <Button variant="primary" onClick={onConfirm} disabled={pending} busy={pending}>
+        <Button
+          variant="primary"
+          onClick={onConfirm}
+          disabled={pending}
+          busy={pending}
+        >
           {pending ? pendingLabel : confirmLabel}
         </Button>
       </div>

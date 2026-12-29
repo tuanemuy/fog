@@ -15,7 +15,10 @@ export type DialogProps = Readonly<{
   layout: DialogLayout;
   /** The id of the heading drawn inside, which names the dialog. */
   labelledBy: string;
-  /** Escape and a press on the backdrop reach this. */
+  /**
+   * Escape reaches this, and so does a press on the backdrop — except in an
+   * `editor`, where a stray press would cost what was written.
+   */
   onClose: () => void;
   /**
    * While what the dialog started is in flight, neither the backdrop nor
@@ -69,6 +72,9 @@ export function Dialog({
   children,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  // A selection dragged out of a field ends in a click on the element around
+  // both ends, which is the `<dialog>`; only a press that began there counts.
+  const pressedInside = useRef(false);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -104,8 +110,14 @@ export function Dialog({
         }
         if (!locked) onClose();
       }}
+      onPointerDown={(event) => {
+        pressedInside.current = event.target !== event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && !locked) onClose();
+        const inside =
+          pressedInside.current || event.target !== event.currentTarget;
+        pressedInside.current = false;
+        if (!inside && !locked && layout !== "editor") onClose();
       }}
     >
       <div className={LAYOUT[layout].box}>{children}</div>

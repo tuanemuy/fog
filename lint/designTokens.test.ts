@@ -765,7 +765,7 @@ describe("design tokens — no raw value outside tokens.css", () => {
       "p-4",
       "w-96",
       "bg-red-500",
-      "rounded-xl",
+      "rounded-2xl",
       "max-w-7xl",
       "text-7xl",
       "font-mono",

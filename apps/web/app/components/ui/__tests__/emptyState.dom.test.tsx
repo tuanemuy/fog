@@ -2,75 +2,71 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { SectionLabel } from "@/components/ui/SectionLabel";
+import { ResultCard } from "@/components/ui/ResultCard";
 
 describe("EmptyState", () => {
-  it("is one sentence and nothing else when there is nowhere to go", () => {
-    const { container } = render(<EmptyState message="ゴミ箱は空です" />);
-    const sentence = screen.getByText("ゴミ箱は空です");
-    expect(sentence.tagName).toBe("P");
+  it("is the title and nothing else when there is nothing to say about it", () => {
+    const { container } = render(<EmptyState title="ゴミ箱は空です" />);
+    expect(screen.getByText("ゴミ箱は空です").tagName).toBe("P");
     expect(container.textContent).toBe("ゴミ箱は空です");
-    expect(sentence.nextElementSibling).toBeNull();
+    expect(screen.queryByRole("heading")).toBeNull();
   });
 
-  it("puts its one control under the sentence", () => {
-    render(
+  it("puts the sentence and then its one control under the title", () => {
+    const { container } = render(
       <EmptyState
-        message="読み込めませんでした"
-        action={<Button variant="fill">再試行</Button>}
+        title="まだ接続はありません"
+        description="設定から接続できます。"
+        action={<Button variant="quiet">使い方を見る</Button>}
       />,
     );
-    const sentence = screen.getByText("読み込めませんでした");
-    const retry = screen.getByRole("button", { name: "再試行" });
-    expect(sentence.nextElementSibling?.contains(retry)).toBe(true);
-    expect(sentence.classList.contains("next-sibling:mt-lg")).toBe(true);
+    expect(container.textContent).toBe(
+      "まだ接続はありません設定から接続できます。使い方を見る",
+    );
+    expect(screen.getByRole("button", { name: "使い方を見る" })).toBeTruthy();
   });
 
-  it("makes the sentence the page's h1 when asked, with the paragraph's look", () => {
-    const { rerender } = render(<EmptyState message="読み込めませんでした" />);
-    const look = screen.getByText("読み込めませんでした").className;
-    expect(screen.queryByRole("heading")).toBeNull();
+  it("makes the title the page's h1 when asked, with the same look", () => {
+    const { rerender } = render(<EmptyState title="見つかりません" />);
+    const look = screen.getByText("見つかりません").className;
 
-    rerender(<EmptyState message="読み込めませんでした" asPageHeading />);
+    rerender(<EmptyState title="見つかりません" asPageHeading />);
 
     const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.textContent).toBe("読み込めませんでした");
+    expect(heading.textContent).toBe("見つかりません");
     expect(heading.className).toBe(look);
   });
 });
 
-describe("SectionLabel", () => {
-  it("opens a section as a heading at the level asked", () => {
-    render(
-      <>
-        <SectionLabel>出典</SectionLabel>
-        <SectionLabel level={3}>元になったメモ</SectionLabel>
-      </>,
+describe("ResultCard", () => {
+  it("is the title, the sentence and the one control, in that order", () => {
+    const { container } = render(
+      <ResultCard
+        title="トピックはまだありません"
+        description="最初のテーマを決めましょう。"
+        action={<Button variant="primary-lg">トピックを作成</Button>}
+      />,
     );
-    expect(
-      screen.getByRole("heading", { level: 2, name: "出典" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { level: 3, name: "元になったメモ" }),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("heading", { level: 2, name: "元になったメモ" }),
-    ).toBeNull();
+    expect(container.textContent).toBe(
+      "トピックはまだありません最初のテーマを決めましょう。トピックを作成",
+    );
+    expect(screen.queryByRole("heading")).toBeNull();
   });
 
-  it("names the list that follows it", () => {
-    render(
-      <>
-        <SectionLabel id="origin-label">出典</SectionLabel>
-        <ul aria-labelledby="origin-label">
-          <li>a</li>
-        </ul>
-      </>,
+  it("makes the title the page's h1 when asked, with the same look", () => {
+    const card = (asPageHeading: boolean) => (
+      <ResultCard
+        title="読み込めませんでした"
+        description="通信環境を確認してください。"
+        action={null}
+        asPageHeading={asPageHeading}
+      />
     );
-    const label = screen.getByRole("heading", { name: "出典" });
-    expect(screen.getByRole("list", { name: "出典" })).toBe(
-      label.nextElementSibling,
-    );
-    expect(label.classList.contains("next-sibling:mt-md")).toBe(true);
+    const { rerender } = render(card(false));
+    const look = screen.getByText("読み込めませんでした").className;
+    rerender(card(true));
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("読み込めませんでした");
+    expect(heading.className).toBe(look);
   });
 });

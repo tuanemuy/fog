@@ -8,14 +8,19 @@ import {
 } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 
-// What tells the steps apart: the box (padding token or border) and, for the
-// destructive step only, the red focus ring.
+// What tells the steps apart.
 const SIGNATURE: Record<ButtonVariant, readonly string[]> = {
-  fill: ["bg-primary-dark", "p-(--pad-btn)", "text-text-inverse"],
-  "fill-sm": ["bg-primary-dark", "p-(--pad-btn-sm)", "text-text-inverse"],
-  outline: ["[border:var(--border-input)]", "p-(--pad-btn-sm)"],
-  text: ["text-neutral-600", "p-(--pad-btn-sm)"],
-  "danger-text": ["text-error", "focus-visible:outline-focus-danger"],
+  primary: ["bg-dock", "p-(--pad-btn)", "text-surface", "rounded-control"],
+  "primary-lg": ["bg-dock", "p-(--pad-btn-lg)", "text-surface"],
+  "primary-sm": ["bg-dock", "p-(--pad-btn-sm)", "min-w-submit"],
+  secondary: ["bg-surface", "p-(--pad-btn)", "text-ink"],
+  quiet: ["bg-canvas", "p-(--pad-btn)", "text-ink"],
+  chip: ["bg-surface", "p-(--pad-chip)", "rounded-full"],
+  "chip-current": ["bg-dock", "p-(--pad-chip)", "rounded-full"],
+  text: ["bg-transparent", "text-body", "text-ink", "disabled:opacity-35"],
+  "text-sm": ["bg-transparent", "text-control", "text-ink"],
+  "text-sm-muted": ["bg-transparent", "text-control", "text-muted"],
+  "text-sm-danger": ["bg-transparent", "text-control", "text-urgent"],
 };
 const VARIANTS = Object.keys(SIGNATURE) as ButtonVariant[];
 
@@ -28,25 +33,42 @@ describe("Button", () => {
     }
   });
 
-  it("gives the red focus ring to the destructive step only", () => {
-    render(
-      <>
-        <Button variant="danger-text">連携を解除</Button>
-        <Button variant="fill">保存</Button>
-      </>,
+  it.each(VARIANTS)(
+    "rings %s in red only where it cannot be undone",
+    (variant) => {
+      render(<Button variant={variant}>実行</Button>);
+      const button = screen.getByRole("button", { name: "実行" });
+      const danger = variant === "text-sm-danger";
+      expect(
+        button.classList.contains("focus-visible:outline-focus-danger"),
+      ).toBe(danger);
+      expect(button.classList.contains("focus-visible:outline-focus")).toBe(
+        !danger,
+      );
+    },
+  );
+
+  it("says that what it started is running, and keeps its fill while it does", () => {
+    const { rerender } = render(<Button variant="primary">保存</Button>);
+    const button = screen.getByRole("button");
+    expect(button.hasAttribute("aria-busy")).toBe(false);
+    expect(button.querySelector("svg")).toBeNull();
+
+    rerender(
+      <Button variant="primary" busy disabled>
+        保存中…
+      </Button>,
     );
-    const danger = screen.getByRole("button", { name: "連携を解除" });
-    const fill = screen.getByRole("button", { name: "保存" });
-    expect(
-      danger.classList.contains("focus-visible:outline-focus-danger"),
-    ).toBe(true);
-    expect(danger.classList.contains("focus-visible:outline-focus")).toBe(
-      false,
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.querySelector("svg")?.getAttribute("data-icon")).toBe(
+      "spinner",
     );
-    expect(fill.classList.contains("focus-visible:outline-focus")).toBe(true);
-    expect(fill.classList.contains("focus-visible:outline-focus-danger")).toBe(
-      false,
+    expect(button.textContent).toBe("保存中…");
+    // The pale fill is for a button that cannot be pressed yet, not this one.
+    expect(button.classList.contains("disabled:not-aria-busy:bg-line")).toBe(
+      true,
     );
+    expect(button.classList.contains("disabled:bg-line")).toBe(false);
   });
 
   it("does not submit its form unless it is a submit button", () => {
@@ -56,7 +78,7 @@ describe("Button", () => {
     render(
       <form onSubmit={onSubmit}>
         <Button variant="text">キャンセル</Button>
-        <Button variant="fill" type="submit">
+        <Button variant="primary" type="submit">
           ログイン
         </Button>
       </form>,
@@ -71,10 +93,10 @@ describe("Button", () => {
     const onClick = vi.fn();
     render(
       <>
-        <Button variant="fill-sm" onClick={onClick}>
+        <Button variant="primary-sm" onClick={onClick}>
           保存
         </Button>
-        <Button variant="fill-sm" onClick={onClick} disabled>
+        <Button variant="primary-sm" onClick={onClick} disabled>
           保存中…
         </Button>
       </>,
@@ -98,11 +120,11 @@ describe("Button", () => {
     render(
       <>
         {/* @ts-expect-error — no className on a primitive */}
-        <Button variant="fill" className="p-md">
+        <Button variant="primary" className="p-md">
           a
         </Button>
         {/* @ts-expect-error — no style on a primitive */}
-        <Button variant="fill" style={{ padding: 0 }}>
+        <Button variant="primary" style={{ padding: 0 }}>
           b
         </Button>
       </>,
@@ -122,14 +144,14 @@ describe("ButtonLink", () => {
       <ButtonLink
         to="/topics/$topicId"
         params={{ topicId: "t1" }}
-        variant="fill"
+        variant="primary"
       >
         トピックへ
       </ButtonLink>,
     );
     const link = screen.getByRole("link", { name: "トピックへ" });
     expect(link.getAttribute("href")).toBe("/topics/t1");
-    for (const utility of SIGNATURE.fill) {
+    for (const utility of SIGNATURE.primary) {
       expect(link.classList.contains(utility), utility).toBe(true);
     }
     expect(expectInternalHrefsToResolve()).toEqual(["/topics/t1"]);
@@ -139,12 +161,12 @@ describe("ButtonLink", () => {
     await renderWithRouter(
       <>
         {/* @ts-expect-error — no className on a primitive */}
-        <ButtonLink to="/topics" variant="outline" className="p-md">
+        <ButtonLink to="/topics" variant="secondary" className="p-md">
           一覧
         </ButtonLink>
         <ButtonLink
           to="/topics"
-          variant="outline"
+          variant="secondary"
           // @ts-expect-error — nor through the active-state props
           activeProps={{ style: { padding: 0 } }}
         >
@@ -155,7 +177,7 @@ describe("ButtonLink", () => {
     );
     const link = screen.getByRole("link", { name: "一覧" });
     expect(link.classList.contains("p-md")).toBe(false);
-    expect(link.classList.contains("[border:var(--border-input)]")).toBe(true);
+    expect(link.classList.contains("bg-surface")).toBe(true);
     const active = screen.getByRole("link", { name: "現在地" });
     expect(active.getAttribute("aria-current")).toBe("page");
     expect(active.getAttribute("style")).toBeNull();

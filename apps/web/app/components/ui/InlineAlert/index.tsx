@@ -24,18 +24,16 @@ export function InlineAlert({ children, retry, action }: InlineAlertProps) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-md rounded-md bg-surface p-md font-base text-control font-medium"
+      className="flex items-start gap-sm rounded-md bg-surface p-md font-base text-control font-medium text-ink"
     >
-      <span className="flex h-[1lh] shrink-0 items-center text-urgent">
-        <Icon name="error" size="sm" />
-      </span>
+      <Icon name="error" size="lg" />
       <div className="min-w-[0] flex-1 text-urgent wrap-anywhere">
         {children}
       </div>
       {retry === undefined ? null : (
         <button
           type="button"
-          className="shrink-0 cursor-pointer whitespace-nowrap rounded-sm text-ink transition-colors hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="mr-xl shrink-0 cursor-pointer whitespace-nowrap rounded-sm text-ink transition-colors hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           onClick={retry.onRetry}
         >
           {retry.label}

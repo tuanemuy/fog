@@ -14,14 +14,14 @@ const CARDS = ["1", "2", "3", "4"] as const;
 export function SkeletonCards({ asPageHeading = false }: SkeletonCardsProps) {
   return (
     <LoadingRegion asPageHeading={asPageHeading}>
-      <div className="flex flex-col gap-lg" data-skeleton="">
+      <div className="flex flex-col gap-md lg:gap-xl" data-skeleton="">
         {CARDS.map((card) => (
           <div
             key={card}
-            className="flex flex-col gap-md rounded-lg bg-surface p-lg"
+            className="flex flex-col gap-md rounded-xl bg-surface p-lg"
           >
-            <span className="block h-bar-title w-1/3 rounded-full bg-canvas" />
-            <span className="block h-bar-line w-1/2 rounded-full bg-canvas" />
+            <span className="block h-bar-title w-bar-title-w max-w-full rounded-sm bg-canvas" />
+            <span className="block h-bar-line w-bar-line-w max-w-full rounded-sm bg-canvas" />
           </div>
         ))}
       </div>

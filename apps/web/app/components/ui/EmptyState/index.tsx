@@ -36,12 +36,12 @@ export function EmptyState({
         <p className={TITLE_CLASS}>{title}</p>
       )}
       {description === undefined ? null : (
-        <p className="mt-sm text-body font-medium text-muted wrap-anywhere">
+        <p className="mt-md text-body font-medium text-muted wrap-anywhere">
           {description}
         </p>
       )}
       {action === undefined ? null : (
-        <div className="mt-lg flex flex-col">{action}</div>
+        <div className="mt-md flex flex-col">{action}</div>
       )}
     </Card>
   );

@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { FieldError } from "@/components/ui/FieldError";
-import { FormError } from "@/components/ui/FormError";
 import { FormGroup } from "@/components/ui/FormGroup";
+import { PasswordField } from "@/components/ui/PasswordField";
 import { TextAreaField } from "@/components/ui/TextAreaField";
 import {
   TextField,
@@ -62,7 +62,7 @@ describe("TextField", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "8文字以上で入力してください",
     );
-    expect(input.classList.contains("aria-invalid:border-error")).toBe(true);
+    expect(input.classList.contains("aria-invalid:outline-urgent")).toBe(true);
   });
 
   it("puts the error under the control and the helper under the label", () => {
@@ -150,7 +150,6 @@ describe("TextAreaField", () => {
     expect(area.getAttribute("aria-invalid")).toBe("true");
     expect(descriptionOf(area)).toEqual(["説明が長すぎます"]);
     expect(area.classList.contains("field-sizing-content")).toBe(true);
-    expect(area.classList.contains("leading-normal")).toBe(true);
   });
 });
 
@@ -189,19 +188,49 @@ describe("FieldError", () => {
   });
 });
 
-describe("FormError", () => {
-  it("is one alert for the whole form, able to carry the link that resolves it", () => {
+describe("PasswordField", () => {
+  const input = () => screen.getByLabelText("新しいパスワード");
+
+  it("hides what is typed until the eye is pressed, and hides it again", () => {
     render(
-      <FormError>
-        このメールアドレスは既に登録されています。
-        <a href="/login">ログイン</a>
-      </FormError>,
+      <PasswordField
+        label="新しいパスワード"
+        name="newPassword"
+        autoComplete="new-password"
+      />,
     );
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe(
-      "このメールアドレスは既に登録されています。ログイン",
+    expect(input().getAttribute("type")).toBe("password");
+    expect(input().getAttribute("autocomplete")).toBe("new-password");
+    fireEvent.change(input(), { target: { value: "あさのさんぽ" } });
+
+    const show = screen.getByRole("button", { name: "パスワードを表示" });
+    expect(show.getAttribute("aria-pressed")).toBe("false");
+    // The eye never submits the form it stands in.
+    expect(show.getAttribute("type")).toBe("button");
+    fireEvent.click(show);
+    expect(input().getAttribute("type")).toBe("text");
+    expect((input() as HTMLInputElement).value).toBe("あさのさんぽ");
+
+    const hide = screen.getByRole("button", { name: "パスワードを隠す" });
+    expect(hide.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(hide);
+    expect(input().getAttribute("type")).toBe("password");
+  });
+
+  it("is described by its helper and its error like the other fields", () => {
+    render(
+      <PasswordField
+        label="新しいパスワード"
+        name="newPassword"
+        autoComplete="new-password"
+        helper="8文字以上"
+        error="8文字以上で入力してください"
+      />,
     );
-    expect(alert.querySelector("a")?.getAttribute("href")).toBe("/login");
-    expect(alert.classList.contains("border-error")).toBe(true);
+    expect(input().getAttribute("aria-invalid")).toBe("true");
+    expect(descriptionOf(input())).toEqual([
+      "8文字以上で入力してください",
+      "8文字以上",
+    ]);
   });
 });

@@ -1,30 +1,25 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, expectTypeOf, it, vi } from "vitest";
-import { ComposerError } from "@/components/ui/ComposerError";
-import { IconButton } from "@/components/ui/IconButton";
-import {
-  InlineAlert,
-  type InlineAlertProps,
-  type InlineAlertTone,
-} from "@/components/ui/InlineAlert";
-import { Row } from "@/components/ui/Row";
-import { RowError } from "@/components/ui/RowError";
+import { describe, expect, it, vi } from "vitest";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { LoadingRow } from "@/components/ui/LoadingRow";
+import { SkeletonCards, SkeletonRows } from "@/components/ui/SkeletonCards";
 
 const glyphsIn = (element: Element) =>
   [...element.querySelectorAll("svg")].map((svg) =>
     svg.getAttribute("data-icon"),
   );
 
-describe("RowError", () => {
-  it("is an alert with the error glyph and one sentence, and a retry only when given one", () => {
+describe("InlineAlert", () => {
+  it("is an alert with the error glyph and the sentence, and a retry only when given one", () => {
     const onRetry = vi.fn();
     render(
       <>
-        <RowError
-          message="復元できませんでした"
-          retry={{ label: "リトライ", onRetry }}
-        />
-        <RowError message="生成できませんでした" />
+        <InlineAlert retry={{ label: "再試行", onRetry }}>
+          復元できませんでした。
+        </InlineAlert>
+        <InlineAlert>
+          このメールアドレスは登録済みです。<a href="/login">ログイン</a>
+        </InlineAlert>
       </>,
     );
     const [withRetry, without] = screen.getAllByRole("alert");
@@ -32,122 +27,71 @@ describe("RowError", () => {
       throw new Error("expected two alerts");
     }
     expect(glyphsIn(withRetry)).toEqual(["error"]);
-    expect(within(withRetry).getByText("復元できませんでした")).toBeTruthy();
-    fireEvent.click(
-      within(withRetry).getByRole("button", { name: "リトライ" }),
-    );
+    expect(withRetry.textContent).toBe("復元できませんでした。再試行");
+    fireEvent.click(within(withRetry).getByRole("button", { name: "再試行" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
 
-    expect(within(without).getByText("生成できませんでした")).toBeTruthy();
+    expect(
+      within(without).getByRole("link", { name: "ログイン" }),
+    ).toBeTruthy();
     expect(within(without).queryByRole("button")).toBeNull();
   });
 
-  it("goes under the row in Row's error slot, outside its text column", () => {
+  it("never submits the form it stands in", () => {
+    const onSubmit = vi.fn();
     render(
-      <Row
-        actions={
-          <IconButton icon="restore" label="復元" size="md" placement="row" />
-        }
-        error={<RowError message="復元できませんでした" />}
-      >
-        打ち合わせ前の走り書き。
-      </Row>,
+      <form onSubmit={onSubmit}>
+        <InlineAlert retry={{ label: "再試行", onRetry: () => {} }}>
+          送信できませんでした。
+        </InlineAlert>
+      </form>,
     );
-    const alert = screen.getByRole("alert");
-    const line = screen.getByText("打ち合わせ前の走り書き。").parentElement;
-    expect(line?.contains(alert)).toBe(false);
-    expect(line?.contains(screen.getByRole("button", { name: "復元" }))).toBe(
-      true,
-    );
-    expect(line?.parentElement?.lastElementChild?.contains(alert)).toBe(true);
-    expect(line?.classList.contains("pb-sm")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 
-describe("InlineAlert", () => {
-  const CASES: ReadonlyArray<
-    readonly [InlineAlertTone, "status" | "alert", string | null, string]
-  > = [
-    ["info", "status", null, "bg-info-bg"],
-    ["warning", "alert", "warning", "bg-warning-bg"],
-    ["error", "alert", "error", "bg-error-bg"],
-  ];
+describe("LoadingRow", () => {
+  it("keeps its live region mounted and empty until there is something to say", () => {
+    const { rerender } = render(<LoadingRow label={null} />);
+    const row = screen.getByRole("status");
+    expect(row.textContent).toBe("");
+    expect(glyphsIn(row)).toEqual([]);
 
-  it.each(CASES)(
-    "speaks the %s tone as %s, with its glyph and surface",
-    (tone, role, glyph, surface) => {
-      render(<InlineAlert tone={tone}>保存できませんでした</InlineAlert>);
-      const alert = screen.getByRole(role);
-      expect(alert.textContent).toBe("保存できませんでした");
-      expect(glyphsIn(alert)).toEqual(glyph === null ? [] : [glyph]);
-      expect(alert.classList.contains(surface)).toBe(true);
-    },
-  );
-
-  it("offers a retry on the error tone when given one", () => {
-    const onRetry = vi.fn();
-    render(
-      <>
-        <InlineAlert tone="error" retry={{ label: "再試行", onRetry }}>
-          保存できませんでした
-        </InlineAlert>
-        <InlineAlert tone="warning">
-          編集中に Claude Desktop がこのメモを更新しました。
-        </InlineAlert>
-      </>,
-    );
-    const [failed, warned] = screen.getAllByRole("alert");
-    if (failed === undefined || warned === undefined) {
-      throw new Error("expected two alerts");
-    }
-    fireEvent.click(within(failed).getByRole("button", { name: "再試行" }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
-    expect(within(warned).getByText(/Claude Desktop/)).toBeTruthy();
-    expect(within(warned).queryByRole("button")).toBeNull();
-  });
-
-  // Held by `pnpm typecheck`, not at run time.
-  it("takes a retry on the error tone only", () => {
-    const retry = { label: "再試行", onRetry: () => {} };
-    expectTypeOf({
-      tone: "error",
-      retry,
-      children: "x",
-    } as const).toExtend<InlineAlertProps>();
-    expectTypeOf({
-      tone: "warning",
-      retry,
-      children: "x",
-    } as const).not.toExtend<InlineAlertProps>();
-    expectTypeOf({
-      tone: "info",
-      retry,
-      children: "x",
-    } as const).not.toExtend<InlineAlertProps>();
+    rerender(<LoadingRow label="読み込み中…" />);
+    expect(screen.getByRole("status")).toBe(row);
+    expect(row.textContent).toBe("読み込み中…");
+    expect(glyphsIn(row)).toEqual(["spinner"]);
   });
 });
 
-describe("ComposerError", () => {
-  it("floats the failed post over the composer with its retry", () => {
-    const onRetry = vi.fn();
-    render(
-      <ComposerError
-        message="投稿できませんでした"
-        retry={{ label: "再試行", onRetry }}
-      />,
-    );
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("投稿できませんでした再試行");
-    expect(glyphsIn(alert)).toEqual(["error"]);
-    expect(alert.classList.contains("shadow-md")).toBe(true);
-    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
+describe("SkeletonCards", () => {
+  it("is one busy status whose only words are the hidden loading label", () => {
+    render(<SkeletonCards />);
+    const region = screen.getByRole("status");
+    expect(region.getAttribute("aria-busy")).toBe("true");
+    expect(region.textContent).toBe("読み込み中");
+    expect(
+      within(region).getByText("読み込み中").classList.contains("sr-only"),
+    ).toBe(true);
+    expect(screen.queryByRole("heading")).toBeNull();
   });
 
-  it("has no control without a retry", () => {
-    render(<ComposerError message="投稿できませんでした" />);
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("投稿できませんでした");
-    expect(within(alert).queryByRole("button")).toBeNull();
+  it("makes the label the page's h1 where the screen draws its own header", () => {
+    render(<SkeletonCards asPageHeading />);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("読み込み中");
+    expect(heading.classList.contains("sr-only")).toBe(true);
+  });
+});
+
+describe("SkeletonRows", () => {
+  it("stands rows on the canvas instead of cards", () => {
+    const { container } = render(<SkeletonRows />);
+    expect(screen.getByRole("status").textContent).toBe("読み込み中");
+    expect(container.querySelector("[data-skeleton]")?.children).toHaveLength(
+      4,
+    );
+    expect(container.querySelector(".bg-surface")).toBeNull();
   });
 });

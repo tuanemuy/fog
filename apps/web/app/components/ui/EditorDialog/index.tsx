@@ -12,7 +12,7 @@ export type EditorDialogProps = Readonly<{
   pending: boolean;
   /** Runs on the submit button and on the form's own submit. */
   onSubmit: () => void;
-  /** Runs on キャンセル, on Escape and on the backdrop. */
+  /** Runs on キャンセル and on Escape. */
   onClose: () => void;
   children: ReactNode;
 }>;
@@ -60,12 +60,13 @@ export function EditorDialog({
               variant="primary-sm"
               type="submit"
               disabled={pending || submitDisabled}
+              busy={pending}
             >
               {submitLabel}
             </Button>
           </div>
         </div>
-        <div className="mt-2xl flex min-h-[0] flex-1 flex-col gap-md overflow-y-auto">
+        <div className="mt-xl flex min-h-[0] flex-1 flex-col gap-md overflow-y-auto p-sm lg:mt-2xl lg:px-[0]">
           {children}
         </div>
       </form>

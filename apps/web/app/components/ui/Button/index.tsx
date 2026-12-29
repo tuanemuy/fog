@@ -10,7 +10,10 @@ export type ButtonProps = Omit<
 > &
   Readonly<{
     variant: ButtonVariant;
-    /** What it started is running: a spinner stands before the words. */
+    /**
+     * What it started is running: a spinner stands before the words, and the
+     * fill stays although the caller disables the button.
+     */
     busy?: boolean;
   }>;
 
@@ -34,6 +37,7 @@ export function Button({
     <button
       {...rest}
       type={type}
+      aria-busy={busy || undefined}
       className={buttonClassName(variant)}
       style={undefined}
     >

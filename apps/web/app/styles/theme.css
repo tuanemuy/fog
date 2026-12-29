@@ -11,10 +11,11 @@
 
    A text step carries its line height with it (`text-body` sets both), so a
    screen never pairs them by hand. Single-value sizes ride `--spacing-*` and
-   max-widths ride `--container-*`. What no namespace can hold — the two-value
-   paddings `--pad-*` — stays out and is consumed as `p-(--pad-btn)`. A token
-   that is projected is consumed by its utility name, never as `(--token)`
-   (`lint/designTokens.test.ts` holds both rules). */
+   max-widths ride `--container-*`. What no namespace can hold — the paddings
+   of several values `--pad-*`, the width `--border-mark` — stays out and is
+   consumed as `p-(--pad-btn)`. A token that is projected is consumed by its
+   utility name, never as `(--token)` (`lint/designTokens.test.ts` holds both
+   rules). */
 @theme {
   --*: initial;
 
@@ -63,6 +64,8 @@
   --text-lead--line-height: var(--leading-lead);
   --text-section: var(--text-section);
   --text-section--line-height: var(--leading-section);
+  --text-result: var(--text-result);
+  --text-result--line-height: var(--leading-result);
   --text-card: var(--text-card);
   --text-card--line-height: var(--leading-card);
   --text-headline: var(--text-headline);
@@ -85,6 +88,7 @@
   --spacing-xl: var(--space-xl);
   --spacing-2xl: var(--space-2xl);
   --spacing-3xl: var(--space-3xl);
+  --spacing-result: var(--space-result);
   --spacing-gutter: var(--space-gutter);
   --spacing-frame: var(--space-frame);
   --spacing-column: var(--space-column);
@@ -114,7 +118,10 @@
   --spacing-dot: var(--size-dot);
   --spacing-input-number: var(--size-input-number);
   --spacing-bar-title: var(--size-bar-title);
+  --spacing-bar-title-w: var(--size-bar-title-w);
   --spacing-bar-line: var(--size-bar-line);
+  --spacing-bar-line-w: var(--size-bar-line-w);
+  --spacing-submit: var(--size-submit);
   --spacing-editor-body: var(--size-editor-body);
   --spacing-document-body: var(--size-document-body);
   --spacing-sidebar: var(--width-sidebar);
@@ -133,12 +140,14 @@
   /* Radius */
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);
+  --radius-field: var(--radius-field);
+  --radius-control: var(--radius-control);
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
   --radius-full: var(--radius-full);
 
   /* Shadow */
-  --shadow-float: var(--shadow-float);
+  --shadow-result: var(--shadow-result);
 
   /* Transition — plain `transition*` utilities take the fast duration; the
      slower one is `duration-default`. The easing is the default of every

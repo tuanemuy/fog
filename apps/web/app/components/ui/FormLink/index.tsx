@@ -21,7 +21,6 @@ function FormAnchor(props: FormAnchorProps) {
  * A text link beside or inside a form: the entries under an auth screen's
  * form (アカウント登録, パスワードをお忘れですか？), the one link inside an
  * error that resolves it (ログイン), and the way to a reset beside the
- * password change. It takes the size and the colour of
- * the line it sits in.
+ * password change. It takes the size and the colour of the line it sits in.
  */
 export const FormLink = createLink(FormAnchor);

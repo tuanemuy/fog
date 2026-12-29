@@ -6,7 +6,7 @@ import { IconButton } from "@/components/ui/IconButton";
 const KEYWORD_MAX = 500;
 
 const BOX_CLASS =
-  "flex items-center gap-md rounded-lg bg-surface p-(--pad-input) has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus";
+  "flex items-center gap-md rounded-control bg-surface p-(--pad-search) has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus";
 
 const INPUT_CLASS =
   "min-w-[0] flex-1 bg-transparent font-base text-field font-medium text-ink outline-none placeholder:text-muted";
@@ -45,7 +45,9 @@ export function SearchField({
 }: SearchFieldProps) {
   const field = (
     <>
-      <Icon name="search" size="lg" />
+      <span className="flex shrink-0 text-muted">
+        <Icon name="search" size="lg" />
+      </span>
       <input
         ref={ref}
         type="text"

@@ -53,6 +53,8 @@
   --leading-lead: 1.8125rem;
   --text-section: 1.2263rem;
   --leading-section: 1.6863rem;
+  --text-result: 1.375rem;
+  --leading-result: 2rem;
   --text-card: 1.2875rem;
   --leading-card: 1.6094rem;
   --text-headline: 1.5331rem;
@@ -77,6 +79,7 @@
   --space-xl: 1.25rem;
   --space-2xl: 1.5rem;
   --space-3xl: 2rem;
+  --space-result: 2.4375rem;
 
   /* 画面の枠 — 左右の余白は狭い画面の値。広い画面の余白は枠の側で決まる */
   --space-gutter: 0.9375rem;
@@ -93,7 +96,8 @@
   /* 画面端に接する余白 — 既定の段と safe-area の大きいほう。
      viewport-fit=cover でノッチ・ホームインジケータ帯に食い込まないようにする */
   --space-safe-top: calc(
-    env(safe-area-inset-top, 0px) + var(--space-header-top)
+    env(safe-area-inset-top, 0px) +
+    var(--space-header-top)
   );
   --space-safe-bottom: max(
     var(--space-2xl),
@@ -107,9 +111,12 @@
 
   /* コンポーネント余白 — 役割で選ぶ */
   --pad-btn: 1rem 1.25rem;
+  --pad-btn-lg: 1.1rem 1.25rem;
   --pad-btn-sm: 0.65rem 1.125rem;
   --pad-chip: 0.5625rem 1rem;
-  --pad-input: 0.875rem 0.875rem;
+  --pad-input: 0.925rem 0.875rem;
+  --pad-search: 0.95rem 1rem;
+  --pad-result: 1.125rem 1.125rem 1.4375rem;
 }
 
 :root {
@@ -124,9 +131,14 @@
   /* Border Radius */
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
+  --radius-field: 0.84375rem;
+  --radius-control: 0.92rem;
   --radius-lg: 1rem;
   --radius-xl: 1.25rem;
   --radius-full: 9999px;
+
+  /* 強調の線 — 位置を指定して開いたメモの下線 */
+  --border-mark: 2px;
 
   /* Icon */
   --icon-dock: 22px;
@@ -144,15 +156,18 @@
   --size-dock-item-h: 3.5rem;
   --size-dot: 0.75rem;
   --size-input-number: 6.5rem;
-  --size-bar-title: 0.875rem;
-  --size-bar-line: 0.6875rem;
+  --size-bar-title: 1rem;
+  --size-bar-title-w: 11.8125rem;
+  --size-bar-line: 0.75rem;
+  --size-bar-line-w: 16.125rem;
+  --size-submit: 5.125rem;
 
   /* 本文欄の高さ */
-  --size-editor-body: 10.625rem;
+  --size-editor-body: 9.75rem;
   --size-document-body: 14rem;
 
-  /* Shadow — 画面の上に浮くものだけが持つ */
-  --shadow-float: 0 0.75rem 2.25rem rgb(10 9 9 / 0.18);
+  /* Shadow — 読み込みの失敗のように、画面の代わりに立つカードだけが持つ */
+  --shadow-result: 0 0.25rem 0.875rem rgb(10 9 9 / 0.12);
 
   /* Transition */
   --duration-fast: 0.15s;

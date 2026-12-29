@@ -5,10 +5,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { usePageHeadingOwner } from "@/components/ui/PageHeading";
 
 /**
- * The 404:
- * 「ページが見つかりません」 and the way back to the timeline. The router's
- * default not-found component — in the app shell for a screen under `_app` that answers not found, on the auth sheet
- * for a URL no route serves.
+ * The 404: 「ページが見つかりません」 and the way back to the timeline. The
+ * router's default not-found component — in the app shell for a screen under
+ * `_app` that answers not found, in the auth frame for a URL no route serves.
  */
 export function NotFound() {
   const owner = usePageHeadingOwner();

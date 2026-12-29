@@ -72,9 +72,7 @@ const ICONS = {
   },
   jump: {
     viewBox: "0 0 20 20",
-    body: (
-      <path d="M5 15L15 5M15 12.5V5H7.5" strokeWidth="1.8" {...stroke} />
-    ),
+    body: <path d="M5 15L15 5M15 12.5V5H7.5" strokeWidth="1.8" {...stroke} />,
   },
   arrow: {
     viewBox: "0 0 20 20",

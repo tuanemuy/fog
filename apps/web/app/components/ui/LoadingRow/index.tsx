@@ -14,20 +14,20 @@ export type LoadingRowProps = Readonly<{
 }>;
 
 /**
- * The line that holds the place of what is loading below a list: the spinner and one label, centred, with the space that
- * separates it from the list above. A failure in its place is an
- * `InlineAlert` with a retry.
+ * The line that holds the place of what is loading below a list: the spinner
+ * and one label, centred. A failure in its place is an `InlineAlert` with a
+ * retry.
  */
 export function LoadingRow({ label, ref }: LoadingRowProps) {
   return (
     <div
       ref={ref}
       role="status"
-      className="flex items-center justify-center gap-sm py-lg font-base text-control font-medium text-muted"
+      className="flex items-center justify-center gap-sm py-md font-base text-meta font-regular text-muted"
     >
       {label === null ? null : (
         <>
-          <Icon name="spinner" size="sm" />
+          <Icon name="spinner" size="lg" />
           {label}
         </>
       )}

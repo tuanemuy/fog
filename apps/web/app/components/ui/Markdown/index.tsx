@@ -33,8 +33,7 @@ const markUnorderedItems = () => (tree: Tree) => {
         const className = child.properties?.className;
         const isTask =
           Array.isArray(className) && className.includes("task-list-item");
-        if (!isTask)
-          child.properties = { ...child.properties, [BULLET]: true };
+        if (!isTask) child.properties = { ...child.properties, [BULLET]: true };
       }
       visit(child);
     }
@@ -77,10 +76,8 @@ const TYPESETTING = {
   document: {
     root: "font-base text-body font-medium text-ink wrap-anywhere",
     paragraph: "whitespace-pre-wrap not-first:mt-[1.1em]",
-    majorHeading:
-      "text-section font-medium not-first:mt-[1.1em]",
-    minorHeading:
-      "text-label font-medium not-first:mt-[1.1em]",
+    majorHeading: "text-section font-medium not-first:mt-[1.1em]",
+    minorHeading: "text-label font-medium not-first:mt-[1.1em]",
     list: "not-first:mt-[0.8em]",
     orderedList: "list-decimal pl-xl not-first:mt-[0.8em]",
     block: "not-first:mt-[1.1em]",
