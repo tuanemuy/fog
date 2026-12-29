@@ -7,7 +7,7 @@ trash ドメインのユースケース定義。上流: [domains/trash.md](../do
 - **すべて人間 UI 専用（★）**。AI 側の入口（MCP / REST / bot）のどれにも配線しない。保証は domains/index.md「権限の非対称性」による（本ドメインのユースケースは `actor` を入力に持たないので、配線分離と AI 操作の目録の層が掛かる。domains/trash.md「AI非公開」）。唯一の例外は pruneExpiredTrashItems で、これはユーザー操作を伴わないワーカー実行であり、いかなる外部インターフェースにも公開しない
 - `userId` はセッション由来の信頼済み値として入力 DTO に含める（外部入力ではない）。**対象のユーザー単位 Durable Object を選ぶのに使い、その先のリポジトリ / ポートには渡さない。** 対象 ID の所有権は到達可能性により構造的に保証され、他ユーザーの ID は NotFound となる（domains/index.md「テナント分離」）。ユースケースごとの所有権チェックは記載しない
 - `now` / 新規 ID はユースケース冒頭で `container.clock.now()` / `container.idGenerator.next()` により解決する。外部入力の ID は冒頭で VO（`MemoId.create` 等）を構築し、形式違反は `BusinessRuleError`（presentation 境界で `ValidationError` に変換）
-- 保持日数は `UserSettingsRepository.find()` → `user.trashRetentionDays`（`TrashRetentionDays`）で得る。**必要になるのは `purgeAfter` を算出・再計算するときだけ**で、ゴミ箱一覧の `expiresAt` は保存済みの `purgeAfter` がそのまま載るため読み取り系では要らない
+- 保持日数は `UserSettingsRepository.find()` → `user.trashRetentionDays`（`TrashRetentionDays`）で得る。使うのは `purgeAfter` を算出・再計算するときと、listTrash が画面に示す `retentionDays` だけで、ゴミ箱一覧の `expiresAt` は保存済みの `purgeAfter` をそのまま載せる
 - trash は書き込みポートを持たない。書き込みはすべて memo / knowledge の Repository（UnitOfWork 経由）で行い、ビジネスロジックはドメインサービス（`RestorePolicy` / `HardDeletePolicy` / `RetentionPolicy` / `TopicTrashService`）とエンティティの振る舞い（`Memo.restore` / `Document.restore` / `Document.moveToTopic` / `Topic.create`）に置く。ユースケースはそれらのオーケストレーションのみを担う
 - 「見つからない」（不在 / ゴミ箱にない / 他ユーザー所有）は各ポートが null / 空で返し、`NotFoundError` への変換はユースケースの責務
 
