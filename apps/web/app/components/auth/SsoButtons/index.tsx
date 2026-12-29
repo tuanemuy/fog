@@ -56,16 +56,19 @@ export function SsoButtons({
   mode,
   redirectTo,
   providers,
+  dense,
 }: {
   mode: "login" | "signup";
   redirectTo: string | undefined;
   providers: readonly string[];
+  /** Closes up on a narrow screen, with the form above it. */
+  dense: boolean;
 }) {
   if (providers.length === 0) return null;
   return (
     <>
       <p
-        className="my-xl flex items-center gap-md text-caption font-medium text-muted"
+        className={`flex items-center gap-md text-caption font-medium text-muted lg:my-xl ${dense ? "my-lg" : "my-xl"}`}
         aria-hidden="true"
       >
         <span className="flex-1 border-t border-line" />

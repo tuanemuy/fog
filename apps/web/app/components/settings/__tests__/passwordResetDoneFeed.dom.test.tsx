@@ -2,11 +2,12 @@ import type {
   AiClientConnectionView,
   CredentialView,
 } from "@repo/core/application/identity/view";
-import { screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { AuthFrame } from "@/components/layout/AuthFrame";
 import { PasswordResetDoneFeed } from "@/components/settings/PasswordResetDoneFeed";
+import { PasswordResetDonePending } from "@/components/settings/PasswordResetDoneScreen";
 import { TodayProvider } from "@/components/ui/Today";
 
 const mocks = vi.hoisted(() => ({
@@ -88,7 +89,45 @@ async function drawFeed(
   );
 }
 
+/** Whether the screen has closed up to make room for its lists. */
+const closedUp = () =>
+  screen
+    .getByRole("heading", { level: 1, name: "再設定が完了しました" })
+    .classList.contains("max-lg:-mt-xl");
+
 describe("PasswordResetDoneFeed", () => {
+  it("says it is done with what to do next, before the lists and while they load", async () => {
+    await drawFeed();
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.textContent).toBe("再設定が完了しました");
+    const lead = "心当たりのない連携や接続を解除してください。";
+    expect(title.nextElementSibling?.textContent).toBe(lead);
+    cleanup();
+    render(<PasswordResetDonePending />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "再設定が完了しました",
+    );
+    expect(screen.getByText(lead)).toBeTruthy();
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("closes up for the connections to go over, and has room without an active one", async () => {
+    await drawFeed();
+    expect(closedUp()).toBe(true);
+    cleanup();
+    await drawFeed([]);
+    expect(closedUp()).toBe(false);
+    cleanup();
+    await drawFeed(
+      connections.map((connection) => ({
+        ...connection,
+        status: "revoked" as const,
+        revokedAt: new Date("2026-01-10T09:00:00.000Z"),
+      })),
+    );
+    expect(closedUp()).toBe(false);
+  });
+
   it("puts the login methods and the AI clients under their headings, and the way on to the timeline after them", async () => {
     const { expectInternalHrefsToResolve } = await drawFeed();
     expect(

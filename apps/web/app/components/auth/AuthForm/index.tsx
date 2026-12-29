@@ -176,6 +176,9 @@ export function AuthForm({
               (ssoError === "email_registered" || ssoError === "already_used"),
           }
         : null;
+  // Login makes room for its failure; signup only closes up to its button.
+  // Both hold while the next attempt runs, so that nothing moves twice.
+  const dense = !signup && failure !== null;
   const lead = signup
     ? "ひとことから、始めましょう。"
     : target.startsWith(AUTHORIZE_PATH)
@@ -183,13 +186,13 @@ export function AuthForm({
       : "おかえりなさい。続きを書きましょう。";
   return (
     <section aria-labelledby={`${id}-title`} className="lg:h-auth-form">
-      <AuthTitle id={`${id}-title`} lead={lead}>
+      <AuthTitle id={`${id}-title`} lead={lead} dense={dense}>
         {signup ? "アカウント登録" : "ログイン"}
       </AuthTitle>
       <form
         ref={form}
         tabIndex={-1}
-        className="mt-xl flex flex-col gap-xl pt-2xl outline-none lg:pt-lg"
+        className={`flex flex-col outline-none lg:mt-xl lg:gap-xl lg:pt-lg ${dense ? "mt-md gap-lg pt-md" : "mt-xl gap-xl pt-2xl"}`}
         action={action}
         aria-busy={pending}
         noValidate={signup}
@@ -207,7 +210,9 @@ export function AuthForm({
             {failure.message}
           </InlineAlert>
         )}
-        <div className="flex flex-col gap-2xl pb-xs">
+        <div
+          className={`flex flex-col pb-xs lg:gap-2xl ${dense ? "gap-xl" : "gap-2xl"}`}
+        >
           <TextField
             label="メールアドレス"
             name="email"
@@ -237,7 +242,9 @@ export function AuthForm({
             <FormLink to="/password-reset">パスワードをお忘れですか？</FormLink>
           </p>
         )}
-        <div className="flex flex-col pt-md">
+        <div
+          className={`flex flex-col ${failure === null ? "pt-md" : dense ? "max-lg:pt-md" : ""}`}
+        >
           <Button
             variant="primary"
             type="submit"
@@ -258,8 +265,11 @@ export function AuthForm({
         mode={mode}
         redirectTo={redirectTo}
         providers={ssoProviders}
+        dense={dense}
       />
-      <p className="mt-xl pt-sm text-center text-control">
+      <p
+        className={`pt-sm text-center text-control lg:mt-xl ${dense ? "mt-lg" : "mt-xl"}`}
+      >
         {signup ? (
           <FormLink to="/login" search={redirectSearch}>
             登録済みの方はログイン

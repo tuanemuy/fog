@@ -45,7 +45,11 @@ export function PasswordResetRequestForm() {
   }, null);
   const form = useFocusKept<HTMLFormElement>(pending);
   return (
-    <section aria-labelledby={`${id}-title`} className="lg:h-auth-reset">
+    <section
+      aria-labelledby={`${id}-title`}
+      data-auth-low=""
+      className="lg:h-auth-reset"
+    >
       <AuthTitle
         id={`${id}-title`}
         lead="入力したメールアドレスが登録されている場合、再設定用のリンクを送ります。"

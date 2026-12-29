@@ -4,6 +4,7 @@ import { guardStreamedRender } from "@/presentation/errorResponseMiddleware";
 import { serverData } from "@/presentation/serverAction";
 import { AiConnectionsPanel } from "../AiConnectionsPanel";
 import { CredentialList } from "../CredentialList";
+import { PasswordResetDoneScreen } from "../PasswordResetDoneScreen";
 
 const loadCurrentUser = serverData(
   () => import("@repo/core/application/identity/getCurrentUser"),
@@ -35,12 +36,11 @@ export async function PasswordResetDoneFeed() {
     ]);
     return { user, aiConnections };
   });
+  const connected = aiConnections.some((c) => c.status === "active");
+  const gap = `flex flex-col lg:gap-xl ${connected ? "gap-lg" : "gap-xl"}`;
   return (
-    <div className="flex flex-col gap-lg lg:gap-xl">
-      <section
-        aria-labelledby="reset-done-credentials"
-        className="flex flex-col gap-lg lg:gap-xl"
-      >
+    <PasswordResetDoneScreen connected={connected}>
+      <section aria-labelledby="reset-done-credentials" className={gap}>
         <SectionHeading id="reset-done-credentials">
           ログイン方法
         </SectionHeading>
@@ -50,10 +50,7 @@ export async function PasswordResetDoneFeed() {
           settings={null}
         />
       </section>
-      <section
-        aria-labelledby="reset-done-ai"
-        className="flex flex-col gap-lg lg:gap-xl"
-      >
+      <section aria-labelledby="reset-done-ai" className={gap}>
         <SectionHeading id="reset-done-ai">AI クライアント</SectionHeading>
         <AiConnectionsPanel connections={aiConnections} />
       </section>
@@ -62,6 +59,6 @@ export async function PasswordResetDoneFeed() {
           タイムラインへ
         </ButtonLink>
       </div>
-    </div>
+    </PasswordResetDoneScreen>
   );
 }

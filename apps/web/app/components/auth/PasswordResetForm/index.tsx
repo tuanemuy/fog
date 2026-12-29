@@ -79,6 +79,7 @@ export function PasswordResetForm({ token }: { token: string }) {
       <section
         aria-labelledby={`${id}-title`}
         role="alert"
+        data-auth-low=""
         className="lg:h-auth-password"
       >
         <h1 id={`${id}-title`} className="text-headline font-medium">
@@ -98,7 +99,11 @@ export function PasswordResetForm({ token }: { token: string }) {
     );
   }
   return (
-    <section aria-labelledby={`${id}-title`} className="lg:h-auth-password">
+    <section
+      aria-labelledby={`${id}-title`}
+      data-auth-low=""
+      className="lg:h-auth-password"
+    >
       <AuthTitle id={`${id}-title`} lead="8文字以上で入力してください。">
         新しいパスワード
       </AuthTitle>

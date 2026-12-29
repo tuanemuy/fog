@@ -149,6 +149,10 @@ function expectAtTheHeadOfTheForm(alert: HTMLElement) {
   expect(form?.firstElementChild).toBe(alert);
 }
 
+/** Whether the screen has closed up to make room for its failure. */
+const closedUp = () =>
+  screen.getByRole("heading", { level: 1 }).classList.contains("max-lg:-mt-xl");
+
 const drawLogin = (
   props: Partial<Parameters<typeof AuthForm>[0]> = {},
 ): ReturnType<typeof renderWithRouter> =>
@@ -274,6 +278,7 @@ describe("AuthForm — SSO and the entries around the form", () => {
     expect(alert.textContent).toBe(wording);
     expect(within(alert).queryByRole("link")).toBeNull();
     expectAtTheHeadOfTheForm(alert);
+    expect(closedUp()).toBe(true);
     // The way to try again is the provider's button, which stays.
     expect(screen.getByRole("link", { name: "Google で続行" })).toBeTruthy();
   });
@@ -528,11 +533,15 @@ describe("AuthForm", () => {
       { path: "/login" },
     );
     fill("user@example.com", "password1");
+    expect(closedUp()).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
     await screen.findByRole("alert");
+    expect(closedUp()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
     await screen.findByRole("button", { name: "ログイン中…" });
     expect(screen.queryByRole("alert")).toBeNull();
+    // The room stays as it was, so that the title does not move twice.
+    expect(closedUp()).toBe(true);
     refuse(new AppServerError(INVALID_CREDENTIALS));
     expect((await screen.findByRole("alert")).textContent).toBe(
       CREDENTIALS_MESSAGE,
@@ -659,6 +668,7 @@ describe("AuthForm", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(DUPLICATE_MESSAGE);
     expectAtTheHeadOfTheForm(alert);
+    expect(closedUp()).toBe(false);
     const link = within(alert).getByRole("link", { name: "ログイン" });
     const url = new URL(
       link.getAttribute("href") ?? "",

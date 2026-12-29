@@ -58,6 +58,15 @@ const SYSTEM_ERROR = new AppServerError({
 const button = (name: string) =>
   screen.getByRole("button", { name }) as HTMLButtonElement;
 
+/** P-03 starts further down on a narrow screen: its frame looks for the mark. */
+function expectLowInTheFrame(title: string) {
+  expect(
+    screen
+      .getByRole("heading", { level: 1, name: title })
+      .closest("[data-auth-low]"),
+  ).not.toBeNull();
+}
+
 /** P-03 draws a failed submit between the field and the button. */
 function expectBetweenFieldAndButton(alert: HTMLElement, submit: string) {
   const field = document.querySelector("input");
@@ -105,6 +114,10 @@ describe("PasswordResetRequestForm", () => {
     expect(
       screen.getByRole("link", { name: "ログインに戻る" }).getAttribute("href"),
     ).toBe("/login");
+    expectLowInTheFrame("パスワードを再設定");
+    expect(screen.getByRole("main").className).toContain(
+      "has-[[data-auth-low]]:",
+    );
     expect(toastsShown()).toEqual([]);
     expectInternalHrefsToResolve();
   });
@@ -195,6 +208,7 @@ describe("PasswordResetForm", () => {
       "新しいパスワード",
     );
     expect(screen.getByText("8文字以上で入力してください。")).toBeTruthy();
+    expectLowInTheFrame("新しいパスワード");
     expect(newPassword().type).toBe("password");
     expect(newPassword().getAttribute("aria-invalid")).toBeNull();
     expect(button("パスワードを再設定").disabled).toBe(false);
@@ -239,6 +253,7 @@ describe("PasswordResetForm", () => {
         .getByRole("link", { name: "メールアドレスを入力" })
         .getAttribute("href"),
     ).toBe("/password-reset");
+    expectLowInTheFrame("リンクの期限が切れました");
     expect(screen.queryByRole("form")).toBeNull();
     expect(assign).not.toHaveBeenCalled();
     expectInternalHrefsToResolve();
