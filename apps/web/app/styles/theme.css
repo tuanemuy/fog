@@ -129,6 +129,8 @@
   --spacing-bar-line: var(--size-bar-line);
   --spacing-bar-line-w: var(--size-bar-line-w);
   --spacing-submit: var(--size-submit);
+  --spacing-chip: var(--size-chip);
+  --spacing-pill: var(--size-pill);
   --spacing-auth-form: var(--size-auth-form);
   --spacing-auth-reset: var(--size-auth-reset);
   --spacing-auth-password: var(--size-auth-password);

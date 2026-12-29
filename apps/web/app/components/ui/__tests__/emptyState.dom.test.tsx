@@ -53,6 +53,18 @@ describe("ResultCard", () => {
     expect(screen.queryByRole("heading")).toBeNull();
   });
 
+  it("keeps to a narrow screen's width unless it fills its column", () => {
+    const card = (wide: boolean) => (
+      <ResultCard title="題" description="文" action={null} wide={wide} />
+    );
+    const { container, rerender } = render(card(false));
+    const capped = () =>
+      container.firstElementChild?.classList.contains("max-w-menu");
+    expect(capped()).toBe(true);
+    rerender(card(true));
+    expect(capped()).toBe(false);
+  });
+
   it("makes the title the page's h1 when asked, with the same look", () => {
     const card = (asPageHeading: boolean) => (
       <ResultCard

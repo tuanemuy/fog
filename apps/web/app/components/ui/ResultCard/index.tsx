@@ -7,6 +7,8 @@ export type ResultCardProps = Readonly<{
   action: ReactNode;
   /** The title is the page's `h1` (`usePageHeadingOwner`). */
   asPageHeading?: boolean;
+  /** As wide as the column it stands in, for a screen that keeps its frame. */
+  wide?: boolean;
 }>;
 
 const TITLE_CLASS = "text-result font-semibold wrap-anywhere";
@@ -21,9 +23,12 @@ export function ResultCard({
   description,
   action,
   asPageHeading = false,
+  wide = false,
 }: ResultCardProps) {
   return (
-    <div className="flex w-full max-w-menu flex-col rounded-xl bg-surface p-(--pad-result) font-base shadow-result">
+    <div
+      className={`flex w-full flex-col rounded-xl bg-surface p-(--pad-result) font-base shadow-result ${wide ? "" : "max-w-menu"}`}
+    >
       {asPageHeading ? (
         <h1 className={TITLE_CLASS}>{title}</h1>
       ) : (

@@ -116,6 +116,7 @@
   --pad-btn: 1rem 1.25rem;
   --pad-btn-lg: 1.1rem 1.25rem;
   --pad-btn-sm: 0.65rem 1.125rem;
+  --pad-btn-pill: 0.71875rem 1.125rem;
   --pad-chip: 0.5625rem 1rem;
   --pad-input: 0.925rem 0.875rem;
   --pad-setting: 0.6875rem 1.1875rem 0.6875rem 0.8125rem;
@@ -170,6 +171,8 @@
   --size-bar-line: 0.75rem;
   --size-bar-line-w: 16.125rem;
   --size-submit: 5.125rem;
+  --size-chip: 4.375rem;
+  --size-pill: 5.75rem;
 
   /* 認証の画面の本文の高さ（広い画面）。中央に置く画面が、エラーが出ても
      動かないように、最初の状態の高さで場所を取る */
@@ -182,7 +185,7 @@
 
   /* 本文欄の高さ */
   --size-editor-body: 9.75rem;
-  --size-document-body: 14rem;
+  --size-document-body: 12.5rem;
 
   /* Shadow — 読み込みの失敗のように、画面の代わりに立つカードだけが持つ */
   --shadow-result: 0 0.25rem 0.875rem rgb(10 9 9 / 0.12);

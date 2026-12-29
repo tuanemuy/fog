@@ -19,10 +19,12 @@ export type FormGroupProps = Readonly<{
   helper?: string | undefined;
   /** The field's own failure; it turns the control invalid and describes it. */
   error?: string | null | undefined;
+  /** The lighter label and the wider gap of a form in a sheet. */
+  inSheet?: boolean | undefined;
   children: (control: FieldControlProps) => ReactNode;
 }>;
 
-const LABEL_CLASS = "font-base text-body font-semibold text-ink";
+const LABEL_CLASS = "font-base text-body text-ink";
 const HELPER_CLASS = "font-base text-meta font-regular text-muted";
 
 /**
@@ -38,6 +40,7 @@ export function FormGroup({
   hideLabel = false,
   helper,
   error,
+  inSheet = false,
   children,
 }: FormGroupProps) {
   const id = useId();
@@ -55,7 +58,7 @@ export function FormGroup({
     </p>
   ) : null;
   return (
-    <div className="flex flex-col gap-sm">
+    <div className={`flex flex-col ${inSheet ? "gap-md" : "gap-sm"}`}>
       {hideLabel ? (
         <>
           <label htmlFor={id} className="sr-only">
@@ -65,7 +68,10 @@ export function FormGroup({
         </>
       ) : (
         <div className="flex flex-col items-start gap-xs">
-          <label htmlFor={id} className={LABEL_CLASS}>
+          <label
+            htmlFor={id}
+            className={`${LABEL_CLASS} ${inSheet ? "font-medium" : "font-semibold"}`}
+          >
             {label}
           </label>
           {helperText}

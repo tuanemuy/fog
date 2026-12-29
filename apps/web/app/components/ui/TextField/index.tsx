@@ -2,7 +2,7 @@
 
 import type { ComponentPropsWithRef } from "react";
 import { FormGroup, type FormGroupProps } from "@/components/ui/FormGroup";
-import { TEXT_INPUT_CLASS } from "./styles";
+import { SHEET_TEXT_INPUT_CLASS, TEXT_INPUT_CLASS } from "./styles";
 
 /** The text-entry types. A number or a date has a box of its own. */
 export type TextFieldType = "text" | "email" | "password" | "search" | "url";
@@ -40,6 +40,7 @@ export function TextField({
   hideLabel,
   helper,
   error,
+  inSheet = false,
   type = "text",
   ...rest
 }: TextFieldProps) {
@@ -49,13 +50,14 @@ export function TextField({
       hideLabel={hideLabel}
       helper={helper}
       error={error}
+      inSheet={inSheet}
     >
       {(control) => (
         <input
           {...rest}
           {...control}
           type={type}
-          className={TEXT_INPUT_CLASS}
+          className={inSheet ? SHEET_TEXT_INPUT_CLASS : TEXT_INPUT_CLASS}
           style={undefined}
         />
       )}

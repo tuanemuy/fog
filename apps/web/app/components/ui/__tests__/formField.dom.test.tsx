@@ -36,6 +36,18 @@ describe("TextField", () => {
     expect(label?.classList.contains("sr-only")).toBe(true);
   });
 
+  it("draws a lighter label over a taller field in a sheet", () => {
+    const { rerender } = render(<TextField label="トピック名" />);
+    const input = screen.getByRole("textbox");
+    const label = screen.getByText("トピック名");
+    expect(label.classList.contains("font-semibold")).toBe(true);
+    expect(input.classList.contains("rounded-field")).toBe(true);
+    rerender(<TextField label="トピック名" inSheet />);
+    expect(label.classList.contains("font-medium")).toBe(true);
+    expect(input.classList.contains("rounded-lg")).toBe(true);
+    expect(input.classList.contains("rounded-field")).toBe(false);
+  });
+
   it("is invalid and described by its error only while it has one", () => {
     const { rerender } = render(
       <TextField label="パスワード" type="password" helper="8文字以上" />,

@@ -7,6 +7,8 @@ export type SkeletonCardsProps = Readonly<{
   count?: 1 | 2 | 3 | 4;
   /** One gap between the cards at every width, as the settings have it. */
   even?: boolean;
+  /** The narrow screen's gap at every width, as the topic list has it. */
+  close?: boolean;
 }>;
 
 const CARDS = ["1", "2", "3", "4"] as const;
@@ -19,11 +21,12 @@ export function SkeletonCards({
   asPageHeading = false,
   count = 4,
   even = false,
+  close = false,
 }: SkeletonCardsProps) {
   return (
     <LoadingRegion asPageHeading={asPageHeading}>
       <div
-        className={`flex flex-col ${even ? "gap-lg" : "gap-md lg:gap-xl"}`}
+        className={`flex flex-col ${even ? "gap-lg" : close ? "gap-md" : "gap-md lg:gap-xl"}`}
         data-skeleton=""
       >
         {CARDS.slice(0, count).map((card) => (
