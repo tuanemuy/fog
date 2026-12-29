@@ -67,9 +67,11 @@ export const Route = createFileRoute("/_app/")({
   ...streamingRouteOptions,
   validateSearch: (search) => timelineSearchSchema.parse(search),
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const { Timeline } = await renderTimeline({ data: deps });
-    return { Timeline }; // still a Promise<ReactNode>
+  loader: ({ deps }) => {
+    // Not awaited: a slow or failed call waits and fails where the list stands.
+    const Timeline = renderTimeline({ data: deps }).then((r) => r.Timeline);
+    Timeline.catch(() => {}); // its reader may have left the screen
+    return { Timeline, loadId: Date.now() };
   },
   head: ({ match }) =>
     routeHead(match, { title: "タイムライン — fog", path: "/" }),
@@ -77,14 +79,21 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function TimelinePage() {
-  const { Timeline } = Route.useLoaderData();
+  const { Timeline, loadId } = Route.useLoaderData();
   const search = Route.useSearch();
   return (
     <>
       <TimelineHeader search={search} />
-      <Suspense fallback={<SkeletonCards />}>
-        <Deferred promise={Timeline} />
-      </Suspense>
+      <CatchBoundary
+        key={JSON.stringify(search)}
+        getResetKey={() => loadId}
+        errorComponent={RouteError}
+        onCatch={reportRouteError}
+      >
+        <Suspense fallback={<SkeletonCards />}>
+          <Deferred promise={Timeline} />
+        </Suspense>
+      </CatchBoundary>
       <Rail>
         <TimelineCalendar search={search} />
       </Rail>
@@ -97,12 +106,12 @@ What the URL alone decides — the header's search field, the calendar — is dr
 
 Two helpers carry the pattern:
 
-- `streamingRouteOptions` (`apps/web/app/presentation/streamingRoute.ts`) is spread into every streaming route. It sets `pendingComponent: () => null`, so the fragment skeleton is the only fallback, and `ssr: !import.meta.env.DEV`: under `vite dev` an SSR response carrying an RSC payload never emits the stream end, so the streamed leaf stays unhydrated; the production build (`pnpm build && pnpm preview`) streams and hydrates correctly. Limit: browser checks under `pnpm dev` therefore do not cover the SSR streaming path — verify that on the preview build.
+- `streamingRouteOptions` (`apps/web/app/presentation/streamingRoute.ts`) is spread into every streaming route. It sets `ssr: !import.meta.env.DEV`: under `vite dev` an SSR response carrying an RSC payload never emits the stream end, so the streamed leaf stays unhydrated; the production build (`pnpm build && pnpm preview`) streams and hydrates correctly. Limit: browser checks under `pnpm dev` therefore do not cover the SSR streaming path — verify that on the preview build.
 - `Deferred` (`apps/web/app/components/ui/Deferred/index.tsx`) resolves the promise on the client with `use(useDeferredValue(promise))`. The `useDeferredValue` is what keeps the already-resolved content on screen when `router.invalidate()` hands out a *replacement* promise after a mutation: router state arrives through an external store and cannot ride a transition, so without it the boundary would drop back to its fallback, and the list would be gone for as long as the refetch takes.
 
 The skeleton is one part for every screen: `SkeletonCards` (`apps/web/app/components/ui/SkeletonCards`), cards with a title's and a line's bar where the first items will stand, or `SkeletonRows` for a list on the bare canvas. It does not animate and does not copy the screen it stands in for. Both sit in a `LoadingRegion` (`apps/web/app/components/ui/LoadingRegion`) — the single `role="status"` with `aria-busy` and the loading label. On a route that declares its header as `screen`, `asPageHeading` makes that label the page's `h1` while the name it will carry has not arrived.
 
-**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback would show first and the fragment skeleton after. `streamingRouteOptions`' `pendingComponent: () => null` is what prevents the double fallback.
+**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback stands in until the call answers and the fragment skeleton after it; both are the same cards in the same place. A screen whose header or controls must stay while its list is fetched again (the timeline's filter, the search) does not await the call at all: its loader returns promises derived from it, and the wait falls on the screen's own boundary. The layouts' `beforeLoad` still runs first, so such a screen also gives a `pendingComponent` that draws the same header around a skeleton (`apps/web/app/routes/_app/index.tsx`). In the browser the root's config is not asked for again (`routes/__root.tsx`), and a session check that gets no answer lets the navigation through (`presentation/authGuard.ts`), so that a lost connection fails inside the shell.
 
 ### 2. Call directly from an event handler
 

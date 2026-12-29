@@ -47,7 +47,6 @@ export function TimelineHeader({
             onClick={leave}
           />
           <FilterField
-            key={keyword ?? ""}
             keyword={keyword ?? ""}
             onFilter={(q) =>
               goto({ q: q === "" ? undefined : q, date: search.date })
@@ -86,10 +85,17 @@ function FilterField({
   onFilter,
 }: Readonly<{ keyword: string; onFilter: (keyword: string) => void }>) {
   const [value, setValue] = useState(keyword);
+  // The browser's back changes the keyword under the field.
+  const [filtered, setFiltered] = useState(keyword);
+  if (filtered !== keyword) {
+    setFiltered(keyword);
+    setValue(keyword);
+  }
   const input = useRef<HTMLInputElement>(null);
+  const [openedEmpty] = useState(keyword === "");
   useEffect(() => {
-    if (keyword === "") input.current?.focus();
-  }, [keyword]);
+    if (openedEmpty) input.current?.focus();
+  }, [openedEmpty]);
   return (
     <SearchField
       ref={input}

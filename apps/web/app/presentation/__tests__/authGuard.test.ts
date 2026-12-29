@@ -1,8 +1,9 @@
 import { isRedirect } from "@tanstack/react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   authenticated: false,
+  failure: null as Error | null,
   reads: 0,
   declared: [] as unknown[][],
 }));
@@ -24,6 +25,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
       },
       handler: () => async () => {
         mocks.reads += 1;
+        if (mocks.failure !== null) throw mocks.failure;
         return { authenticated: mocks.authenticated };
       },
     };
@@ -43,8 +45,13 @@ async function run(href: string): Promise<unknown> {
   return undefined;
 }
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 beforeEach(() => {
   mocks.authenticated = false;
+  mocks.failure = null;
   mocks.reads = 0;
 });
 
@@ -78,5 +85,16 @@ describe("requireSessionBeforeLoad", () => {
       expect(isRedirect(caught), href).toBe(true);
       expect(isRedirect(caught) && caught.options.search, href).toEqual({});
     }
+  });
+
+  // Offline in the browser, the screen's own load is what fails, in the shell.
+  // On the server there is no shell yet to stay in.
+  it("lets a navigation through when the check got no answer, in the browser only", async () => {
+    mocks.failure = new TypeError("Failed to fetch");
+
+    vi.stubEnv("SSR", false);
+    expect(await run("/topics")).toBeUndefined();
+    vi.stubEnv("SSR", true);
+    expect(await run("/topics")).toBe(mocks.failure);
   });
 });

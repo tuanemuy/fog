@@ -28,7 +28,7 @@ export type ButtonVariant =
 // Hover goes through `not-disabled:` rather than `enabled:` so the same string
 // serves `<a>`, which never matches `:enabled`.
 const BASE =
-  "inline-flex cursor-pointer items-center justify-center gap-sm whitespace-nowrap font-base transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default";
+  "inline-flex cursor-pointer items-center justify-center gap-sm select-none whitespace-nowrap font-base transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default";
 
 const BLOCK = "rounded-control p-(--pad-btn) text-body font-semibold";
 // A button whose own action is running is disabled and still dark: what is pale

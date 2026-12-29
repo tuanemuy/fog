@@ -46,6 +46,13 @@ export function MemoEditor({
     element.focus();
     element.setSelectionRange(element.value.length, element.value.length);
   }, []);
+  // The fields are disabled during a save, which takes their focus away; a
+  // save that did not close the editor gives it back to the body.
+  const saving = useRef(false);
+  useEffect(() => {
+    if (saving.current && !pending) input.current?.focus();
+    saving.current = pending;
+  }, [pending]);
   return (
     <EditorDialog
       title={title}

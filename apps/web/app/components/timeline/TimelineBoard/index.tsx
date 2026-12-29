@@ -398,7 +398,7 @@ export function TimelineBoard({
         groupByDay(shown).map(([day, entries], index) => (
           <section
             key={day}
-            className={`scroll-mt-md ${STACK_CLASS} ${index === 0 ? "" : "pt-sm"}`}
+            className={`${STACK_CLASS} ${index === 0 ? "" : "pt-sm"}`}
             data-day-group=""
           >
             <SectionHeading {...(day === today ? { mark: "new" } : {})}>

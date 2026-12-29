@@ -21,7 +21,7 @@ import "@/components/topics/actions";
 import "@/components/trash/actions";
 import manropeCss from "@fontsource-variable/manrope/index.css?url";
 import notoSansJpCss from "@fontsource-variable/noto-sans-jp/index.css?url";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { AuthFrame, AuthFrameRouteError } from "@/components/layout/AuthFrame";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { buildHead } from "@/presentation/head";
@@ -42,6 +42,17 @@ export const loadAppContext = createServerFn({ method: "GET" })
     return { config: container.config };
   });
 
+let appContext: Awaited<ReturnType<typeof loadAppContext>> | undefined;
+
+/**
+ * The config holds for as long as the page lives, and the document already
+ * carries it (`RootComponent`): a navigation in the browser does not ask for
+ * it again, so it neither waits on that call nor fails with it.
+ */
+async function readAppContext() {
+  return appContext ?? (await loadAppContext());
+}
+
 const SITE_ASSET_LINKS = [
   { rel: "icon", href: "/favicon.ico", sizes: "any" },
   { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
@@ -51,7 +62,7 @@ const SITE_ASSET_LINKS = [
 
 export const Route = createRootRoute({
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
-  beforeLoad: () => loadAppContext(),
+  beforeLoad: () => readAppContext(),
   head: ({ match }) => {
     const baseLinks = [...SITE_ASSET_LINKS, ...STYLESHEETS];
     const config = match.context?.config;
@@ -72,6 +83,11 @@ export const Route = createRootRoute({
  * shell (`router.tsx`).
  */
 function RootComponent() {
+  const config = Route.useRouteContext({ select: (context) => context.config });
+  // Effects run in the browser only: the server keeps nothing between requests.
+  useEffect(() => {
+    appContext = { config };
+  }, [config]);
   const unknownUrl = Route.useMatch({
     select: (match) => match.globalNotFound === true,
   });

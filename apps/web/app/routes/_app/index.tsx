@@ -1,13 +1,15 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { CatchBoundary, createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { Rail } from "@/components/layout/ShellSlots";
 import { timelineSearchSchema } from "@/components/timeline/search";
 import { TimelineCalendar } from "@/components/timeline/TimelineCalendar";
 import { TimelineHeader } from "@/components/timeline/TimelineHeader";
 import { Deferred } from "@/components/ui/Deferred";
+import { RouteError } from "@/components/ui/RouteError";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
+import { reportRouteError } from "@/presentation/errorDisplay";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -38,29 +40,72 @@ export const Route = createFileRoute("/_app/")({
   // Never throws: every entry falls back to "absent" (`search.ts`).
   validateSearch: (search) => timelineSearchSchema.parse(search),
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const { Timeline, RecentDocuments } = await renderTimeline({ data: deps });
-    return { Timeline, RecentDocuments };
+  // Not awaited, so that a slow or failed call waits and fails where the memos
+  // stand: the header and the calendar are drawn from the URL alone.
+  loader: ({ deps }) => {
+    const page = renderTimeline({ data: deps });
+    const Timeline = page.then(({ Timeline }) => Timeline);
+    const RecentDocuments = page.then(({ RecentDocuments }) => RecentDocuments);
+    // Their reader is the screen; one that has left by then reads them no more.
+    Timeline.catch(() => {});
+    RecentDocuments.catch(() => {});
+    // Tells one load from the next: a new one clears the last one's failure.
+    return { Timeline, RecentDocuments, loadId: Date.now() };
   },
   head: ({ match }) =>
     routeHead(match, { title: "タイムライン — fog", path: "/" }),
   component: TimelinePage,
+  pendingComponent: TimelinePending,
 });
 
 function TimelinePage() {
-  const { Timeline, RecentDocuments } = Route.useLoaderData();
+  const { Timeline, RecentDocuments, loadId } = Route.useLoaderData();
+  return (
+    <TimelineFrame
+      // Another part of the timeline starts over; a refetch of this one
+      // leaves it on the screen (`Deferred`).
+      list={
+        <CatchBoundary
+          key={JSON.stringify(Route.useSearch())}
+          getResetKey={() => loadId}
+          errorComponent={RouteError}
+          onCatch={reportRouteError}
+        >
+          <Suspense fallback={<SkeletonCards />}>
+            <Deferred promise={Timeline} />
+          </Suspense>
+        </CatchBoundary>
+      }
+      recentDocuments={
+        // A side card: it is left out while it loads and when it cannot.
+        <CatchBoundary getResetKey={() => loadId} errorComponent={() => null}>
+          <Suspense fallback={null}>
+            <Deferred promise={RecentDocuments} />
+          </Suspense>
+        </CatchBoundary>
+      }
+    />
+  );
+}
+
+/** The layouts' checks run before the loader: a slow one waits here. */
+function TimelinePending() {
+  return <TimelineFrame list={<SkeletonCards />} />;
+}
+
+/** What the URL alone decides, around the list. */
+function TimelineFrame({
+  list,
+  recentDocuments,
+}: Readonly<{ list: ReactNode; recentDocuments?: ReactNode }>) {
   const search = Route.useSearch();
   return (
     <>
       <TimelineHeader search={search} />
-      <Suspense fallback={<SkeletonCards />}>
-        <Deferred promise={Timeline} />
-      </Suspense>
+      {list}
       <Rail>
         <TimelineCalendar search={search} />
-        <Suspense fallback={null}>
-          <Deferred promise={RecentDocuments} />
-        </Suspense>
+        {recentDocuments}
       </Rail>
     </>
   );

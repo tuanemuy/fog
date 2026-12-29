@@ -92,7 +92,7 @@
   --space-rail-top: 2.625rem;
   --space-screen-end: 4rem;
   --space-dock-end: 8rem;
-  --space-landing: 5rem;
+  --space-landing: 4.4375rem;
   --space-landing-lg: 7.5rem;
 
   /* 画面端に接する余白 — 既定の段と safe-area の大きいほう。

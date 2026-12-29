@@ -231,6 +231,20 @@ describe("the production boundaries", () => {
     expect(production.options.notFoundMode).toBe("root");
   });
 
+  // A blank screen would stand for as long as the server function's hop takes.
+  it("leave no screen without something to show while its load is on the way", () => {
+    const routes: AnyRoute[] = Object.values(production.routesById);
+    for (const route of routes) {
+      const Pending =
+        route.options.pendingComponent ??
+        production.options.defaultPendingComponent;
+      expect(Pending, route.id).toBeDefined();
+      expect(String(route.options.pendingComponent), route.id).not.toMatch(
+        /=>\s*null/,
+      );
+    }
+  });
+
   it("are declared by the root and the two layouts under it only, all in the auth frame", () => {
     const routes: AnyRoute[] = Object.values(production.routesById);
     const declaring = routes.filter(
