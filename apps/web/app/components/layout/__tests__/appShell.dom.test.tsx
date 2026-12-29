@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type ReactNode, Suspense, use, useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   renderWithRouter,
@@ -367,6 +367,66 @@ describe("AppShell: the slots", () => {
     };
     await draw(<Empty />, { path: "/trash" });
     expect(rail()).toBeNull();
+  });
+
+  it("takes what a screen put in the frame away while the screen is hidden behind the next one's loading, and gives it back as it was", async () => {
+    let arrive = () => {};
+    const slow = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const Slow = () => {
+      use(slow);
+      return null;
+    };
+    let leave = () => {};
+    function Screen() {
+      const [leaving, setLeaving] = useState(false);
+      leave = () => setLeaving(true);
+      return (
+        <Suspense fallback={<p>読み込み中</p>}>
+          <Parts />
+          {leaving ? <Slow /> : null}
+        </Suspense>
+      );
+    }
+    function Parts() {
+      useHiddenWriteEntry(true);
+      return (
+        <>
+          <HeaderTakeover>
+            <input aria-label="キーワード" />
+          </HeaderTakeover>
+          <HeaderActions>
+            <button type="button">操作</button>
+          </HeaderActions>
+          <Rail>
+            <p>最近のドキュメント</p>
+          </Rail>
+        </>
+      );
+    }
+    await draw(<Screen />, { path: "/trash" });
+    const field = await screen.findByRole("textbox", { name: "キーワード" });
+    fireEvent.change(field, { target: { value: "喫茶" } });
+    const title = screen.getByRole("heading", { level: 1, name: "ゴミ箱" });
+    expect(title.closest(".sr-only")).not.toBeNull();
+    const write = () => screen.queryByRole("button", { name: "メモを書く" });
+    expect(write()).toBeNull();
+
+    await act(async () => leave());
+    expect(screen.getByText("読み込み中")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "操作" })).toBeNull();
+    expect(screen.queryByText("最近のドキュメント")).toBeNull();
+    expect(title.closest(".sr-only")).toBeNull();
+    expect(write()).not.toBeNull();
+
+    await act(async () => arrive());
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(
+      "喫茶",
+    );
+    expect(screen.getByRole("button", { name: "操作" })).toBeTruthy();
+    expect(screen.getByText("最近のドキュメント")).toBeTruthy();
   });
 
   it("hosts the toasts outside the screen that raised them", async () => {

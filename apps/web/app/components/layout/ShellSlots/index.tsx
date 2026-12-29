@@ -5,8 +5,8 @@ import {
   type ReactNode,
   type RefObject,
   useContext,
-  useEffect,
   useLayoutEffect,
+  useState,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -79,6 +79,34 @@ function usePortalTarget(
   return target;
 }
 
+function createHost(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  const host = document.createElement("div");
+  host.className = "contents";
+  return host;
+}
+
+/**
+ * Draws into `target` from an element of its own. The router keeps the screen
+ * that is being left, hidden, while the next one loads, and React hides what
+ * is under the boundary but not what a portal has put elsewhere: the element
+ * leaves the slot with its screen, and comes back if the screen does.
+ */
+function SlotPortal({
+  target,
+  children,
+}: Readonly<{ target: HTMLElement | null; children: ReactNode }>) {
+  const [host] = useState(createHost);
+  useLayoutEffect(() => {
+    if (target === null || host === null) return;
+    target.appendChild(host);
+    return () => {
+      host.remove();
+    };
+  }, [target, host]);
+  return target === null || host === null ? null : createPortal(children, host);
+}
+
 /**
  * Puts a screen's controls into the header the shell draws: the actions that
  * need the screen's data or state. The portal is opened once the header has
@@ -88,7 +116,7 @@ function usePortalTarget(
  */
 export function HeaderActions({ children }: Readonly<{ children: ReactNode }>) {
   const target = usePortalTarget(HeaderActionsSlot, "HeaderActions");
-  return target === null ? null : createPortal(children, target);
+  return <SlotPortal target={target}>{children}</SlotPortal>;
 }
 
 /**
@@ -105,7 +133,7 @@ export function HeaderTakeover({
     takeOver?.(true);
     return () => takeOver?.(false);
   }, [takeOver]);
-  return target === null ? null : createPortal(children, target);
+  return <SlotPortal target={target}>{children}</SlotPortal>;
 }
 
 /**
@@ -116,7 +144,7 @@ export function HeaderTakeover({
  */
 export function Rail({ children }: Readonly<{ children: ReactNode }>) {
   const target = usePortalTarget(RailSlot, "Rail");
-  return target === null ? null : createPortal(children, target);
+  return <SlotPortal target={target}>{children}</SlotPortal>;
 }
 
 /**
@@ -125,7 +153,7 @@ export function Rail({ children }: Readonly<{ children: ReactNode }>) {
  */
 export function useHiddenWriteEntry(hidden: boolean): void {
   const hide = useContext(HideWriteEntry);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hidden || hide === null) return;
     hide(true);
     return () => hide(false);
