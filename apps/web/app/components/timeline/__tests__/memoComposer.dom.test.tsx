@@ -288,6 +288,46 @@ describe("MemoComposerProvider: the draft", () => {
     expect(field().value).toBe("書きかけ");
   });
 
+  it.each(["/topics", "/?q=喫茶&date=2026-06-18", "/"] as const)(
+    "goes from %s to the head of the whole timeline, where the kept draft stands",
+    async (path) => {
+      const { router, scrollTo } = await draw({ path });
+      click("書く");
+      write("書きかけ");
+      click("キャンセル");
+      expect(scrollTo).not.toHaveBeenCalled();
+      click("下書きに保存");
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 0 }));
+      expect(router.state.location.pathname).toBe("/");
+      expect(router.state.location.search).toEqual({});
+      expect(screen.getByText("書きかけ")).toBeTruthy();
+    },
+  );
+
+  it("does not leave a form that is being written behind the editor", async () => {
+    const { router, scrollTo } = await draw({
+      path: "/documents/$documentId/edit",
+    });
+    const before = router.state.location.pathname;
+    click("書く");
+    write("書きかけ");
+    click("キャンセル");
+    click("下書きに保存");
+    await waitFor(() => expect(readMemoDraft(OWNER)).toBe("書きかけ"));
+    expect(router.state.location.pathname).toBe(before);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("stays where it is when the writing is thrown away", async () => {
+    const { router } = await draw({ path: "/topics" });
+    click("書く");
+    write("書きかけ");
+    click("キャンセル");
+    click("破棄する");
+    await waitFor(() => expect(question()).toBeNull());
+    expect(router.state.location.pathname).toBe("/topics");
+  });
+
   it("returns to the writing when the question is dismissed", async () => {
     await draw();
     click("書く");

@@ -71,3 +71,13 @@ export const DOCK_TABS: Readonly<{
 
 export const isDockScreen = (path: string): boolean =>
   [...DOCK_TABS.before, ...DOCK_TABS.after].some((tab) => tab.to === path);
+
+const FORM_SCREENS: readonly RegExp[] = [
+  /^\/topics\/[^/]+\/documents\/new\/?$/,
+  /^\/documents\/[^/]+\/edit\/?$/,
+  /^\/settings\/password\/?$/,
+];
+
+/** A screen that is a form: leaving it throws away what is typed in it. */
+export const isFormScreen = (path: string): boolean =>
+  FORM_SCREENS.some((screen) => screen.test(path));

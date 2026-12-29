@@ -23,6 +23,8 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
+import { useFocusKept } from "@/components/ui/useFocusKept";
+import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
   calendarDateOf,
@@ -42,6 +44,7 @@ import {
   TIMELINE_PAGE_LIMIT,
 } from "../schema";
 import { type TimelineSearch, timelineModeOf } from "../search";
+import { useRepeatedJump } from "../useTimelineJump";
 
 export type TimelineTarget = Readonly<{
   memoId: string;
@@ -167,15 +170,19 @@ export function TimelineBoard({
   });
   const olderSentinel = useRef<HTMLDivElement>(null);
   const newerSentinel = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLElement>(null);
   const screen = useScreenScrollContainer();
   const [deleteTarget, setDeleteTarget] = useState<TimelineItemView | null>(
     null,
   );
-  const [deleteFailure, setDeleteFailure] = useState<TimelineItemView | null>(
-    null,
-  );
+  const [deleteFailure, setDeleteFailure] = useState<Readonly<{
+    memoId: string;
+    message: string;
+  }> | null>(null);
   const [deleting, startDelete] = useTransition();
+  // Focus returns to the memo's `…` when the confirmation closes, but a memo
+  // that went away took it along, as a retry takes its own button: the list
+  // takes the focus then.
+  const list = useFocusKept<HTMLElement>(deleteTarget !== null, deleting);
 
   const olderCursor =
     cursors.older === undefined ? initial.olderCursor : cursors.older;
@@ -294,18 +301,30 @@ export function TimelineBoard({
   // that memo heads its day group the group scrolls, so the day heading is
   // what the reader sees first; otherwise the memo row itself does.
   const pivotId = mode.kind === "date" ? initial.pivotId : null;
+  const scrollToPivot = useCallback(
+    (atHead: () => void) => {
+      if (pivotId === null) return;
+      const element = document.getElementById(`memo-${pivotId}`);
+      if (!element || typeof element.scrollIntoView !== "function") return;
+      if (list.current?.querySelector("article") === element) {
+        atHead();
+        return;
+      }
+      const group = element.closest("[data-day-group]");
+      const headsGroup = group?.querySelector("article") === element;
+      (headsGroup && group ? group : element).scrollIntoView({
+        block: "start",
+      });
+    },
+    [pivotId, list],
+  );
+  // A list that has just been drawn is at its head already.
+  useEffect(() => scrollToPivot(() => {}), [scrollToPivot]);
+  const repeatedJump = useRepeatedJump(search);
   useEffect(() => {
-    if (pivotId === null) return;
-    const element = document.getElementById(`memo-${pivotId}`);
-    if (!element || typeof element.scrollIntoView !== "function") return;
-    // Already at the head of the list: scrolling would gain nothing.
-    if (list.current?.querySelector("article") === element) {
-      return;
-    }
-    const group = element.closest("[data-day-group]");
-    const headsGroup = group?.querySelector("article") === element;
-    (headsGroup && group ? group : element).scrollIntoView({ block: "start" });
-  }, [pivotId]);
+    if (repeatedJump === undefined) return;
+    scrollToPivot(() => screen.current?.scrollTo?.({ top: 0 }));
+  }, [repeatedJump, scrollToPivot, screen]);
 
   // A jump to a day without memos lands on the nearest one; the heading it
   // lands under says which day was asked for.
@@ -319,38 +338,36 @@ export function TimelineBoard({
       ? `${formatCalendarDate(mode.date, today)}にメモがないため、${nearestDayLabel(mode.date, pivotDay)}の投稿を表示中です。`
       : null;
 
-  // Focus returns to the memo's `…` when the confirmation closes, but a memo
-  // that went away took it along: the list takes the focus then.
-  const asking = deleteTarget !== null;
-  const asked = useRef(false);
-  useEffect(() => {
-    if (asked.current && !asking && document.activeElement === document.body) {
-      list.current?.focus({ preventScroll: true });
-    }
-    asked.current = asking;
-  }, [asking]);
-
   const runDelete = (memo: TimelineItemView) => {
     setDeleteFailure(null);
     startDelete(async () => {
       removeShown(memo.id);
+      let said = "メモをゴミ箱に移動しました";
       try {
         readServerFnResult(
           await softDelete({ data: { memoId: memo.id } }),
           isSoftDeleteMemoResult,
           "softDeleteMemoFn",
         );
-        // Keep it out of the list across the optimistic revert and until
-        // the refetched window no longer carries it.
-        setRemoved((current) => new Set(current).add(memo.id));
-        setLoaded((current) => current.filter((item) => item.id !== memo.id));
-        setDeleteTarget(null);
-        toast("メモをゴミ箱に移動しました");
-        await router.invalidate();
-      } catch {
-        setDeleteTarget(null);
-        setDeleteFailure(memo);
+      } catch (error) {
+        if (toDisplayError(error).kind !== "notFound") {
+          setDeleteTarget(null);
+          setDeleteFailure({
+            memoId: memo.id,
+            message: displayFailure(error, "削除できませんでした。"),
+          });
+          return;
+        }
+        // Another tab or an AI client was first: nothing is left to retry.
+        said = "メモはすでに削除されています";
       }
+      // Keep it out of the list across the optimistic revert and until
+      // the refetched window no longer carries it.
+      setRemoved((current) => new Set(current).add(memo.id));
+      setLoaded((current) => current.filter((item) => item.id !== memo.id));
+      setDeleteTarget(null);
+      toast(said);
+      await router.invalidate();
     });
   };
 
@@ -419,14 +436,14 @@ export function TimelineBoard({
                   onDelete={setDeleteTarget}
                   onSaved={onSaved}
                 />
-                {deleteFailure?.id === memo.id && (
+                {deleteFailure?.memoId === memo.id && (
                   <InlineAlert
                     retry={{
                       label: "再試行",
                       onRetry: () => runDelete(memo),
                     }}
                   >
-                    削除できませんでした。
+                    {deleteFailure.message}
                   </InlineAlert>
                 )}
               </Fragment>

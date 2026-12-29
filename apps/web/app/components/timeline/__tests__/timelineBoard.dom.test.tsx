@@ -22,6 +22,7 @@ import {
   mergeTimeline,
   TimelineBoard,
 } from "@/components/timeline/TimelineBoard";
+import { TimelineCalendar } from "@/components/timeline/TimelineCalendar";
 import { AppServerError } from "@/presentation/errorResponse";
 
 const mocks = vi.hoisted(() => ({
@@ -692,6 +693,65 @@ describe("TimelineBoard: date jump", () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
+  /** The board beside the rail's calendar, over a day that has two around it. */
+  const drawBesideCalendar = async (pivotId: string, date: string) => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo;
+    const result = await renderWithRouter(
+      <AppShell account={null} today={TODAY}>
+        <TimelineBoard
+          initial={{
+            ...page([
+              memo("newest", "next day", JAN_2_EARLY),
+              memo("onDay", "on the day", JAN_1_LATE),
+            ]),
+            pivotId,
+          }}
+          search={{ date }}
+        />
+        <TimelineCalendar search={{ date }} />
+      </AppShell>,
+      { path: `/?date=${date}` },
+    );
+    return { ...result, scrollIntoView, scrollTo };
+  };
+  const pick = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+
+  it("scrolls back to the day when it is picked again", async () => {
+    const { scrollIntoView, router } = await drawBesideCalendar(
+      "onDay",
+      "2026-01-01",
+    );
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    for (const times of [2, 3]) {
+      pick("1月1日");
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(times));
+      expect(scrollIntoView.mock.instances.at(-1)).toBe(
+        document.getElementById("memo-onDay")?.closest("[data-day-group]"),
+      );
+    }
+    // Not for another day: the list of that one scrolls itself.
+    pick("1月2日");
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ date: "2026-01-02" }),
+    );
+    expect(scrollIntoView).toHaveBeenCalledTimes(3);
+  });
+
+  it("scrolls back to the top when the day picked again heads the list", async () => {
+    const { scrollIntoView, scrollTo } = await drawBesideCalendar(
+      "newest",
+      "2026-01-02",
+    );
+    expect(scrollTo).not.toHaveBeenCalled();
+    pick("1月2日");
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 0 }));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("does not scroll on the plain list or on a filter", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
@@ -842,5 +902,80 @@ describe("TimelineBoard: delete is owned by the board", () => {
       expect(mocks.softDeleteMemoFn).toHaveBeenCalledTimes(2),
     );
     await waitFor(() => expect(document.getElementById("memo-m1")).toBeNull());
+  });
+
+  it("says why when the reason is one to act on", async () => {
+    mocks.softDeleteMemoFn.mockRejectedValueOnce(
+      new AppServerError({
+        kind: "unauthorized",
+        code: "UNAUTHENTICATED",
+        message: "x",
+      }),
+    );
+    await renderBoard(page([memo("m1", "flaky", JAN_1_LATE)]));
+    const dialog = await openDeleteDialog();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "ゴミ箱に移動" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "認証が必要です再試行",
+    );
+  });
+
+  it("lets go of a memo somebody else has deleted already, and says so", async () => {
+    mocks.softDeleteMemoFn.mockRejectedValueOnce(
+      new AppServerError({
+        kind: "notFound",
+        code: "MEMO_NOT_FOUND",
+        message: "x",
+      }),
+    );
+    const { router } = await renderBoard(
+      page([memo("m2", "stays", JAN_2_EARLY), memo("m1", "gone", JAN_1_LATE)]),
+    );
+    const invalidate = vi.spyOn(router, "invalidate");
+    const m1 = document.getElementById("memo-m1") as HTMLElement;
+    fireEvent.click(within(m1).getByRole("button", { name: "メモの操作" }));
+    fireEvent.click(within(m1).getByRole("button", { name: "削除" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: QUESTION })).getByRole(
+        "button",
+        { name: "ゴミ箱に移動" },
+      ),
+    );
+    await waitFor(() =>
+      expect(toastRegion().textContent).toBe("メモはすでに削除されています"),
+    );
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getAllByRole("article").map((a) => a.id)).toEqual([
+      "memo-m2",
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the focus in the list when a retry takes its own button away", async () => {
+    const failure = () =>
+      new AppServerError({
+        kind: "system",
+        code: "DATABASE_ERROR",
+        message: "x",
+      });
+    mocks.softDeleteMemoFn.mockRejectedValueOnce(failure());
+    await renderBoard(page([memo("m1", "flaky", JAN_1_LATE)]));
+    const dialog = await openDeleteDialog();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "ゴミ箱に移動" }),
+    );
+    const retry = await screen.findByRole("button", { name: "再試行" });
+    retry.focus();
+    mocks.softDeleteMemoFn.mockRejectedValueOnce(failure());
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("region", { name: "メモ一覧" }),
+      ),
+    );
+    expect(await screen.findByRole("alert")).toBeTruthy();
   });
 });

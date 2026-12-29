@@ -76,6 +76,34 @@ describe("TimelineHeader: filter", () => {
     expect(button("タイムラインを絞り込む")).not.toBeNull();
   });
 
+  it("gives the focus back to its button once it is closed", async () => {
+    await draw();
+    press("タイムラインを絞り込む");
+    const close = screen.getByRole("button", { name: "絞り込みを閉じる" });
+    close.focus();
+    fireEvent.click(close);
+    expect(document.activeElement).toBe(button("タイムラインを絞り込む"));
+  });
+
+  it("has the search of everything beside it on a narrow screen, each with a glyph of its own", async () => {
+    await draw();
+    const search = within(banner()).getByRole("link", { name: "検索" });
+    expect(search.getAttribute("href")).toBe("/search");
+    expect(search.closest(".lg\\:hidden")).not.toBeNull();
+    expect(search.querySelector("svg")?.dataset.icon).toBe("search");
+    const glyphs = [
+      ...(button("タイムラインを絞り込む")?.querySelectorAll("svg") ?? []),
+    ];
+    expect(
+      glyphs.map((svg) => [svg.dataset.icon, svg.parentElement?.className]),
+    ).toEqual([
+      ["settings", "contents lg:hidden"],
+      ["search", "hidden lg:contents"],
+    ]);
+    press("タイムラインを絞り込む");
+    expect(within(banner()).queryByRole("link", { name: "検索" })).toBeNull();
+  });
+
   it("takes 「メモを書く」 and the dock away while it is open", async () => {
     await draw();
     const entries = () =>
@@ -181,6 +209,21 @@ describe("TimelineHeader: calendar", () => {
       q: "喫茶",
       date: "2026-05-31",
     });
+  });
+
+  it("asks for the day it stands on again, in the same place of the history", async () => {
+    const { router } = await draw({ date: "2026-06-12" });
+    const entries = router.history.length;
+    for (const time of [1, 2]) {
+      fireEvent.click(
+        within(open()).getByRole("button", { name: "6月12日に移動" }),
+      );
+      await waitFor(() =>
+        expect(router.state.location.state.timelineJump).toBe(time),
+      );
+    }
+    expect(router.state.location.search).toEqual({ date: "2026-06-12" });
+    expect(router.history.length).toBe(entries);
   });
 
   it("goes nowhere when closed, and forgets what was picked", async () => {

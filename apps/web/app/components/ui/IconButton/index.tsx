@@ -10,6 +10,8 @@ export type IconButtonProps = Omit<
 > &
   Readonly<{
     icon: IconName;
+    /** The glyph from `lg` up, where it is another one. */
+    wideIcon?: IconName;
     /** The accessible name. There is no visible text, so it is required. */
     label: string;
     placement: IconButtonPlacement;
@@ -24,6 +26,7 @@ export type IconButtonProps = Omit<
  */
 export function IconButton({
   icon,
+  wideIcon,
   label,
   placement,
   size = "lg",
@@ -38,7 +41,18 @@ export function IconButton({
       className={iconButtonClassName(placement)}
       style={undefined}
     >
-      <Icon name={icon} size={size} />
+      {wideIcon === undefined ? (
+        <Icon name={icon} size={size} />
+      ) : (
+        <>
+          <span className="contents lg:hidden">
+            <Icon name={icon} size={size} />
+          </span>
+          <span className="hidden lg:contents">
+            <Icon name={wideIcon} size={size} />
+          </span>
+        </>
+      )}
     </button>
   );
 }

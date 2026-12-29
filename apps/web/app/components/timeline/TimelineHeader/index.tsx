@@ -9,12 +9,15 @@ import {
 } from "@/components/layout/ShellSlots";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
+import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import { SearchField } from "@/components/ui/SearchField";
 import { DateJump } from "../DateJump";
 import { compactSearch, type TimelineSearch, timelineModeOf } from "../search";
+import { useTimelineJump } from "../useTimelineJump";
 
 /**
- * The timeline's header controls: the filter and the calendar. Opening the
+ * The timeline's header controls: the way to P-11 on a narrow screen, the
+ * filter and the calendar. Opening the
  * filter puts its field where the title was and takes 「メモを書く」 away
  * until it is closed; Enter filters. Under it stands what the list is now, with
  * the way back to the whole of it.
@@ -23,11 +26,25 @@ export function TimelineHeader({
   search,
 }: Readonly<{ search: TimelineSearch }>) {
   const navigate = useNavigate();
+  const jump = useTimelineJump(search);
   const [opened, setOpened] = useState(false);
   const mode = timelineModeOf(search);
   const keyword = mode.kind === "memo" ? null : mode.keyword;
   const filtering = opened || keyword !== null;
   useHiddenWriteEntry(filtering);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasFiltering = useRef(filtering);
+  useEffect(() => {
+    // What closed the filter — its way back, 「絞り込みを解除」 — left with it.
+    if (
+      wasFiltering.current &&
+      !filtering &&
+      document.activeElement === document.body
+    ) {
+      opener.current?.focus();
+    }
+    wasFiltering.current = filtering;
+  }, [filtering]);
 
   const goto = (next: TimelineSearch) =>
     void navigate({ to: "/", search: compactSearch(next) });
@@ -56,17 +73,28 @@ export function TimelineHeader({
       ) : null}
       <HeaderActions>
         {filtering ? null : (
-          <IconButton
-            icon="search"
-            label="タイムラインを絞り込む"
-            placement="round"
-            onClick={() => setOpened(true)}
-          />
+          <>
+            {/* The sidebar has P-11 on a wide screen, and the glass is free
+                for the filter there. */}
+            <span className="flex lg:hidden">
+              <IconButtonLink
+                to="/search"
+                icon="search"
+                label="検索"
+                placement="round"
+              />
+            </span>
+            <IconButton
+              ref={opener}
+              icon="settings"
+              wideIcon="search"
+              label="タイムラインを絞り込む"
+              placement="round"
+              onClick={() => setOpened(true)}
+            />
+          </>
         )}
-        <DateJump
-          date={search.date}
-          onJump={(date) => goto({ date, q: keyword ?? undefined })}
-        />
+        <DateJump date={search.date} onJump={jump} />
       </HeaderActions>
       {keyword === null ? null : (
         <div className="mb-md flex min-h-step items-center justify-between gap-md font-base lg:mb-xl">

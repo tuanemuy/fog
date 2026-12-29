@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isFormScreen } from "@/components/layout/navigation";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { displayFailure } from "@/presentation/errorDisplay";
@@ -54,7 +55,8 @@ export type MemoComposerProviderProps = Readonly<{
  * 「メモを書く」, from opening to posting. It is hosted by the shell rather
  * than by the timeline because every tab opens it. A post is confirmed by the
  * server before the editor closes; a failure leaves the body where it is. An
- * editor closed with something written asks whether to keep it as the draft.
+ * editor closed with something written asks whether to keep it as the draft,
+ * and keeping it leads to the timeline, where the draft waits.
  */
 export function MemoComposerProvider({
   draftOwner,
@@ -101,6 +103,15 @@ export function MemoComposerProvider({
     setBody(null);
   };
 
+  /**
+   * The head of the whole timeline, where a new memo and the draft stand: one
+   * narrowed to a keyword, a day or a memo may hold neither.
+   */
+  const showTimelineHead = async () => {
+    await router.navigate({ to: "/", search: {} });
+    scroller.current?.scrollTo?.({ top: 0 });
+  };
+
   const submit = async () => {
     if (body === null || inFlight.current) return;
     inFlight.current = true;
@@ -126,13 +137,16 @@ export function MemoComposerProvider({
     }
     finish(null);
     toast("メモを投稿しました");
-    // A timeline narrowed to a keyword, a day or a memo may not hold the new
-    // one; the plain one does, at its head.
-    if (router.state.location.pathname === "/") {
-      await router.navigate({ to: "/", search: {} });
-      scroller.current?.scrollTo?.({ top: 0 });
-    }
+    if (router.state.location.pathname === "/") await showTimelineHead();
     await router.invalidate();
+  };
+
+  const saveDraft = () => {
+    finish(body);
+    // Another form is being written behind the editor, and nothing would keep
+    // that one: the draft waits in the timeline.
+    if (isFormScreen(router.state.location.pathname)) return;
+    void showTimelineHead();
   };
 
   const value = useMemo(() => ({ draft, open }), [draft, open]);
@@ -162,7 +176,7 @@ export function MemoComposerProvider({
         cancelLabel="破棄する"
         confirmLabel="下書きに保存"
         pendingLabel="下書きに保存"
-        onConfirm={() => finish(body)}
+        onConfirm={saveDraft}
         onDecline={() => finish(null)}
         onCancel={() => setAsking(false)}
       />
