@@ -244,6 +244,8 @@ describe("the results", () => {
   it("keeps the field, the filter and the heading while the rows load", async () => {
     await draw("q=朝&topic=t1");
     await heading("朝");
+    // The names reach the filter after the results are drawn.
+    await screen.findByRole("link", { name: /^京都の週末/ });
     const next = deferred<Load>();
     answer = () => next.promise;
     const before = field();
@@ -299,16 +301,15 @@ describe("the results", () => {
     release.focus();
     fireEvent.click(release);
     await heading("朝");
-    await waitFor(() =>
+    await waitFor(() => {
+      const focused = globalThis.document.activeElement;
+      expect(focused).not.toBe(globalThis.document.body);
       expect(
-        globalThis.document.activeElement?.contains(
+        focused?.contains(
           screen.getByRole("region", { name: "「朝」の検索結果" }),
         ),
-      ).toBe(true),
-    );
-    expect(globalThis.document.activeElement).not.toBe(
-      globalThis.document.body,
-    );
+      ).toBe(true);
+    });
   });
 
   it("leaves the focus in the field it was asked from", async () => {
@@ -396,12 +397,14 @@ describe("narrowing to a topic", () => {
       await heading("朝");
       fireEvent.click(screen.getByRole("button", { name: opener }));
       const dialog = await sheet();
-      expect(options(dialog)).toEqual([
-        ["すべて", true],
-        ["春の展示　·　完了済み", false],
-        ["京都の週末", false],
-        ["写真の練習", false],
-      ]);
+      await waitFor(() =>
+        expect(options(dialog)).toEqual([
+          ["すべて", true],
+          ["春の展示　·　完了済み", false],
+          ["京都の週末", false],
+          ["写真の練習", false],
+        ]),
+      );
       fireEvent.click(within(dialog).getByLabelText(/^春の展示/));
       expect(options(dialog)[1]).toEqual(["春の展示　·　完了済み", true]);
       expect(router.state.location.search).toEqual({ q: "朝" });
@@ -420,7 +423,7 @@ describe("narrowing to a topic", () => {
     const open = () =>
       fireEvent.click(screen.getByRole("button", { name: "＋ トピック" }));
     open();
-    fireEvent.click(within(await sheet()).getByLabelText("写真の練習"));
+    fireEvent.click(await within(await sheet()).findByLabelText("写真の練習"));
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(router.state.location.search).toEqual({ q: "朝", topic: "t1" });

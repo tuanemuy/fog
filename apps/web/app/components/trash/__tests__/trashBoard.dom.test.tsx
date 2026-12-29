@@ -253,8 +253,11 @@ describe("restoring", () => {
       data: { memoId: "m1" },
     });
     expect(invalidate).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(
-      screen.getByRole("region", { name: "削除した項目" }),
+    // The focus moves in an effect, after the render that took the row out.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("region", { name: "削除した項目" }),
+      ),
     );
   });
 

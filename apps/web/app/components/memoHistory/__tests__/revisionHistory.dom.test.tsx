@@ -312,6 +312,15 @@ describe("restoring the first pick", () => {
     fireEvent.click(
       within(dialog).getByRole("button", { name: "この内容に戻す" }),
     );
+  /**
+   * The failure is drawn inside the action, which ends in a later render: until
+   * then the rows are disabled and the button still says 「復元中…」.
+   */
+  const failed = async () => {
+    const alert = await screen.findByRole("alert");
+    await screen.findByRole("button", { name: RESTORE });
+    return alert;
+  };
 
   it("restores it, goes back to the memo's place and says so", async () => {
     const answer = deferred<unknown>();
@@ -376,7 +385,7 @@ describe("restoring the first pick", () => {
     );
     const { router } = await draw();
     confirm(await ask());
-    const alert = await screen.findByRole("alert");
+    const alert = await failed();
     expect(
       within(alert).getByText("10:24の内容に戻せませんでした。"),
     ).toBeTruthy();
@@ -405,7 +414,7 @@ describe("restoring the first pick", () => {
     mocks.rollbackMemoFn.mockRejectedValue(new Error("offline"));
     await draw();
     confirm(await ask());
-    await screen.findByRole("alert");
+    await failed();
     pick(2);
     expect(screen.queryByRole("alert")).toBeNull();
   });
