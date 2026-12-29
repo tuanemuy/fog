@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
-import { Suspense } from "react";
-import { SearchSkeleton } from "@/components/search/SearchSkeleton";
+import { SearchScreen } from "@/components/search/SearchScreen";
 import { searchPageSchema } from "@/components/search/search";
 import { Deferred } from "@/components/ui/Deferred";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
@@ -25,9 +24,13 @@ export const Route = createFileRoute("/_app/search")({
   ...streamingRouteOptions,
   validateSearch: (search) => searchPageSchema.parse(search),
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const { Search } = await renderSearch({ data: deps });
-    return { Search };
+  // Not awaited, so that a slow or failed call waits and fails where the
+  // results stand (`SearchScreen`) and not in place of the whole screen.
+  loader: ({ deps }) => {
+    const Search = renderSearch({ data: deps }).then(({ Search }) => Search);
+    // Its reader is the screen; one that has left by then reads it no more.
+    Search.catch(() => {});
+    return { Search, loadId: crypto.randomUUID() };
   },
   head: ({ match }) =>
     routeHead(match, { title: "検索 — fog", path: "/search" }),
@@ -35,17 +38,10 @@ export const Route = createFileRoute("/_app/search")({
 });
 
 function SearchPage() {
-  const { Search } = Route.useLoaderData();
-  const { q, topic } = Route.useSearch();
+  const { Search, loadId } = Route.useLoaderData();
   return (
-    <div className="pb-sheet-end">
-      {/* Keyed per query so a new search always shows the loading state. */}
-      <Suspense
-        key={`${q ?? ""}|${topic ?? ""}`}
-        fallback={<SearchSkeleton q={q} />}
-      >
-        <Deferred promise={Search} />
-      </Suspense>
-    </div>
+    <SearchScreen search={Route.useSearch()} loadId={loadId}>
+      <Deferred promise={Search} />
+    </SearchScreen>
   );
 }

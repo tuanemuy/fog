@@ -5,7 +5,7 @@ import type {
 import { z } from "zod";
 import { isRecord } from "@/presentation/serverFnResult";
 
-/** One 「もっと読む」 page; the first page is streamed by the route. */
+/** One 「さらに表示」 page; the first page is streamed by the route. */
 export const SEARCH_PAGE_LIMIT = 20;
 
 // Transport bounds only; the value object holds the keyword rule. The
@@ -25,6 +25,8 @@ function isResultItem(value: unknown): value is SearchResultItemView {
   if (value.type === "memo") return Array.isArray(value.sourceOfDocumentIds);
   if (value.type === "document") {
     return (
+      typeof value.title === "string" &&
+      typeof value.bodySnippet === "string" &&
       typeof value.topicId === "string" &&
       typeof value.topicName === "string" &&
       Array.isArray(value.sourceMemoIds)

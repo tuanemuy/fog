@@ -1,0 +1,278 @@
+"use client";
+
+import { CatchBoundary, useNavigate, useRouter } from "@tanstack/react-router";
+import {
+  createContext,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useState,
+} from "react";
+import { BackButton } from "@/components/layout/PageHeader";
+import { HeaderTakeover } from "@/components/layout/ShellSlots";
+import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/ButtonLink";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { IconButton } from "@/components/ui/IconButton";
+import { ResultCard } from "@/components/ui/ResultCard";
+import { SearchField } from "@/components/ui/SearchField";
+import { SectionHeading } from "@/components/ui/SectionHeading";
+import { SkeletonRows } from "@/components/ui/SkeletonCards";
+import {
+  compactSearch,
+  type SearchPageSearch,
+  type SearchTopic,
+} from "../search";
+import { TopicFilterSheet } from "../TopicFilterSheet";
+
+type OfferTopics = (topics: readonly SearchTopic[]) => void;
+
+const OfferTopicsContext = createContext<OfferTopics | null>(null);
+
+/**
+ * Hands the topics that came with the results to the filter above them, which
+ * stays on the screen — with the names it already knows — from one search to
+ * the next.
+ */
+export function useOfferedTopics(topics: readonly SearchTopic[]): void {
+  const offer = useContext(OfferTopicsContext);
+  useEffect(() => offer?.(topics), [offer, topics]);
+}
+
+export type SearchScreenProps = Readonly<{
+  search: SearchPageSearch;
+  /** Tells one load from the next, so that every load starts from its skeleton. */
+  loadId: string;
+  /** What the load streams in: `SearchFeed`. */
+  children: ReactNode;
+}>;
+
+/**
+ * P-11: the keyword field in the header's place, the filter under it, and the
+ * results. A search is a navigation — the URL carries `q` / `topic` — while
+ * the field and the filter stay as they are; only the results wait, fail and
+ * change. A blank keyword never searches (S-SE-01).
+ */
+export function SearchScreen({ search, loadId, children }: SearchScreenProps) {
+  const navigate = useNavigate();
+  const [topics, setTopics] = useState<readonly SearchTopic[]>([]);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [choosing, setChoosing] = useState(false);
+  // Stable, because the results call it from an effect.
+  const offerTopics = useCallback<OfferTopics>((offered) => {
+    setTopics(offered);
+    // A topic deleted meanwhile leaves the offer, not the chip it is chosen on.
+    setNames(
+      (known) =>
+        new Map([...known, ...offered.map((t) => [t.id, t.name] as const)]),
+    );
+  }, []);
+
+  const goto = (next: SearchPageSearch) =>
+    void navigate({ to: "/search", search: compactSearch(next) });
+
+  return (
+    <div className="flex flex-col gap-md font-base">
+      <HeaderTakeover>
+        <span className="flex lg:hidden">
+          <BackButton to="/" />
+        </span>
+        <KeywordField
+          keyword={search.q ?? ""}
+          onSearch={(q) => goto({ q, topic: search.topic })}
+          onClear={() => {
+            if (search.q !== undefined) goto({ topic: search.topic });
+          }}
+        />
+        <IconButton
+          icon="settings"
+          label="トピックで絞り込む"
+          placement="round"
+          aria-haspopup="dialog"
+          onClick={() => setChoosing(true)}
+        />
+      </HeaderTakeover>
+      <FilterChips
+        search={search}
+        topics={topics}
+        chosenName={
+          search.topic === undefined ? undefined : names.get(search.topic)
+        }
+        onChoose={() => setChoosing(true)}
+      />
+      <OfferTopicsContext.Provider value={offerTopics}>
+        <CatchBoundary
+          key={loadId}
+          getResetKey={() => loadId}
+          errorComponent={SearchFailed}
+        >
+          <Suspense fallback={<Waiting keyword={search.q} />}>
+            {children}
+          </Suspense>
+        </CatchBoundary>
+      </OfferTopicsContext.Provider>
+      {choosing ? (
+        <TopicFilterSheet
+          topics={topics}
+          topicId={search.topic}
+          onClose={() => setChoosing(false)}
+          onApply={(topic) => {
+            setChoosing(false);
+            goto({ q: search.q, topic });
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function KeywordField({
+  keyword,
+  onSearch,
+  onClear,
+}: Readonly<{
+  /** The keyword the results are of; `""` before the first search. */
+  keyword: string;
+  onSearch: (keyword: string) => void;
+  onClear: () => void;
+}>) {
+  const [value, setValue] = useState(keyword);
+  const [searched, setSearched] = useState(keyword);
+  if (searched !== keyword) {
+    setSearched(keyword);
+    setValue(keyword);
+  }
+  return (
+    <SearchField
+      label="メモとドキュメントを検索"
+      placeholder="キーワードで検索"
+      value={value}
+      onChange={setValue}
+      onClear={() => {
+        setValue("");
+        onClear();
+      }}
+      onSubmit={() => {
+        const next = value.trim();
+        if (next !== "") onSearch(next);
+      }}
+    />
+  );
+}
+
+function FilterChips({
+  search: { q, topic },
+  topics,
+  chosenName,
+  onChoose,
+}: Readonly<{
+  search: SearchPageSearch;
+  topics: readonly SearchTopic[];
+  chosenName: string | undefined;
+  onChoose: () => void;
+}>) {
+  const suggested = topics.find((t) => !t.archived);
+  return (
+    <ul aria-label="絞り込み" className="flex flex-wrap items-center gap-sm">
+      <li className="flex">
+        <ButtonLink
+          variant={topic === undefined ? "chip-current" : "chip"}
+          to="/search"
+          search={compactSearch({ q })}
+          activeOptions={{ exact: true }}
+        >
+          すべて
+        </ButtonLink>
+      </li>
+      {topic !== undefined ? (
+        <li className="grid max-w-full grid-cols-1">
+          <ButtonLink
+            variant="chip-current"
+            to="/search"
+            search={compactSearch({ q })}
+            activeOptions={{ exact: true }}
+            aria-label={`${chosenName ?? "選んだトピック"} の絞り込みを解除`}
+          >
+            <span className="truncate">{chosenName ?? "選んだトピック"}</span>
+            <span aria-hidden="true">×</span>
+          </ButtonLink>
+        </li>
+      ) : suggested !== undefined ? (
+        <li className="grid max-w-full grid-cols-1">
+          <ButtonLink
+            variant="chip"
+            to="/search"
+            search={compactSearch({ q, topic: suggested.id })}
+            activeOptions={{ exact: true }}
+          >
+            <span className="truncate">{suggested.name}</span>
+          </ButtonLink>
+        </li>
+      ) : null}
+      <li className="flex">
+        <Button variant="chip" aria-haspopup="dialog" onClick={onChoose}>
+          ＋ トピック
+        </Button>
+      </li>
+    </ul>
+  );
+}
+
+/** What can be searched, while there is nothing to search for yet. */
+export function SearchGuide() {
+  return (
+    <EmptyState
+      title="言葉から探す"
+      description="メモとドキュメントをまとめて検索します。完了済みのトピックも含まれます。"
+    />
+  );
+}
+
+/** The heading the results stand under, where it also is while they load. */
+export function ResultsSection({
+  keyword,
+  children,
+}: Readonly<{ keyword: string; children: ReactNode }>) {
+  const headingId = useId();
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-md pt-md font-base"
+    >
+      <SectionHeading id={headingId}>
+        {`「${keyword}」の検索結果`}
+      </SectionHeading>
+      {children}
+    </section>
+  );
+}
+
+function Waiting({ keyword }: Readonly<{ keyword: string | undefined }>) {
+  if (keyword === undefined) return <SearchGuide />;
+  return (
+    <ResultsSection keyword={keyword}>
+      <SkeletonRows />
+    </ResultsSection>
+  );
+}
+
+/** The search itself failed; the field and the filter above keep what was asked. */
+function SearchFailed() {
+  const router = useRouter();
+  return (
+    <div role="alert">
+      <ResultCard
+        title="検索できませんでした"
+        description="通信環境を確認してください。"
+        action={
+          <Button variant="primary-lg" onClick={() => void router.invalidate()}>
+            再試行
+          </Button>
+        }
+      />
+    </div>
+  );
+}
