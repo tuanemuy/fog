@@ -213,7 +213,7 @@ describe("listTrash", () => {
     expect(byId.get(s.d2a.id)).toMatchObject({
       topic: { state: "trashed", name: "ゴミ箱テストT2" },
     });
-    expect(byId.get(s.d3.id)).toMatchObject({ topic: { state: "gone" } });
+    expect(byId.get(s.d3.id)).toHaveProperty("topic", { state: "gone" });
 
     const set = byId.get(s.t2.id) as {
       setDocumentIds: readonly string[];

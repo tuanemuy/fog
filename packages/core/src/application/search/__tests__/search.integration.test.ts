@@ -97,6 +97,15 @@ describe("search — hits and their shape", () => {
     });
   });
 
+  it("(a2) answers an empty body excerpt for a document found by its title alone", async () => {
+    const { container, userId, find } = await setUp();
+    const t = await topic(container, userId, "A");
+    await document(container, userId, t.id, { title: "fogtitle", body: "" });
+    expect((await find("fogtitle")).items).toMatchObject([
+      { type: "document", title: "fogtitle", bodySnippet: "" },
+    ]);
+  });
+
   it("(b) names every topic the documents belong to, and keeps a long body to an excerpt", async () => {
     const { container, userId, find } = await setUp();
     const a = await topic(container, userId, "A");
