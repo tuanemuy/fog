@@ -11,17 +11,17 @@ function FormAnchor(props: FormAnchorProps) {
   return (
     <a
       {...props}
-      className="rounded-sm text-primary-dark no-underline transition-colors hover:text-primary-darker focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      className="rounded-sm font-medium no-underline hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       style={undefined}
     />
   );
 }
 
 /**
- * A text link beside or inside a form: the entries under the
- * auth sheet's form (アカウント登録, パスワードを忘れた), the one link inside a
- * form error that resolves it (ログイン, パスワードリセット), and the way to a
- * reset beside the password change. It takes the size of the sentence or the
- * row it sits in, which is what the owner of that line sets.
+ * A text link beside or inside a form: the entries under an auth screen's
+ * form (アカウント登録, パスワードをお忘れですか？), the one link inside an
+ * error that resolves it (ログイン), and the way to a reset beside the
+ * password change. It takes the size and the colour of
+ * the line it sits in.
  */
 export const FormLink = createLink(FormAnchor);

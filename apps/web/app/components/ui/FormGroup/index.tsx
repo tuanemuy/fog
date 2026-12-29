@@ -23,9 +23,9 @@ export type FormGroupProps = Readonly<{
 }>;
 
 const LABEL_CLASS =
-  "font-base text-sm font-medium leading-tight text-neutral-900";
+  "font-base text-body font-semibold text-ink";
 const HELPER_CLASS =
-  "font-base text-sm font-regular leading-tight text-neutral-600";
+  "font-base text-meta font-regular text-muted";
 
 /**
  * One field of a form: label,

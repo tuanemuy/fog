@@ -2,10 +2,9 @@
 
 import { createLink } from "@tanstack/react-router";
 import type { ComponentPropsWithRef } from "react";
-import { Icon, type IconName, type IconSize } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import {
   type IconButtonPlacement,
-  type IconButtonTone,
   iconButtonClassName,
 } from "@/components/ui/IconButton/styles";
 
@@ -16,9 +15,7 @@ type IconAnchorProps = Omit<
   Readonly<{
     icon: IconName;
     label: string;
-    size: IconSize;
     placement: IconButtonPlacement;
-    tone?: IconButtonTone;
     children?: never;
   }>;
 
@@ -26,9 +23,7 @@ type IconAnchorProps = Omit<
 function IconAnchor({
   icon,
   label,
-  size,
   placement,
-  tone = "neutral",
   href,
   ...rest
 }: IconAnchorProps) {
@@ -37,17 +32,17 @@ function IconAnchor({
       {...rest}
       href={href}
       aria-label={label}
-      className={iconButtonClassName(placement, tone)}
+      className={iconButtonClassName(placement)}
       style={undefined}
     >
-      <Icon name={icon} size={size} />
+      <Icon name={icon} size="lg" />
     </a>
   );
 }
 
 /**
  * `IconButton`'s look on a router link — a header action that navigates
- * (edit, history). Takes `Link`'s typed props plus the icon, the required
- * `label`, `placement` and `tone`; no `className`, `style` or children.
+ * (back, search). Takes `Link`'s typed props plus the icon, the required
+ * `label` and `placement`; no `className`, `style` or children.
  */
 export const IconButtonLink = createLink(IconAnchor);

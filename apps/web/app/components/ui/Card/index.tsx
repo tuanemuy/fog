@@ -1,0 +1,49 @@
+"use client";
+
+import { createLink } from "@tanstack/react-router";
+import type { ComponentPropsWithRef, ReactNode } from "react";
+import { Icon, type IconName } from "@/components/ui/Icon";
+
+const CARD_CLASS = "rounded-lg bg-surface px-xl py-lg font-base";
+
+/** A white card on the canvas: a notice, a panel of the right rail, a list. */
+export function Card({ children }: Readonly<{ children: ReactNode }>) {
+  return <div className={CARD_CLASS}>{children}</div>;
+}
+
+type CardAnchorProps = Omit<
+  ComponentPropsWithRef<"a">,
+  "className" | "style" | "children"
+> &
+  Readonly<{
+    /** The card's text: title, then its second line. */
+    children?: ReactNode;
+    icon?: IconName;
+  }>;
+
+// See `ButtonLink`: the router's merged `className` / `style` are overwritten.
+function CardAnchor({ children, icon = "arrow", ...rest }: CardAnchorProps) {
+  return (
+    <a
+      {...rest}
+      className={`${CARD_CLASS} flex items-start justify-between gap-md text-ink transition-colors hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
+      style={undefined}
+    >
+      <span className="min-w-[0] flex-1 wrap-anywhere">{children}</span>
+      <span className="flex shrink-0 py-2xs">
+        <Icon name={icon} size="lg" />
+      </span>
+    </a>
+  );
+}
+
+/**
+ * A card that is one link as a whole, ending in the arrow: a topic, a
+ * document, a source memo. Takes `Link`'s typed props.
+ */
+export const CardLink = createLink(CardAnchor);
+
+/** The two lines of a card: its name, and what stands under it. */
+export const CARD_TITLE_CLASS = "block text-card font-medium";
+export const CARD_META_CLASS =
+  "mt-sm block text-meta font-regular text-muted wrap-anywhere";

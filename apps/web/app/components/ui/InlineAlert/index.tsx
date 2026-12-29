@@ -1,79 +1,39 @@
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "@/components/ui/Icon";
-import { RETRY_PILL_CLASS, type RetryAction } from "./styles";
+import { Icon } from "@/components/ui/Icon";
 
-export type { RetryAction } from "./styles";
+/** The control that re-runs the failed action, and the words on it. */
+export type RetryAction = Readonly<{ label: string; onRetry: () => void }>;
 
-/**
- * - `info` — a state that holds as long as the screen is open and is read
- *   back before acting (the reset mail has been sent). Not a success: a
- *   success is a toast.
- * - `warning` — something to weigh before going on (another writer edited
- *   the memo being saved)
- * - `error` — a failure that keeps the screen as it was (the save failed),
- *   optionally with a retry
- */
-export type InlineAlertTone = "info" | "warning" | "error";
-
-export type InlineAlertProps = Readonly<{ children: ReactNode }> &
-  (
-    | Readonly<{ tone: "info" | "warning"; retry?: never }>
-    | Readonly<{ tone: "error"; retry?: RetryAction }>
-  );
-
-type ToneLook = Readonly<{
-  box: string;
-  glyph: Readonly<{ name: IconName; color: string }> | null;
-  role: "status" | "alert";
+export type InlineAlertProps = Readonly<{
+  /** A sentence, possibly with the one link that resolves it (「ログイン」). */
+  children: ReactNode;
+  retry?: RetryAction | undefined;
 }>;
 
-// Text on a tinted surface is always the `-dark` / `-darker` step for
-// contrast; the glyph takes the plain step.
-const TONE = {
-  info: {
-    box: "items-start bg-info-bg text-primary-darker",
-    glyph: null,
-    role: "status",
-  },
-  warning: {
-    box: "items-start bg-warning-bg text-warning-dark",
-    glyph: { name: "warning", color: "text-warning" },
-    role: "alert",
-  },
-  error: {
-    box: "items-center bg-error-bg text-error-dark",
-    glyph: { name: "error", color: "text-error" },
-    role: "alert",
-  },
-} as const satisfies Record<InlineAlertTone, ToneLook>;
-
 /**
- * A notice that stays on the screen, attached to what it is about. The glyph sits in a one-line box so it lines up with the
- * first line of a wrapped sentence. Only the error tone takes a retry — the
- * union makes a retry on the other two unwritable.
+ * A failure, or something to weigh before going on, drawn where it happened:
+ * at the head of a form, under the memo that could not be deleted, in place
+ * of the next page. At most one retry stands at its end.
  *
  * What does not stay — a success, a one-off notice with nothing on the screen
  * to attach to — is a toast (`useToast`), never this.
  */
-export function InlineAlert({ tone, children, retry }: InlineAlertProps) {
-  const look = TONE[tone];
+export function InlineAlert({ children, retry }: InlineAlertProps) {
   return (
     <div
-      role={look.role}
-      className={`flex gap-sm rounded-md px-md py-sm font-base text-sm leading-normal ${look.box}`}
+      role="alert"
+      className="flex items-start gap-md rounded-md bg-surface p-md font-base text-control font-medium"
     >
-      {look.glyph === null ? null : (
-        <span
-          className={`flex h-[1lh] shrink-0 items-center ${look.glyph.color}`}
-        >
-          <Icon name={look.glyph.name} size="sm" />
-        </span>
-      )}
-      <div className="min-w-[0] flex-1 wrap-anywhere">{children}</div>
+      <span className="flex h-[1lh] shrink-0 items-center text-urgent">
+        <Icon name="error" size="sm" />
+      </span>
+      <div className="min-w-[0] flex-1 text-urgent wrap-anywhere">
+        {children}
+      </div>
       {retry === undefined ? null : (
         <button
           type="button"
-          className={RETRY_PILL_CLASS}
+          className="shrink-0 cursor-pointer whitespace-nowrap rounded-sm text-ink transition-colors hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           onClick={retry.onRetry}
         >
           {retry.label}

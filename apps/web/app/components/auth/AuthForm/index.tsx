@@ -2,12 +2,13 @@
 
 import { useServerFn } from "@tanstack/react-start";
 import { useActionState, useId, useState } from "react";
-import { AuthSheetTitle } from "@/components/layout/AuthSheet";
+import { AuthTitle } from "@/components/layout/AuthFrame";
 import { Button } from "@/components/ui/Button";
-import { FormError } from "@/components/ui/FormError";
 import { FormLink } from "@/components/ui/FormLink";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { PasswordField } from "@/components/ui/PasswordField";
 import { TextField } from "@/components/ui/TextField";
-import { displayError, renderErrorMessage } from "@/presentation/errorDisplay";
+import { displayFailure, renderErrorMessage } from "@/presentation/errorDisplay";
 import {
   extractSerializedError,
   type SerializedError,
@@ -17,6 +18,12 @@ import { readServerFnResult } from "@/presentation/serverFnResult";
 import { loginFn, registerFn } from "../actions";
 import { renderSsoError, SsoButtons } from "../SsoButtons";
 import { isSessionStartedResult, type SsoErrorCode } from "../schema";
+
+export const CONNECTION_MESSAGE =
+  "接続できませんでした。もう一度お試しください。";
+
+/** The page an AI client's connection is approved on (P-14). */
+const AUTHORIZE_PATH = "/ai-clients/authorize";
 
 type Field = "email" | "password";
 
@@ -67,12 +74,15 @@ export function classifyAuthError(
       };
     }
   }
-  return { ...INITIAL_STATE, formError: renderErrorMessage(serialized) };
+  return {
+    ...INITIAL_STATE,
+    formError: displayFailure(serialized, CONNECTION_MESSAGE),
+  };
 }
 
 /**
- * P-01 / P-02 on the auth sheet: the title, the form with its failure at the head, the SSO
- * providers under 「または」, and the entries to the other screens.
+ * P-01 / P-02: the title, the form with its failure at the head, the SSO
+ * providers under 「または」, and the way to the other of the two.
  */
 export function AuthForm({
   mode,
@@ -104,7 +114,7 @@ export function AuthForm({
         try {
           return classifyAuthError(extractSerializedError(failure), mode);
         } catch {
-          return { ...INITIAL_STATE, formError: displayError(failure) };
+          return { ...INITIAL_STATE, formError: CONNECTION_MESSAGE };
         }
       }
       // A full navigation, not a router transition: the session cookie now
@@ -115,45 +125,45 @@ export function AuthForm({
     INITIAL_STATE,
   );
   const redirectSearch = redirectTo ? { redirect: redirectTo } : {};
-  const loginEntry = (
-    <>
-      {" "}
-      <FormLink to="/login" search={redirectSearch}>
-        ログイン
-      </FormLink>
-    </>
-  );
   // One box at the head of the form: this attempt's failure, or else the
   // failed SSO round trip that brought the page here.
   const failure =
     state.formError !== null ? (
       <>
         {state.formError}
-        {state.duplicate && loginEntry}
+        {state.duplicate && (
+          <>
+            {" "}
+            <FormLink to="/login" search={redirectSearch}>
+              ログイン
+            </FormLink>
+          </>
+        )}
       </>
     ) : ssoError !== undefined ? (
-      <>
-        {renderSsoError(ssoError, mode)}
-        {ssoError === "email_registered" && signup && loginEntry}
-      </>
+      renderSsoError(ssoError)
     ) : null;
+  const lead = signup
+    ? "ひとことから、始めましょう。"
+    : target.startsWith(AUTHORIZE_PATH)
+      ? "ログイン後に接続の許可を確認します。"
+      : "おかえりなさい。続きを書きましょう。";
   return (
     <section aria-labelledby={`${id}-title`}>
-      <AuthSheetTitle id={`${id}-title`}>
+      <AuthTitle id={`${id}-title`} lead={lead}>
         {signup ? "アカウント登録" : "ログイン"}
-      </AuthSheetTitle>
+      </AuthTitle>
       <form
-        className="mt-section flex flex-col gap-lg"
+        className="mt-2xl flex flex-col gap-xl"
         action={action}
         aria-busy={pending}
       >
-        {failure === null ? null : <FormError>{failure}</FormError>}
+        {failure === null ? null : <InlineAlert>{failure}</InlineAlert>}
         <TextField
           label="メールアドレス"
           name="email"
           type="email"
           autoComplete="email"
-          placeholder="you@example.com"
           maxLength={320}
           required
           value={email}
@@ -161,13 +171,10 @@ export function AuthForm({
           disabled={pending}
           error={state.fieldErrors.email}
         />
-        <TextField
-          label="パスワード"
-          helper={signup ? "8文字以上" : undefined}
+        <PasswordField
+          label={signup ? "パスワード（8文字以上）" : "パスワード"}
           name="password"
-          type="password"
           autoComplete={signup ? "new-password" : "current-password"}
-          placeholder="パスワード"
           maxLength={128}
           required
           value={password}
@@ -175,7 +182,17 @@ export function AuthForm({
           disabled={pending}
           error={state.fieldErrors.password}
         />
-        <Button variant="fill" type="submit" disabled={pending}>
+        {signup ? null : (
+          <p className="text-right text-control text-muted">
+            <FormLink to="/password-reset">パスワードをお忘れですか？</FormLink>
+          </p>
+        )}
+        <Button
+          variant="primary"
+          type="submit"
+          disabled={pending}
+          busy={pending}
+        >
           {pending
             ? signup
               ? "登録中…"
@@ -185,35 +202,22 @@ export function AuthForm({
               : "ログイン"}
         </Button>
       </form>
-      {ssoProviders.length > 0 && (
-        <p
-          className="mt-lg flex items-center gap-md font-base text-sm leading-tight text-neutral-600"
-          aria-hidden="true"
-        >
-          <span className="flex-1 border-t border-neutral-100" />
-          または
-          <span className="flex-1 border-t border-neutral-100" />
-        </p>
-      )}
       <SsoButtons
         mode={mode}
         redirectTo={redirectTo}
         providers={ssoProviders}
       />
-      <div className="mt-section flex flex-col items-center gap-sm font-base text-sm leading-tight">
+      <p className="mt-2xl text-center text-control">
         {signup ? (
           <FormLink to="/login" search={redirectSearch}>
-            ログイン
+            登録済みの方はログイン
           </FormLink>
         ) : (
-          <>
-            <FormLink to="/signup" search={redirectSearch}>
-              アカウント登録
-            </FormLink>
-            <FormLink to="/password-reset">パスワードを忘れた</FormLink>
-          </>
+          <FormLink to="/signup" search={redirectSearch}>
+            アカウントを作成
+          </FormLink>
         )}
-      </div>
+      </p>
     </section>
   );
 }

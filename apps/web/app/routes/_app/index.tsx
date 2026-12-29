@@ -2,26 +2,35 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
+import { Rail } from "@/components/layout/ShellSlots";
 import { timelineSearchSchema } from "@/components/timeline/search";
-import { TimelineSkeleton } from "@/components/timeline/TimelineSkeleton";
+import { TimelineCalendar } from "@/components/timeline/TimelineCalendar";
+import { TimelineHeader } from "@/components/timeline/TimelineHeader";
 import { Deferred } from "@/components/ui/Deferred";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 import { validateInput } from "@/presentation/validator";
 
-// Returns the UNRESOLVED promise so navigation settles at once and the list
+// Returns the UNRESOLVED promises so navigation settles at once and the list
 // streams in under the skeleton.
 const renderTimeline = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])
   .inputValidator(validateInput(timelineSearchSchema))
   .handler(async ({ data }) => {
-    const { TimelineFeed } = await import("@/components/timeline/TimelineFeed");
-    return { Timeline: renderServerComponent(<TimelineFeed search={data} />) };
+    const [{ TimelineFeed }, { RecentDocumentsFeed }] = await Promise.all([
+      import("@/components/timeline/TimelineFeed"),
+      import("@/components/timeline/RecentDocuments/Feed"),
+    ]);
+    return {
+      Timeline: renderServerComponent(<TimelineFeed search={data} />),
+      RecentDocuments: renderServerComponent(<RecentDocumentsFeed />),
+    };
   });
 
 export const Route = createFileRoute("/_app/")({
-  staticData: { header: { kind: "top", title: "タイムライン" } },
+  staticData: { header: { kind: "top", title: "タイムライン" }, rail: true },
   // Mandatory for the streaming variant: a re-run loader hands out a fresh
   // promise and would re-suspend the boundary on every revisit.
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
@@ -30,8 +39,8 @@ export const Route = createFileRoute("/_app/")({
   validateSearch: (search) => timelineSearchSchema.parse(search),
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {
-    const { Timeline } = await renderTimeline({ data: deps });
-    return { Timeline };
+    const { Timeline, RecentDocuments } = await renderTimeline({ data: deps });
+    return { Timeline, RecentDocuments };
   },
   head: ({ match }) =>
     routeHead(match, { title: "タイムライン — fog", path: "/" }),
@@ -39,12 +48,20 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function TimelinePage() {
-  const { Timeline } = Route.useLoaderData();
+  const { Timeline, RecentDocuments } = Route.useLoaderData();
+  const search = Route.useSearch();
   return (
-    <div className="pb-sheet-end-composer">
-      <Suspense fallback={<TimelineSkeleton />}>
+    <>
+      <TimelineHeader search={search} />
+      <Suspense fallback={<SkeletonCards />}>
         <Deferred promise={Timeline} />
       </Suspense>
-    </div>
+      <Rail>
+        <TimelineCalendar search={search} />
+        <Suspense fallback={null}>
+          <Deferred promise={RecentDocuments} />
+        </Suspense>
+      </Rail>
+    </>
   );
 }

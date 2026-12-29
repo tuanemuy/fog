@@ -7,18 +7,17 @@ import { usePageHeadingOwner } from "@/components/ui/PageHeading";
 /**
  * The 404:
  * 「ページが見つかりません」 and the way back to the timeline. The router's
- * default not-found component — in the app shell's
- * sheet for a screen under `_app` that answers not found, on the auth sheet
+ * default not-found component — in the app shell for a screen under `_app` that answers not found, on the auth sheet
  * for a URL no route serves.
  */
 export function NotFound() {
   const owner = usePageHeadingOwner();
   return (
     <EmptyState
-      message="ページが見つかりません"
+      title="ページが見つかりません"
       asPageHeading={owner === "screen"}
       action={
-        <ButtonLink variant="fill" to="/">
+        <ButtonLink variant="quiet" to="/">
           タイムラインへ
         </ButtonLink>
       }

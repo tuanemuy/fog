@@ -2,20 +2,20 @@
 
 import { useServerFn } from "@tanstack/react-start";
 import { useActionState, useId, useState } from "react";
-import { AuthSheetTitle } from "@/components/layout/AuthSheet";
+import { AuthTitle } from "@/components/layout/AuthFrame";
 import { Button } from "@/components/ui/Button";
-import { FormError } from "@/components/ui/FormError";
-import { FormLink } from "@/components/ui/FormLink";
-import { TextField } from "@/components/ui/TextField";
-import { displayError, toDisplayError } from "@/presentation/errorDisplay";
+import { ButtonLink } from "@/components/ui/ButtonLink";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { PasswordField } from "@/components/ui/PasswordField";
+import { displayFailure, renderErrorMessage, toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { executePasswordResetFn } from "../actions";
 import { isSessionStartedResult } from "../schema";
 
 /**
- * Where a failed reset is drawn: under the password field, at the head of
- * the form, or — for a link that is spent or expired — at the head of the
- * form with the way to a new request instead of a retry.
+ * Where a failed reset is drawn: under the password field, over the button,
+ * or — for a link that is spent or expired — in place of the form, with the
+ * way to a new request.
  */
 export type PasswordResetFailure =
   | Readonly<{ kind: "field"; message: string }>
@@ -28,7 +28,7 @@ export function classifyResetError(failure: unknown): PasswordResetFailure {
     serialized.kind === "business" &&
     serialized.code === "PASSWORD_TOO_WEAK"
   ) {
-    return { kind: "field", message: displayError(failure) };
+    return { kind: "field", message: renderErrorMessage(serialized) };
   }
   if (
     serialized.kind === "validation" &&
@@ -36,11 +36,14 @@ export function classifyResetError(failure: unknown): PasswordResetFailure {
   ) {
     return { kind: "invalid-token" };
   }
-  return { kind: "form", message: displayError(failure) };
+  return {
+    kind: "form",
+    message: displayFailure(serialized, "保存できませんでした。"),
+  };
 }
 
 /**
- * P-03, the completion half (新パスワード再設定). The token never leaves the URL except in the request
+ * P-03, the completion half. The token never leaves the URL except in the request
  * body; on success the new session exists and a full navigation rebuilds
  * every route context from it.
  */
@@ -64,32 +67,39 @@ export function PasswordResetForm({ token }: { token: string }) {
     window.location.assign("/password-reset/done");
     return null;
   }, null);
+  if (failure?.kind === "invalid-token") {
+    // A spent link and an expired one read the same (S-AC-07).
+    return (
+      <section aria-labelledby={`${id}-title`} role="alert">
+        <AuthTitle
+          id={`${id}-title`}
+          lead="メールアドレスを入力して、新しいリンクを受け取ってください。"
+        >
+          リンクが無効か、期限が切れています
+        </AuthTitle>
+        <div className="mt-2xl flex flex-col">
+          <ButtonLink variant="primary" to="/password-reset" search={{}}>
+            メールアドレスを入力
+          </ButtonLink>
+        </div>
+      </section>
+    );
+  }
   return (
     <section aria-labelledby={`${id}-title`}>
-      <AuthSheetTitle id={`${id}-title`}>パスワードリセット</AuthSheetTitle>
+      <AuthTitle id={`${id}-title`} lead="8文字以上で入力してください。">
+        新しいパスワード
+      </AuthTitle>
       <form
-        className="mt-section flex flex-col gap-lg"
+        className="mt-2xl flex flex-col gap-xl"
         action={action}
         aria-busy={pending}
         aria-label="新しいパスワードの設定"
       >
-        {failure?.kind === "invalid-token" ? (
-          // A spent link and an expired one read the same (S-AC-07).
-          <FormError>
-            リセットリンクが無効か、有効期限が切れています。もう一度
-            <FormLink to="/password-reset">パスワードリセット</FormLink>
-            をお試しください
-          </FormError>
-        ) : failure?.kind === "form" ? (
-          <FormError>{failure.message}</FormError>
-        ) : null}
-        <TextField
-          label="新パスワード"
-          helper="8文字以上"
+        <PasswordField
+          label="新しいパスワード"
           name="newPassword"
-          type="password"
           autoComplete="new-password"
-          placeholder="新しいパスワード"
           maxLength={128}
           required
           value={newPassword}
@@ -97,8 +107,16 @@ export function PasswordResetForm({ token }: { token: string }) {
           disabled={pending}
           error={failure?.kind === "field" ? failure.message : undefined}
         />
-        <Button variant="fill" type="submit" disabled={pending}>
-          {pending ? "更新中…" : "パスワードを更新"}
+        {failure?.kind === "form" ? (
+          <InlineAlert>{failure.message}</InlineAlert>
+        ) : null}
+        <Button
+          variant="primary"
+          type="submit"
+          disabled={pending}
+          busy={pending}
+        >
+          {pending ? "保存中…" : "パスワードを再設定"}
         </Button>
       </form>
     </section>

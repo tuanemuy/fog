@@ -3,7 +3,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { usePageHeadingOwner } from "@/components/ui/PageHeading";
 
 /**
@@ -36,21 +35,23 @@ export function RouteError() {
       setRetrying(false);
     }
   };
+  const Title = owner === "screen" ? "h1" : "p";
   return (
-    <div role="alert">
-      <EmptyState
-        message="読み込めませんでした"
-        asPageHeading={owner === "screen"}
-        action={
-          <Button
-            variant="fill"
-            disabled={retrying}
-            onClick={() => void retry()}
-          >
-            再試行
-          </Button>
-        }
-      />
+    <div
+      role="alert"
+      className="flex w-full max-w-menu flex-col rounded-xl bg-surface p-xl font-base"
+    >
+      <Title className="text-card font-semibold">読み込めませんでした</Title>
+      <p className="mt-sm mb-3xl text-meta text-muted">
+        通信環境を確認してください。
+      </p>
+      <Button
+        variant="primary"
+        disabled={retrying}
+        onClick={() => void retry()}
+      >
+        再試行
+      </Button>
     </div>
   );
 }

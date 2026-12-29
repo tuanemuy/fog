@@ -3,7 +3,7 @@ import remarkGfm from "remark-gfm";
 
 /**
  * - `memo` — a memo body on the timeline and in its history
- * - `document` — a document body: looser leading and real headings
+ * - `document` — a document body: headings a step above the text
  */
 export type MarkdownVariant = "memo" | "document";
 
@@ -21,9 +21,9 @@ type Tree = {
   children?: Tree[];
 };
 
-const DASH_MARKER = "dataDashMarker";
+const BULLET = "dataBullet";
 
-// Items of an unordered list get the dash marker; items of an ordered list
+// Items of an unordered list get the bullet; items of an ordered list
 // keep their numbers. An item cannot see its parent from `components`, so the
 // tree is marked before it is drawn.
 const markUnorderedItems = () => (tree: Tree) => {
@@ -34,7 +34,7 @@ const markUnorderedItems = () => (tree: Tree) => {
         const isTask =
           Array.isArray(className) && className.includes("task-list-item");
         if (!isTask)
-          child.properties = { ...child.properties, [DASH_MARKER]: true };
+          child.properties = { ...child.properties, [BULLET]: true };
       }
       visit(child);
     }
@@ -61,42 +61,41 @@ type Typesetting = Readonly<{
   block: string;
 }>;
 
-// Each element carries its own space above it (`not-first:`), never below —
-// except a document heading, whose `em` space below is the one exception.
+// Each element carries its own space above it (`not-first:`), never below.
 // `em` resolves against the element
 // that holds the margin, which is why these stay in `em`.
 const TYPESETTING = {
   memo: {
-    root: "font-base text-base leading-normal text-neutral-900 wrap-anywhere",
-    paragraph: "whitespace-pre-wrap not-first:mt-[1.4em]",
-    majorHeading: "font-semibold not-first:mt-[1.4em]",
-    minorHeading: "font-semibold not-first:mt-[1.4em]",
-    list: "not-first:mt-[0.8em]",
-    orderedList: "list-decimal pl-lg not-first:mt-[0.8em]",
-    block: "not-first:mt-[1.4em]",
+    root: "font-base text-body font-medium text-ink wrap-anywhere",
+    paragraph: "whitespace-pre-wrap not-first:mt-[0.8em]",
+    majorHeading: "font-semibold not-first:mt-[0.8em]",
+    minorHeading: "font-semibold not-first:mt-[0.8em]",
+    list: "not-first:mt-[0.5em]",
+    orderedList: "list-decimal pl-xl not-first:mt-[0.5em]",
+    block: "not-first:mt-[0.8em]",
   },
   document: {
-    root: "font-base text-base leading-loose text-neutral-900 wrap-anywhere",
-    paragraph: "whitespace-pre-wrap not-first:mt-[1.3em]",
+    root: "font-base text-body font-medium text-ink wrap-anywhere",
+    paragraph: "whitespace-pre-wrap not-first:mt-[1.1em]",
     majorHeading:
-      "mb-[0.9em] text-lg font-bold leading-tight not-first:mt-[2.2em]",
+      "text-section font-medium not-first:mt-[1.1em]",
     minorHeading:
-      "mb-[0.9em] text-base font-bold leading-tight not-first:mt-[2.2em]",
-    list: "ml-[0.2em] not-first:mt-[0.8em]",
-    orderedList: "ml-[0.2em] list-decimal pl-lg not-first:mt-[0.8em]",
-    block: "not-first:mt-[1.3em]",
+      "text-label font-medium not-first:mt-[1.1em]",
+    list: "not-first:mt-[0.8em]",
+    orderedList: "list-decimal pl-xl not-first:mt-[0.8em]",
+    block: "not-first:mt-[1.1em]",
   },
 } as const satisfies Record<MarkdownVariant, Typesetting>;
 
-const DASH_ITEM =
-  "relative pl-md before:absolute before:left-[0] before:text-neutral-400 before:content-['–']";
+const BULLET_ITEM =
+  "relative pl-lg before:absolute before:left-[0] before:text-muted before:content-['・']";
 const LINK =
-  "text-primary-dark underline transition-colors hover:text-primary-darker focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
-const INLINE_CODE = "rounded-sm bg-neutral-100 px-xs";
+  "text-ink underline transition-colors hover:text-muted focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+const INLINE_CODE = "rounded-sm bg-hover px-xs";
 const CODE_BLOCK =
-  "overflow-x-auto whitespace-pre rounded-sm bg-neutral-50 px-md py-sm text-sm leading-normal";
-const QUOTE = "border-l border-neutral-300 pl-md text-neutral-700";
-const CELL = "border border-neutral-100 px-sm py-xs text-left";
+  "overflow-x-auto whitespace-pre rounded-md bg-hover px-md py-sm text-control";
+const QUOTE = "border-l border-line pl-md text-muted";
+const CELL = "border border-line px-sm py-xs text-left";
 
 const componentsFor = (t: Typesetting): Components => ({
   p: ({ children }) => <p className={t.paragraph}>{children}</p>,
@@ -115,7 +114,7 @@ const componentsFor = (t: Typesetting): Components => ({
   li: ({ children, node }) => (
     <li
       className={
-        treeOf(node)?.properties?.[DASH_MARKER] === true ? DASH_ITEM : undefined
+        treeOf(node)?.properties?.[BULLET] === true ? BULLET_ITEM : undefined
       }
     >
       {children}
@@ -140,10 +139,10 @@ const componentsFor = (t: Typesetting): Components => ({
   blockquote: ({ children }) => (
     <blockquote className={`${QUOTE} ${t.block}`}>{children}</blockquote>
   ),
-  hr: () => <hr className={`border-neutral-100 ${t.block}`} />,
+  hr: () => <hr className={`border-line ${t.block}`} />,
   table: ({ children }) => (
     <div className={`overflow-x-auto ${t.block}`}>
-      <table className="border-collapse text-sm">{children}</table>
+      <table className="border-collapse text-control">{children}</table>
     </div>
   ),
   th: ({ children, style }) => (

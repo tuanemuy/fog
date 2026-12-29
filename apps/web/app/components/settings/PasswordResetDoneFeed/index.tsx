@@ -1,18 +1,15 @@
 import { ButtonLink } from "@/components/ui/ButtonLink";
-import { SectionLabel } from "@/components/ui/SectionLabel";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 import { guardStreamedRender } from "@/presentation/errorResponseMiddleware";
 import { serverData } from "@/presentation/serverAction";
 import { AiConnectionsList } from "../AiConnectionsList";
 import { AiConnectionsPanel } from "../AiConnectionsPanel";
 import { CredentialList } from "../CredentialList";
-import { DONE_ACTIONS_CLASS, DONE_SECTION_CLASS } from "./styles";
 
 const loadCurrentUser = serverData(
   () => import("@repo/core/application/identity/getCurrentUser"),
-  async ({ container }, { getCurrentUser }, userId: string) => ({
-    user: await getCurrentUser({ container, input: { userId } }),
-    mcpUrl: new URL("/mcp", container.config.appUrl).toString(),
-  }),
+  async ({ container }, { getCurrentUser }, userId: string) =>
+    getCurrentUser({ container, input: { userId } }),
 );
 
 const loadAiConnections = serverData(
@@ -24,49 +21,47 @@ const loadAiConnections = serverData(
 
 /**
  * The streamed leaf of `/password-reset/done` (P-03 after the reset): the
- * login methods with their
- * unlink, the AI connections with their revocation, and the way on to the
- * timeline. The title and the description above it are the route's, drawn
- * before this streams in. The link-adding entry is deliberately absent —
- * this screen removes what the user does not recognise; it never adds.
- * 「すべて失効」 is the same: with no connection to revoke there is nothing
- * for it to do, so the panel is left out.
+ * login methods with their unlink, the AI connections with their revocation,
+ * and the way on to the timeline. The link-adding entry is deliberately
+ * absent — this screen removes what the user does not recognise; it never
+ * adds. 「すべての接続を解除」 is left out while there is none to revoke.
  */
 export async function PasswordResetDoneFeed() {
-  const { user, mcpUrl, aiConnections } = await guardStreamedRender(
-    async () => {
-      const { requireUserId } = await import("@/presentation/currentUser");
-      const userId = await requireUserId();
-      const [loaded, aiConnections] = await Promise.all([
-        loadCurrentUser(userId),
-        loadAiConnections(userId),
-      ]);
-      return { ...loaded, aiConnections };
-    },
-  );
+  const { user, aiConnections } = await guardStreamedRender(async () => {
+    const { requireUserId } = await import("@/presentation/currentUser");
+    const userId = await requireUserId();
+    const [user, aiConnections] = await Promise.all([
+      loadCurrentUser(userId),
+      loadAiConnections(userId),
+    ]);
+    return { user, aiConnections };
+  });
   return (
-    <>
+    <div className="flex flex-col gap-2xl">
       <section
         aria-labelledby="reset-done-credentials"
-        className={DONE_SECTION_CLASS}
+        className="flex flex-col gap-md"
       >
-        <SectionLabel id="reset-done-credentials">ログイン手段</SectionLabel>
+        <SectionHeading id="reset-done-credentials">
+          ログイン方法
+        </SectionHeading>
         <CredentialList
           credentials={user.credentials}
           linkProviders={[]}
           email={user.email}
+          passwordEntry={false}
         />
       </section>
-      <section aria-labelledby="reset-done-ai" className={DONE_SECTION_CLASS}>
-        <SectionLabel id="reset-done-ai">AI</SectionLabel>
-        <AiConnectionsList connections={aiConnections} mcpUrl={mcpUrl} />
+      <section aria-labelledby="reset-done-ai" className="flex flex-col gap-md">
+        <SectionHeading id="reset-done-ai">AI クライアント</SectionHeading>
+        <AiConnectionsList connections={aiConnections} mcpUrl={null} />
         {aiConnections.length > 0 && <AiConnectionsPanel />}
       </section>
-      <div className={DONE_ACTIONS_CLASS}>
-        <ButtonLink variant="fill" to="/">
-          タイムラインへ進む
+      <div className="flex flex-col">
+        <ButtonLink variant="primary" to="/">
+          タイムラインへ
         </ButtonLink>
       </div>
-    </>
+    </div>
   );
 }

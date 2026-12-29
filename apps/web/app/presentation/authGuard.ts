@@ -4,7 +4,7 @@ import { toSafeRedirect } from "./redirectSearch";
 
 /**
  * The `beforeLoad` of every layout whose screens need a session: `_app`
- * (the app shell) and `_sheet/_authenticated` (the two auth-sheet screens a
+ * (the app shell) and `_auth/_authenticated` (the two screens outside it a
  * session reaches — AI client authorization and the reset's done page).
  * One definition, so the two layouts cannot drift.
  *

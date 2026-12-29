@@ -1,0 +1,165 @@
+"use client";
+
+import { useRouter } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/components/ui/Toast";
+import { displayFailure } from "@/presentation/errorDisplay";
+import { readServerFnResult } from "@/presentation/serverFnResult";
+import { postMemoFn } from "../actions";
+import { MemoEditor } from "../MemoEditor";
+import { isPostMemoResult } from "../schema";
+import { readMemoDraft, writeMemoDraft } from "./draftStore";
+
+export type MemoComposer = Readonly<{
+  /** The memo kept for later, if there is one. */
+  draft: string | null;
+  /** Opens 「メモを書く」 with this body, or with the draft. */
+  open: (body?: string) => void;
+}>;
+
+const Composer = createContext<MemoComposer | null>(null);
+
+/** Opens the memo editor the shell hosts, from any screen in it. */
+export function useMemoComposer(): MemoComposer {
+  const composer = useContext(Composer);
+  if (composer === null) {
+    throw new Error(
+      "useMemoComposer must be called inside a MemoComposerProvider (the AppShell hosts one)",
+    );
+  }
+  return composer;
+}
+
+export type MemoComposerProviderProps = Readonly<{
+  /** Whose draft this browser keeps; `null` keeps none past a reload. */
+  draftOwner: string | null;
+  /** Where the timeline scrolls: a posted memo is shown at its head. */
+  scroller: RefObject<HTMLElement | null>;
+  children: ReactNode;
+}>;
+
+/**
+ * 「メモを書く」, from opening to posting. It is hosted by the shell rather
+ * than by the timeline because every tab opens it. A post is confirmed by the
+ * server before the editor closes; a failure leaves the body where it is. An
+ * editor closed with something written asks whether to keep it as the draft.
+ */
+export function MemoComposerProvider({
+  draftOwner,
+  scroller,
+  children,
+}: MemoComposerProviderProps) {
+  const router = useRouter();
+  const toast = useToast();
+  const post = useServerFn(postMemoFn);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [body, setBody] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A second submit in the same frame arrives before `pending` renders.
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (draftOwner !== null) setDraft(readMemoDraft(draftOwner));
+  }, [draftOwner]);
+
+  const keepDraft = (next: string | null) => {
+    setDraft(next);
+    if (draftOwner !== null) writeMemoDraft(draftOwner, next);
+  };
+
+  const open = useCallback(
+    (initial?: string) => {
+      setError(null);
+      setBody(initial ?? draft ?? "");
+    },
+    [draft],
+  );
+
+  const finish = (nextDraft: string | null) => {
+    keepDraft(nextDraft);
+    setAsking(false);
+    setBody(null);
+  };
+
+  const submit = async () => {
+    if (body === null || inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      readServerFnResult(
+        await post({ data: { body } }),
+        isPostMemoResult,
+        "postMemoFn",
+      );
+    } catch (failure) {
+      setError(
+        displayFailure(
+          failure,
+          "投稿できませんでした。接続を確認して、もう一度お試しください。",
+        ),
+      );
+      return;
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
+    finish(null);
+    toast("メモを投稿しました");
+    // A timeline narrowed to a keyword, a day or a memo may not hold the new
+    // one; the plain one does, at its head.
+    if (router.state.location.pathname === "/") {
+      await router.navigate({ to: "/", search: {} });
+      scroller.current?.scrollTo?.({ top: 0 });
+    }
+    await router.invalidate();
+  };
+
+  const value = useMemo(() => ({ draft, open }), [draft, open]);
+  return (
+    <Composer.Provider value={value}>
+      {children}
+      {body === null ? null : (
+        <MemoEditor
+          title="メモを書く"
+          submitLabel="投稿する"
+          pendingLabel="投稿中"
+          body={body}
+          onBodyChange={setBody}
+          pending={pending}
+          error={error}
+          onSubmit={() => void submit()}
+          onClose={() => {
+            if (body.trim().length === 0) finish(null);
+            else setAsking(true);
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={asking}
+        title="書きかけのメモを残しますか？"
+        description="保存すると、あとで続きを書けます。"
+        cancelLabel="破棄する"
+        confirmLabel="下書きに保存"
+        pendingLabel="下書きに保存"
+        onConfirm={() => finish(body)}
+        onDecline={() => finish(null)}
+        onCancel={() => setAsking(false)}
+      />
+    </Composer.Provider>
+  );
+}

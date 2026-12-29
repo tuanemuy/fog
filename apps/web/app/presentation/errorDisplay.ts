@@ -59,7 +59,7 @@ function renderBusinessMessage(code: string | null): string | null {
       return "有効なメールアドレスを入力してください";
     case IdentityErrorCode.LastCredentialRemoval:
     case IdentityErrorCode.LoginMethodRequired:
-      return "最後のログイン手段は解除できません";
+      return "ほかにログイン方法がないため、連携を解除できません。";
     case IdentityErrorCode.PasswordNotSupported:
       return "このアカウントにはパスワードが設定されていません";
     case IdentityErrorCode.UnsupportedSsoProvider:
@@ -118,7 +118,7 @@ function renderValidationMessage(code: string | null): string | null {
     case "CURRENT_PASSWORD_MISMATCH":
       return "現在のパスワードが正しくありません";
     case "TOO_MANY_ATTEMPTS":
-      return "試行が制限されています。しばらくしてからお試しください";
+      return "試行回数を制限しています。しばらく待ってから、もう一度お試しください。";
     case "AUTHORIZATION_REQUEST_INVALID":
       return "認可リクエストが正しくありません。クライアントアプリからやり直してください";
     default:
@@ -218,6 +218,29 @@ export function toDisplayError(error: unknown): SerializedError {
 
 export function displayError(error: unknown): string {
   return renderErrorMessage(toDisplayError(error));
+}
+
+/**
+ * The sentence for a failed operation: the reason, when it is one the user
+ * can act on (a rejected value, a lost session, a target that is gone), and
+ * otherwise only what did not happen (「保存できませんでした。」).
+ */
+export function displayFailure(error: unknown, whatFailed: string): string {
+  const serialized = toDisplayError(error);
+  switch (serialized.kind) {
+    case "system":
+      return serialized.code === "EXPORT_TOO_LARGE"
+        ? renderErrorMessage(serialized)
+        : whatFailed;
+    case "conflict":
+      return serialized.code === "OPTIMISTIC_LOCK_FAILURE"
+        ? whatFailed
+        : renderErrorMessage(serialized);
+    case "unknown":
+      return whatFailed;
+    default:
+      return renderErrorMessage(serialized);
+  }
 }
 
 /** The OCC signal a screen answers by reloading and asking for a retry. */

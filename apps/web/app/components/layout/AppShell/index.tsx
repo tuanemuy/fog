@@ -1,19 +1,24 @@
 "use client";
 
-import { Link, useMatches, useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useId, useRef, useState } from "react";
-import { BrandLockup } from "@/components/layout/BrandLockup";
-import { NavSheet } from "@/components/layout/NavSheet";
-import { NAV_ITEMS } from "@/components/layout/navigation";
+import { useMatches, useRouterState } from "@tanstack/react-router";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { Dock } from "@/components/layout/Dock";
+import { isDockScreen } from "@/components/layout/navigation";
 import {
   PageHeader,
   type PageHeaderDeclaration,
   UNDECLARED_HEADER,
 } from "@/components/layout/PageHeader";
 import { ShellSlotsProvider } from "@/components/layout/ShellSlots";
-import { SHEET_SCROLL_ID } from "@/components/layout/sheet";
+import { type ShellAccount, Sidebar } from "@/components/layout/Sidebar";
+import { SCREEN_SCROLL_ID } from "@/components/layout/screen";
+import {
+  MemoComposerProvider,
+  useMemoComposer,
+} from "@/components/timeline/MemoComposer";
 import { PageHeadingOwnerProvider } from "@/components/ui/PageHeading";
 import { ToastProvider, ToastRegion } from "@/components/ui/Toast";
+import { TodayProvider } from "@/components/ui/Today";
 
 /** The deepest match's declaration wins: a leaf route over its layouts. */
 function useHeaderDeclaration(): PageHeaderDeclaration {
@@ -28,129 +33,144 @@ function useHeaderDeclaration(): PageHeaderDeclaration {
   });
 }
 
-const SIDE_LINK_CLASS =
-  "flex items-center gap-sm rounded-md p-(--pad-menu) font-base text-base leading-tight transition-colors hover:bg-bg-hover hover:text-neutral-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
+const useHasRail = (): boolean =>
+  useMatches({
+    select: (matches) => matches.some((match) => match.staticData.rail === true),
+  });
+
+export type AppShellProps = Readonly<{
+  /** `null` when it could not be read: the shell stands without it. */
+  account: ShellAccount | null;
+  /** The server's calendar date (`useToday`). */
+  today: string;
+  children: ReactNode;
+}>;
 
 /**
- * The frame of every signed-in screen:
- * the sidebar from `lg`, and a column of the header over the white sheet,
- * both on one horizontal frame. The sheet is the scroll container — the
- * header stays and the screen scrolls under it. Below `lg` the header's menu
- * opens the nav sheet.
+ * The frame of every signed-in screen, on the canvas: the sidebar card on a
+ * wide screen, the dock on the tabs of a narrow one, and one column for the
+ * screen with its header at the top. A route that declares `staticData.rail`
+ * gets a second column beside it from `xl`; without one the column is centred.
  *
- * Inside the sheet the shell holds the text column: the top and side
- * padding and `--content-max`, the same on every screen. The bottom is the
- * screen's: `pb-sheet-end`, or `pb-sheet-end-composer`
- * on a screen whose composer floats over the foot of the sheet.
+ * The frame itself is the scroll container: the sidebar and the rail stay,
+ * and the header stays at the top of its column. The header is drawn from the
+ * deepest route's `staticData.header`; a route that declares it as `screen`
+ * draws its own, so whatever stands in for that screen — a route error, a
+ * 404 — is told that the heading is its to draw (`usePageHeadingOwner`).
  *
- * The header is drawn from the deepest route's `staticData.header`; a screen
- * puts its data-dependent controls into it
- * with `HeaderActions`. A route that declares `h1: "sheet"` keeps its `h1`
- * in the sheet, so whatever is drawn in place of that screen — a route
- * error, a 404 — is told that the heading is its to draw
- * (`usePageHeadingOwner`). The shell hosts the toasts: the region
- * floats at the bottom of the column, and `BottomDock` stacks whatever the
- * screen floats there (the composer) under it.
+ * The shell also hosts what outlives a screen: the toasts, and the memo
+ * editor, which opens over any of them (`useMemoComposer`).
  */
-export function AppShell({ children }: Readonly<{ children: ReactNode }>) {
+export function AppShell({ account, today, children }: AppShellProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  return (
+    <TodayProvider today={today}>
+    <ToastProvider>
+      <MemoComposerProvider
+        draftOwner={account?.userId ?? null}
+        scroller={scroller}
+      >
+        <Frame account={account} scroller={scroller}>
+          {children}
+        </Frame>
+      </MemoComposerProvider>
+    </ToastProvider>
+    </TodayProvider>
+  );
+}
+
+function Frame({
+  account,
+  scroller,
+  children,
+}: Omit<AppShellProps, "today"> &
+  Readonly<{ scroller: RefObject<HTMLDivElement | null> }>) {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
   const declaration = useHeaderDeclaration();
-  const navSheetId = useId();
-  const [navOpen, setNavOpen] = useState(false);
+  const hasRail = useHasRail();
+  const composer = useMemoComposer();
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
-  const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
-  const sheet = useRef<HTMLElement>(null);
+  const [takeoverSlot, setTakeoverSlot] = useState<HTMLElement | null>(null);
+  const [takenOver, setTakenOver] = useState(false);
+  const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
+  const [writeEntryHidden, setWriteEntryHidden] = useState(false);
+  const write = () => composer.open();
+  const dockShown = isDockScreen(pathname) && !writeEntryHidden;
+  const canWrite = pathname !== "/search" && !writeEntryHidden;
 
   return (
-    <ToastProvider>
-      <div className="flex h-dvh lg:mx-auto lg:max-w-page">
-        <div className="fixed top-md left-md z-10">
-          <a
-            href="#main"
-            className="sr-only rounded-md bg-bg-card p-sm font-base text-sm text-neutral-900 focus:not-sr-only"
-          >
-            本文へ移動
-          </a>
-        </div>
-        <aside className="hidden lg:flex lg:w-sidebar lg:shrink-0 lg:flex-col lg:gap-2xl lg:px-lg lg:pt-2xl lg:pb-lg">
-          <Link
-            to="/"
-            aria-label="fog タイムライン"
-            className="flex items-center rounded-md px-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-          >
-            <BrandLockup />
-          </Link>
-          <nav
-            aria-label="メインナビゲーション"
-            className="flex flex-col gap-xs"
-          >
-            {NAV_ITEMS.map((item) => {
-              const current = item.match(pathname);
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  aria-current={current ? "page" : undefined}
-                  className={`${SIDE_LINK_CLASS} ${current ? "font-semibold text-neutral-900" : "font-medium text-neutral-600"}`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`size-dot shrink-0 rounded-full ${current ? "bg-primary" : "bg-transparent"}`}
-                  />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </aside>
-        <div className="relative flex min-w-[0] flex-1 flex-col">
-          <PageHeader
-            declaration={declaration}
-            actionsRef={setActionsSlot}
-            nav={{
-              sheetId: navSheetId,
-              open: navOpen,
-              onOpen: () => setNavOpen(true),
-            }}
+    <div
+      ref={scroller}
+      data-scroll-restoration-id={SCREEN_SCROLL_ID}
+      className="h-dvh overflow-y-auto scroll-pt-landing lg:scroll-pt-landing-lg"
+    >
+      <div className="fixed top-md left-md z-20">
+        <a
+          href="#main"
+          className="sr-only rounded-md bg-surface p-sm font-base text-body text-ink focus:not-sr-only"
+        >
+          本文へ移動
+        </a>
+      </div>
+      <div className="mx-auto flex max-w-frame lg:gap-column lg:px-frame">
+        <aside className="sticky top-[0] hidden h-dvh w-sidebar shrink-0 py-frame lg:block">
+          <Sidebar
+            pathname={pathname}
+            account={account}
+            onWrite={canWrite ? write : null}
           />
-          <main
-            id="main"
-            ref={sheet}
-            data-scroll-restoration-id={SHEET_SCROLL_ID}
-            className="mx-auto w-sheet flex-1 overflow-y-auto rounded-t-lg bg-bg-card shadow-sm md:w-sheet-md"
-          >
-            <div className="mx-auto max-w-content px-lg pt-2xl sm:px-2xl">
-              <ShellSlotsProvider
-                headerActions={actionsSlot}
-                dock={dockSlot}
-                sheet={sheet}
+        </aside>
+        <div
+          className={`flex min-w-[0] flex-1 justify-center ${hasRail ? "xl:justify-between" : ""}`}
+        >
+          <div className="flex min-h-dvh w-full max-w-main flex-col px-gutter lg:px-[0]">
+            <ShellSlotsProvider
+              headerActions={actionsSlot}
+              headerTakeover={takeoverSlot}
+              onHeaderTakeover={setTakenOver}
+              rail={railSlot}
+              scroller={scroller}
+              onHideWriteEntry={setWriteEntryHidden}
+            >
+              <main
+                id="main"
+                className={`flex-1 ${dockShown ? "pb-dock-end lg:pb-screen-end" : "pb-screen-end"}`}
               >
+                <PageHeader
+                  declaration={declaration}
+                  takenOver={takenOver}
+                  takeoverRef={setTakeoverSlot}
+                  actionsRef={setActionsSlot}
+                />
                 <PageHeadingOwnerProvider
-                  owner={
-                    declaration.kind === "back" && declaration.h1 === "sheet"
-                      ? "screen"
-                      : "frame"
-                  }
+                  owner={declaration.kind === "screen" ? "screen" : "frame"}
                 >
                   {children}
                 </PageHeadingOwnerProvider>
-              </ShellSlotsProvider>
+              </main>
+            </ShellSlotsProvider>
+            <div
+              className={`pointer-events-none sticky z-20 flex h-[0] items-end justify-center ${dockShown ? "bottom-safe-dock lg:bottom-safe-bottom" : "bottom-safe-bottom"}`}
+            >
+              <ToastRegion />
             </div>
-          </main>
-          <div className="pointer-events-none absolute inset-x-[0] bottom-safe-b-xl flex flex-col items-center gap-sm px-2xl">
-            <ToastRegion />
-            <div ref={setDockSlot} className="contents" />
           </div>
+          {hasRail ? (
+            <aside
+              ref={setRailSlot}
+              aria-label="関連情報"
+              className="sticky top-[0] hidden max-h-dvh w-rail shrink-0 flex-col gap-lg self-start overflow-y-auto pt-rail-top pb-frame xl:flex"
+            />
+          ) : null}
         </div>
       </div>
-      <NavSheet
-        id={navSheetId}
-        open={navOpen}
-        pathname={pathname}
-        onClose={() => setNavOpen(false)}
-      />
-    </ToastProvider>
+      {dockShown ? (
+        <div className="pointer-events-none fixed inset-x-[0] bottom-safe-bottom z-20 flex justify-center lg:hidden">
+          <Dock pathname={pathname} onWrite={write} />
+        </div>
+      ) : null}
+    </div>
   );
 }

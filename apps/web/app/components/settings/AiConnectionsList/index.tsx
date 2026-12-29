@@ -5,46 +5,43 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useOptimistic, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Row } from "@/components/ui/Row";
-import { RowError } from "@/components/ui/RowError";
-import { RowList } from "@/components/ui/RowList";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { useToast } from "@/components/ui/Toast";
+import { useToday } from "@/components/ui/Today";
 import {
-  displayError,
+  displayFailure,
   isOptimisticLockFailure,
 } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
-import { formatDate, formatDateTime } from "@/presentation/time";
+import { formatDateTime } from "@/presentation/time";
 import { revokeAiClientConnectionFn } from "../actions";
-import { ItemMeta, ItemName, SectionEmpty } from "../SettingsSection";
 import { isConnectionRevokedResult } from "../schema";
 
 type RowFailure = Readonly<{ connectionId: string; message: string }>;
 
 /**
- * The empty list's sentence. The MCP URL stays in it: nowhere else in the app
- * tells the user what to add to the client.
- */
-export function emptyMessage(mcpUrl: string): string {
-  return `接続しているAIはありません。AIアプリの設定で fog（${mcpUrl}）を追加すると接続できます。`;
-}
-
-/**
  * The connected AI clients (S-AC-06, P-13 / P-03), owned as a list:
- * revocation removes the row optimistically, the server function runs
- * here, and a rejection puts the row back with its reason under it. Only
- * active connections are drawn; a revoked one is a fact the screens do not
- * show.
+ * revocation removes the card optimistically, the server function runs here,
+ * and a rejection puts the card back with its reason under it. Only active
+ * connections are drawn; a revoked one is a fact the screens do not show.
  */
 export function AiConnectionsList({
   connections,
   mcpUrl,
 }: {
   connections: readonly AiClientConnectionView[];
-  /** What a client is told to add as its connector when there is none yet. */
-  mcpUrl: string;
+  /**
+   * What a client is told to add as its connector when there is none yet:
+   * nowhere else in the app says it. `null` on the screen that only removes.
+   */
+  mcpUrl: string | null;
 }) {
   const router = useRouter();
+  const toast = useToast();
+  const today = useToday();
   const revoke = useServerFn(revokeAiClientConnectionFn);
   const [, startTransition] = useTransition();
   const [failure, setFailure] = useState<RowFailure | null>(null);
@@ -60,19 +57,18 @@ export function AiConnectionsList({
       current.filter((c) => c.connectionId !== connectionId),
   );
 
-  const onConfirm = () => {
-    const target = confirming;
-    if (target === null) return;
+  const run = (connectionId: string) => {
     setConfirming(null);
     setFailure(null);
     startTransition(async () => {
-      remove(target.connectionId);
+      remove(connectionId);
       try {
         readServerFnResult(
-          await revoke({ data: { connectionId: target.connectionId } }),
+          await revoke({ data: { connectionId } }),
           isConnectionRevokedResult,
           "revokeAiClientConnectionFn",
         );
+        toast("接続を解除しました");
         await router.invalidate();
       } catch (error) {
         // A concurrent revocation already did the work: the refetch shows it.
@@ -81,62 +77,80 @@ export function AiConnectionsList({
           return;
         }
         setFailure({
-          connectionId: target.connectionId,
-          message: displayError(error),
+          connectionId,
+          message: displayFailure(error, "接続を解除できませんでした。"),
         });
       }
     });
   };
 
   return (
-    <div>
-      {shown.length === 0 ? (
-        <SectionEmpty>{emptyMessage(mcpUrl)}</SectionEmpty>
-      ) : (
-        <RowList aria-label="接続しているAI">
+    <div className="font-base">
+      {shown.length > 0 ? (
+        <ul aria-label="AI クライアント" className="flex flex-col gap-md">
           {shown.map((connection) => (
-            <li key={connection.connectionId}>
-              <Row
-                actions={
+            <li key={connection.connectionId} className="flex flex-col gap-md">
+              <Card>
+                <div className="flex items-start justify-between gap-md">
+                  <p className="min-w-[0] text-label font-semibold wrap-anywhere">
+                    {connection.clientName}
+                  </p>
+                  <span className="shrink-0 text-control text-muted">
+                    外部クライアント
+                  </span>
+                </div>
+                <dl className="mt-md grid grid-cols-[auto_1fr] gap-x-lg gap-y-xs text-control text-muted">
+                  <dt>接続日時</dt>
+                  <dd>{formatDateTime(connection.connectedAt, today)}</dd>
+                  <dt>最終利用日時</dt>
+                  <dd>
+                    {connection.lastUsedAt === null
+                      ? "未使用"
+                      : formatDateTime(connection.lastUsedAt, today)}
+                  </dd>
+                </dl>
+                <div className="mt-md flex flex-col">
                   <Button
-                    variant="danger-text"
+                    variant="secondary"
                     onClick={() => setConfirming(connection)}
                     aria-label={`${connection.clientName} の接続を解除`}
                   >
                     接続を解除
                   </Button>
-                }
-                error={
-                  failure?.connectionId === connection.connectionId ? (
-                    <RowError message={failure.message} />
-                  ) : undefined
-                }
-              >
-                <ItemName>{connection.clientName}</ItemName>
-                <ItemMeta>
-                  接続: {formatDate(connection.connectedAt)}
-                  <br />
-                  最終利用:{" "}
-                  {connection.lastUsedAt === null
-                    ? "未使用"
-                    : formatDateTime(connection.lastUsedAt)}
-                </ItemMeta>
-              </Row>
+                </div>
+              </Card>
+              {failure?.connectionId === connection.connectionId ? (
+                <InlineAlert
+                  retry={{
+                    label: "再試行",
+                    onRetry: () => run(connection.connectionId),
+                  }}
+                >
+                  {failure.message}
+                </InlineAlert>
+              ) : null}
             </li>
           ))}
-        </RowList>
+        </ul>
+      ) : mcpUrl === null ? (
+        <p className="text-control font-medium text-muted">
+          有効な接続はありません。
+        </p>
+      ) : (
+        <EmptyState
+          title="接続中のAIアプリはありません"
+          description={`AIアプリの設定で fog（${mcpUrl}）を追加し、アクセスを許可してください。`}
+        />
       )}
       <ConfirmDialog
         open={confirming !== null}
         title="接続を解除しますか？"
-        description={
-          confirming === null
-            ? ""
-            : `解除後は、${confirming.clientName} から操作できなくなります。`
-        }
-        confirmLabel="接続を解除"
-        danger
-        onConfirm={onConfirm}
+        description={`${confirming?.clientName ?? ""} から fog を操作できなくなります。`}
+        confirmLabel="解除する"
+        pendingLabel="解除中"
+        onConfirm={() => {
+          if (confirming !== null) run(confirming.connectionId);
+        }}
         onCancel={() => setConfirming(null)}
       />
     </div>

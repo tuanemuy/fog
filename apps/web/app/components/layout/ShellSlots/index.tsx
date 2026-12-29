@@ -5,6 +5,8 @@ import {
   type ReactNode,
   type RefObject,
   useContext,
+  useEffect,
+  useLayoutEffect,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -13,33 +15,49 @@ import { createPortal } from "react-dom";
 const HeaderActionsSlot = createContext<HTMLElement | null | undefined>(
   undefined,
 );
-const DockSlot = createContext<HTMLElement | null | undefined>(undefined);
+const TakeoverSlot = createContext<HTMLElement | null | undefined>(undefined);
+const TakeOver = createContext<((taken: boolean) => void) | null>(null);
+const RailSlot = createContext<HTMLElement | null | undefined>(undefined);
+const HideWriteEntry = createContext<((hidden: boolean) => void) | null>(null);
 
 const NO_SCROLL_CONTAINER: RefObject<HTMLElement | null> = { current: null };
-const SheetScrollContainer =
+const ScreenScrollContainer =
   createContext<RefObject<HTMLElement | null>>(NO_SCROLL_CONTAINER);
 
 export type ShellSlotsProviderProps = Readonly<{
   headerActions: HTMLElement | null;
-  dock: HTMLElement | null;
-  sheet: RefObject<HTMLElement | null>;
+  headerTakeover: HTMLElement | null;
+  onHeaderTakeover: (taken: boolean) => void;
+  rail: HTMLElement | null;
+  scroller: RefObject<HTMLElement | null>;
+  /** Takes the dock and 「メモを書く」 away while the screen is searching. */
+  onHideWriteEntry: (hidden: boolean) => void;
   children: ReactNode;
 }>;
 
 /** Hands the shell's slots and its scroll container to the screen under it. */
 export function ShellSlotsProvider({
   headerActions,
-  dock,
-  sheet,
+  headerTakeover,
+  onHeaderTakeover,
+  rail,
+  scroller,
+  onHideWriteEntry,
   children,
 }: ShellSlotsProviderProps) {
   return (
     <HeaderActionsSlot.Provider value={headerActions}>
-      <DockSlot.Provider value={dock}>
-        <SheetScrollContainer.Provider value={sheet}>
-          {children}
-        </SheetScrollContainer.Provider>
-      </DockSlot.Provider>
+      <TakeoverSlot.Provider value={headerTakeover}>
+        <TakeOver.Provider value={onHeaderTakeover}>
+          <RailSlot.Provider value={rail}>
+            <HideWriteEntry.Provider value={onHideWriteEntry}>
+              <ScreenScrollContainer.Provider value={scroller}>
+                {children}
+              </ScreenScrollContainer.Provider>
+            </HideWriteEntry.Provider>
+          </RailSlot.Provider>
+        </TakeOver.Provider>
+      </TakeoverSlot.Provider>
     </HeaderActionsSlot.Provider>
   );
 }
@@ -56,12 +74,11 @@ function usePortalTarget(
 }
 
 /**
- * Puts a screen's controls into the header, left of the nav menu: the
- * actions that need the screen's data or state — delete with
- * the topic id, save with the form, the timeline's filter and date jump. The
- * portal is opened once the header has mounted, so the controls are not in
- * the server HTML and appear after hydration. Throws outside the shell,
- * rather than dropping the controls silently.
+ * Puts a screen's controls into the header the shell draws: the actions that
+ * need the screen's data or state. The portal is opened once the header has
+ * mounted, so the controls are not in the server HTML and appear after
+ * hydration. Throws outside the shell, rather than dropping the controls
+ * silently.
  */
 export function HeaderActions({ children }: Readonly<{ children: ReactNode }>) {
   const target = usePortalTarget(HeaderActionsSlot, "HeaderActions");
@@ -69,23 +86,51 @@ export function HeaderActions({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 /**
- * Puts something into the floating dock at the bottom of the shell, under
- * the toasts and on the same centre axis (a toast stands right above the composer, and at the same bottom edge on a
- * screen without one). The dock takes no pointer events; whatever is put in
- * it takes them back itself. Mounted after hydration and throwing outside the
- * shell, as `HeaderActions`.
+ * Puts a screen's own row — a search field — where the shell's title stands,
+ * for as long as it is mounted. The title stays the page's heading for a
+ * screen reader.
  */
-export function BottomDock({ children }: Readonly<{ children: ReactNode }>) {
-  const target = usePortalTarget(DockSlot, "BottomDock");
+export function HeaderTakeover({
+  children,
+}: Readonly<{ children: ReactNode }>) {
+  const target = usePortalTarget(TakeoverSlot, "HeaderTakeover");
+  const takeOver = useContext(TakeOver);
+  useLayoutEffect(() => {
+    takeOver?.(true);
+    return () => takeOver?.(false);
+  }, [takeOver]);
   return target === null ? null : createPortal(children, target);
 }
 
 /**
- * The element the screen scrolls in — the shell's sheet, not the window.
- * Read `.current` in an effect: by then the sheet has mounted. Outside the
- * shell it stays `null`, which an `IntersectionObserver` reads as the
- * viewport.
+ * Puts cards into the right rail of a wide screen, for a route that declares
+ * `staticData.rail`. What is only here is a shortcut: a narrower screen does
+ * not draw the rail. Mounted after hydration and throwing outside the shell,
+ * as `HeaderActions`.
  */
-export function useSheetScrollContainer(): RefObject<HTMLElement | null> {
-  return useContext(SheetScrollContainer);
+export function Rail({ children }: Readonly<{ children: ReactNode }>) {
+  const target = usePortalTarget(RailSlot, "Rail");
+  return target === null ? null : createPortal(children, target);
+}
+
+/**
+ * Hides the dock and 「メモを書く」 while `hidden` — the timeline while it is
+ * being filtered.
+ */
+export function useHiddenWriteEntry(hidden: boolean): void {
+  const hide = useContext(HideWriteEntry);
+  useEffect(() => {
+    if (!hidden || hide === null) return;
+    hide(true);
+    return () => hide(false);
+  }, [hidden, hide]);
+}
+
+/**
+ * The element the screen scrolls in — the shell's own, not the window.
+ * Read `.current` in an effect: by then it has mounted. Outside the shell it
+ * stays `null`, which an `IntersectionObserver` reads as the viewport.
+ */
+export function useScreenScrollContainer(): RefObject<HTMLElement | null> {
+  return useContext(ScreenScrollContainer);
 }

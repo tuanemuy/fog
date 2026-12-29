@@ -1,38 +1,48 @@
 import type { ReactNode } from "react";
+import { Card } from "@/components/ui/Card";
 
 export type EmptyStateProps = Readonly<{
-  /** One sentence. No heading, icon or explanation goes with it. */
-  message: string;
-  /** At most one control: a `Button` / `ButtonLink` (retry, back to a list). */
+  /** What is not there. */
+  title: string;
+  /** What to do about it, in a sentence. */
+  description?: string;
+  /** At most one control, as wide as the card (`Button` / `ButtonLink`). */
   action?: ReactNode;
   /**
-   * The sentence is the page's `h1`, with the same look: for a route error
-   * or 404 standing in for a screen whose frame draws no heading
+   * The title is the page's `h1`, with the same look: for a route error or
+   * 404 standing in for a screen whose frame draws no heading
    * (`usePageHeadingOwner`).
    */
   asPageHeading?: boolean;
 }>;
 
-const SENTENCE_CLASS =
-  "font-base text-base leading-normal text-neutral-600 next-sibling:mt-lg";
+const TITLE_CLASS = "text-label font-medium wrap-anywhere";
 
 /**
- * An empty list, a missing target, a failed load: one centred sentence and,
- * when there is somewhere to go, one control under it.
+ * An empty list, a missing target, a search without a hit: a card that says
+ * so and, when there is somewhere to go, one control under the words.
  */
 export function EmptyState({
-  message,
+  title,
+  description,
   action,
   asPageHeading = false,
 }: EmptyStateProps) {
   return (
-    <div className="py-2xl text-center">
+    <Card>
       {asPageHeading ? (
-        <h1 className={SENTENCE_CLASS}>{message}</h1>
+        <h1 className={TITLE_CLASS}>{title}</h1>
       ) : (
-        <p className={SENTENCE_CLASS}>{message}</p>
+        <p className={TITLE_CLASS}>{title}</p>
       )}
-      {action === undefined ? null : <div>{action}</div>}
-    </div>
+      {description === undefined ? null : (
+        <p className="mt-sm text-body font-medium text-muted wrap-anywhere">
+          {description}
+        </p>
+      )}
+      {action === undefined ? null : (
+        <div className="mt-lg flex flex-col">{action}</div>
+      )}
+    </Card>
   );
 }

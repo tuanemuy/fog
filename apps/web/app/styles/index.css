@@ -2,8 +2,8 @@
 @import "./tokens.css";
 @import "./theme.css";
 
-/* Tailwind's `container` turns the breakpoints into widths; the frame width
-   here is `--sheet-*`. The word turns up in prose the scanner reads, so it is
+/* Tailwind's `container` turns the breakpoints into widths; the frame widths
+   here are `--width-*`. The word turns up in prose the scanner reads, so it is
    switched off rather than left to appear in the CSS. */
 @source not inline("container");
 
@@ -20,11 +20,11 @@
   }
 
   body {
-    background: var(--gradient-page);
-    background-attachment: fixed;
+    background: var(--color-canvas);
     font-family: var(--font-base);
-    font-size: var(--text-base);
-    color: var(--color-neutral-900);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    color: var(--color-ink);
   }
 
   /* タップで既定のハイライトの四角が出ると、操作面の形がプリミティブの
@@ -35,12 +35,6 @@
   textarea,
   label {
     -webkit-tap-highlight-color: transparent;
-  }
-
-  /* シートがスクロールコンテナなので、指定メモ・日付ジャンプの着地点が枠の
-     上端に張り付かないための余白は、着地する要素ごとではなくコンテナが持つ */
-  [data-scroll-restoration-id] {
-    scroll-padding-top: var(--space-lg);
   }
 
   /* `prefers-reduced-motion: reduce` では transition を無効化する（全画面共通） */

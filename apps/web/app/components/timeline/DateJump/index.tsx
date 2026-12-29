@@ -1,16 +1,13 @@
 "use client";
 
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { FormGroup } from "@/components/ui/FormGroup";
+import { Card } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
+import { SheetDialog } from "@/components/ui/SheetDialog";
+import { useToday } from "@/components/ui/Today";
+import { formatCalendarDate } from "@/presentation/time";
+import { MonthCalendar } from "../MonthCalendar";
 
 export type DateJumpProps = Readonly<{
   /** The day the timeline stands on now, as `YYYY-MM-DD`. */
@@ -18,91 +15,38 @@ export type DateJumpProps = Readonly<{
   onJump: (date: string) => void;
 }>;
 
-// The date field: the box is `--pad-input`, the ring the form fields' outer one.
-const DATE_INPUT_CLASS =
-  "min-w-[0] rounded-md bg-bg-card p-(--pad-input) font-base text-base leading-tight tabular-nums text-neutral-900 [border:var(--border-input)] transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
-
-/**
- * The header's calendar and the card it opens under itself:
- * a date and 「移動」.
- * Opening moves focus to the date; Escape closes and returns focus to the
- * calendar, and a press outside closes it.
- */
+/** The header's calendar: a sheet to pick a day in and go to it. */
 export function DateJump({ date, onJump }: DateJumpProps) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const cardId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    input.current?.focus();
-    const onPointerDown = (event: PointerEvent) => {
-      if (!wrap.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
-    setOpen(false);
-    trigger.current?.focus();
-  };
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const picked = String(new FormData(event.currentTarget).get("date") ?? "");
-    if (picked.length === 0) return;
-    setOpen(false);
-    onJump(picked);
-  };
-
+  const today = useToday();
+  const [picked, setPicked] = useState<string | null>(null);
   return (
-    <div ref={wrap} className="relative inline-flex">
+    <>
       <IconButton
-        ref={trigger}
         icon="calendar"
-        label="日付を指定して移動"
-        size="md"
-        placement="header"
+        label="日付を指定"
+        placement="round"
         aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? cardId : undefined}
-        onClick={() => setOpen(!open)}
+        aria-expanded={picked !== null}
+        onClick={() => setPicked(date ?? today)}
       />
-      {open ? (
-        <div
-          id={cardId}
-          role="dialog"
-          aria-label="日付を指定して移動"
-          onKeyDown={onKeyDown}
-          className="absolute top-full right-[0] z-15 mt-xs rounded-popover bg-bg-card p-md shadow-md"
-        >
-          <form onSubmit={submit}>
-            <FormGroup label="日付を指定して移動">
-              {(control) => (
-                <div className="flex items-center gap-sm">
-                  <input
-                    {...control}
-                    ref={input}
-                    type="date"
-                    name="date"
-                    required
-                    defaultValue={date ?? ""}
-                    className={DATE_INPUT_CLASS}
-                  />
-                  <Button variant="fill-sm" type="submit">
-                    移動
-                  </Button>
-                </div>
-              )}
-            </FormGroup>
-          </form>
-        </div>
-      ) : null}
-    </div>
+      {picked === null ? null : (
+        <SheetDialog title="日付を指定" onClose={() => setPicked(null)}>
+          <Card>
+            <MonthCalendar selected={picked} onSelect={setPicked} />
+          </Card>
+          <div className="mt-lg flex flex-col">
+            <Button
+              variant="primary"
+              onClick={() => {
+                setPicked(null);
+                onJump(picked);
+              }}
+            >
+              {formatCalendarDate(picked, today)}に移動
+            </Button>
+          </div>
+        </SheetDialog>
+      )}
+    </>
   );
 }

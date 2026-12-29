@@ -1,6 +1,5 @@
 "use client";
 
-import { Link } from "@tanstack/react-router";
 import {
   type FormEvent,
   useEffect,
@@ -9,19 +8,20 @@ import {
   useTransition,
 } from "react";
 import { Button } from "@/components/ui/Button";
-import { FormError } from "@/components/ui/FormError";
-import { Icon } from "@/components/ui/Icon";
-import { Row } from "@/components/ui/Row";
-import { RowError } from "@/components/ui/RowError";
-import { renderErrorMessage } from "@/presentation/errorDisplay";
+import { Card } from "@/components/ui/Card";
+import { FormLink } from "@/components/ui/FormLink";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { displayFailure } from "@/presentation/errorDisplay";
 import type { SerializedError } from "@/presentation/errorResponse";
 import { isRecord } from "@/presentation/serverFnResult";
-import { ItemDescription, ItemName } from "../SettingsSection";
 
 export const EXPORT_ACTION = "/export";
-export const EXPORT_DESCRIPTION = "Markdown形式。ゴミ箱・履歴は含まれません";
+export const EXPORT_DESCRIPTION =
+  "メモ、トピック、ドキュメントを ZIP にまとめます。ゴミ箱と変更履歴は含みません。";
+export const EXPORT_FAILED_MESSAGE =
+  "エクスポート用のファイルを作成できませんでした。";
 export const UNAUTHENTICATED_MESSAGE =
-  "ログインし直してください。セッションが切れています";
+  "セッションが切れています。ログインし直してください。";
 
 type Phase =
   | Readonly<{ kind: "idle" }>
@@ -79,13 +79,12 @@ function save(url: string, filename: string): void {
 }
 
 /**
- * P-13's export row (S-ST-02): idle →
- * 生成中 → the zip. The form posts to `/export` on its own with scripting
- * off; with it, the submit is a `fetch` so the row can show 「生成中…」, the
- * response becomes a Blob that is saved once and stays offered as
- * 「ダウンロード」 while the screen is open. A failure stays under the row
- * with 「リトライ」; a lost session instead names the login that brings the
- * user back here. The zone travels as a hidden input.
+ * P-13's export (S-ST-02): what it holds, then 「エクスポートを開始」, and
+ * once the zip is made its name and 「ダウンロード」, offered while the screen
+ * is open. The form posts to `/export` on its own with scripting off; with
+ * it, the submit is a `fetch` so the screen can say what is going on. A
+ * failure can be retried; a lost session instead names the login that brings
+ * the user back here. The zone travels as a hidden input.
  */
 export function ExportPanel() {
   const form = useRef<HTMLFormElement>(null);
@@ -119,7 +118,7 @@ export function ExportPanel() {
             message:
               response.status === 401
                 ? UNAUTHENTICATED_MESSAGE
-                : renderErrorMessage(failure),
+                : displayFailure(failure, EXPORT_FAILED_MESSAGE),
             unauthenticated: response.status === 401,
           });
           return;
@@ -127,12 +126,11 @@ export function ExportPanel() {
         const blob = await response.blob();
         const filename = filenameOf(response, "fog-export.zip");
         const url = URL.createObjectURL(blob);
-        save(url, filename);
         setPhase({ kind: "done", url, filename });
       } catch {
         setPhase({
           kind: "error",
-          message: "システムエラーが発生しました",
+          message: EXPORT_FAILED_MESSAGE,
           unauthenticated: false,
         });
       }
@@ -152,55 +150,66 @@ export function ExportPanel() {
       onSubmit={onSubmit}
       aria-label="データのエクスポート"
       aria-busy={phase.kind === "generating"}
+      className="flex flex-col gap-lg font-base"
     >
       <input type="hidden" name="timezone" value={timezone} />
-      <Row
-        actions={
-          phase.kind === "generating" ? (
-            <span
-              role="status"
-              className="flex items-center gap-sm whitespace-nowrap text-sm text-neutral-600"
-            >
-              <Icon name="spinner" size="sm" />
-              生成中…
+      <Card>
+        <p className="text-body font-semibold">Markdown で書き出す</p>
+        <p className="mt-sm text-body font-medium text-muted">
+          {EXPORT_DESCRIPTION}
+        </p>
+      </Card>
+      {phase.kind === "error" ? (
+        phase.unauthenticated ? (
+          <InlineAlert>
+            {phase.message}{" "}
+            <FormLink to="/login" search={{ redirect: "/settings/export" }}>
+              ログイン
+            </FormLink>
+          </InlineAlert>
+        ) : (
+          <InlineAlert
+            retry={{
+              label: "再試行",
+              onRetry: () => {
+                if (form.current !== null) run(form.current);
+              },
+            }}
+          >
+            {phase.message}
+          </InlineAlert>
+        )
+      ) : null}
+      {phase.kind === "done" ? (
+        <>
+          <p
+            role="status"
+            className="flex items-center justify-between gap-md text-control"
+          >
+            <span className="min-w-[0] font-medium wrap-anywhere">
+              {phase.filename}
             </span>
-          ) : phase.kind === "done" ? (
-            <Button
-              variant="fill-sm"
-              onClick={() => save(phase.url, phase.filename)}
-            >
-              ダウンロード
-            </Button>
-          ) : (
-            <Button variant="fill-sm" type="submit">
-              エクスポート
-            </Button>
-          )
-        }
-        error={
-          phase.kind !== "error" ? undefined : phase.unauthenticated ? (
-            <FormError>
-              {phase.message}{" "}
-              <Link to="/login" search={{ redirect: "/settings" }}>
-                ログインする
-              </Link>
-            </FormError>
-          ) : (
-            <RowError
-              message={phase.message}
-              retry={{
-                label: "リトライ",
-                onRetry: () => {
-                  if (form.current !== null) run(form.current);
-                },
-              }}
-            />
-          )
-        }
-      >
-        <ItemName>エクスポート</ItemName>
-        <ItemDescription>{EXPORT_DESCRIPTION}</ItemDescription>
-      </Row>
+            <span className="shrink-0 text-muted">準備完了</span>
+          </p>
+          <Button
+            variant="primary"
+            onClick={() => save(phase.url, phase.filename)}
+          >
+            ダウンロード
+          </Button>
+        </>
+      ) : (
+        <Button
+          variant="primary"
+          type="submit"
+          disabled={phase.kind === "generating"}
+          busy={phase.kind === "generating"}
+        >
+          {phase.kind === "generating"
+            ? "ファイルを準備中…"
+            : "エクスポートを開始"}
+        </Button>
+      )}
     </form>
   );
 }

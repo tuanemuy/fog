@@ -1,131 +1,114 @@
 "use client";
 
-import {
-  type ComponentPropsWithRef,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-} from "react";
+import { type ReactNode, useEffect, useRef } from "react";
+
+/**
+ * - `card` — the white card of a confirmation, centred on every screen
+ * - `sheet` — the pale card of a menu or a picker: centred on a wide screen,
+ *   rising from the foot of a narrow one
+ * - `editor` — the writing surface: a white card on a wide screen, the whole
+ *   of a narrow one
+ */
+export type DialogLayout = "card" | "sheet" | "editor";
 
 export type DialogProps = Readonly<{
-  /** Names the dialog, and is drawn as its heading. */
-  title: string;
-  /** One sentence under the title. */
-  description?: string;
-  /** Escape and a press on the backdrop reach this; so does the cancel. */
+  layout: DialogLayout;
+  /** The id of the heading drawn inside, which names the dialog. */
+  labelledBy: string;
+  /** Escape and a press on the backdrop reach this. */
   onClose: () => void;
   /**
    * While what the dialog started is in flight, neither the backdrop nor
    * Escape closes it.
    */
   locked?: boolean;
-  /** The body between the sentence and the controls. */
   children: ReactNode;
 }>;
 
-// The dialog's own controls. A non-destructive confirmation is the
-// `fill-sm` step as it is; these two exist only here, so they are not steps
-// of `Button`.
-const DIALOG_BUTTON =
-  "inline-flex cursor-pointer items-center justify-center rounded-full p-(--pad-btn-sm) font-base text-sm font-medium leading-tight [border:var(--border-input)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:text-neutral-300";
-const DANGER_CLASS = `${DIALOG_BUTTON} bg-bg-card text-error focus-visible:outline-focus-danger not-disabled:hover:bg-error-bg`;
-const CANCEL_CLASS = `${DIALOG_BUTTON} bg-transparent text-neutral-600 focus-visible:outline-focus not-disabled:hover:bg-neutral-50`;
+const DIALOG_BASE =
+  "max-h-none overflow-visible bg-transparent font-base text-ink backdrop:bg-scrim";
 
-type DialogButtonProps = Omit<
-  ComponentPropsWithRef<"button">,
-  "className" | "style"
+// The preflight's blanket `margin: 0` would pin a modal to the top left; each
+// layout says where it stands instead.
+const LAYOUT = {
+  card: {
+    dialog: "m-auto w-floating max-w-confirm",
+    box: "max-h-dvh overflow-y-auto rounded-xl bg-surface p-2xl",
+  },
+  sheet: {
+    dialog:
+      "m-auto w-floating max-w-menu max-lg:mb-safe-inset max-lg:max-w-menu",
+    box: "max-h-[85dvh] overflow-y-auto rounded-xl bg-sheet p-xl",
+  },
+  editor: {
+    dialog:
+      "m-[0] h-dvh w-full max-w-none lg:mx-auto lg:mt-[16dvh] lg:h-auto lg:max-w-editor",
+    box: "flex h-full flex-col bg-canvas px-gutter pt-safe-top pb-safe-inset lg:h-auto lg:max-h-[75dvh] lg:rounded-xl lg:bg-surface lg:p-2xl",
+  },
+} as const satisfies Record<
+  DialogLayout,
+  Readonly<{ dialog: string; box: string }>
 >;
 
-/** The destructive confirmation of a dialog. */
-export function DialogDangerButton({
-  type = "button",
-  ...rest
-}: DialogButtonProps) {
-  return (
-    <button {...rest} type={type} className={DANGER_CLASS} style={undefined} />
-  );
-}
-
-/** The cancel of a dialog, whatever closes it. */
-export function DialogCancelButton({
-  type = "button",
-  ...rest
-}: DialogButtonProps) {
-  return (
-    <button {...rest} type={type} className={CANCEL_CLASS} style={undefined} />
-  );
-}
-
-/** The dialog's controls, stacked full width at the foot of the card. */
-export function DialogActions({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className="mt-xl flex flex-col gap-sm">{children}</div>;
-}
-
 /**
- * A native modal `<dialog>` in the shape of `.dialog-box`:
- * the card, its title and one sentence,
- * then whatever the caller puts under them — the two buttons of a
- * confirmation (`ConfirmDialog`), or a form (the trash's restore
- * destination). `showModal()` runs on mount, so the caller mounts it only
- * while it is open; Escape and backdrop presses reach `onClose` through the
- * element's own `close` event.
+ * The native modal `<dialog>` every dialog of the app is built on:
+ * `ConfirmDialog`, `SheetDialog` and `EditorDialog` are this with a heading
+ * and controls of their own. `showModal()` runs on mount, so the caller mounts
+ * it only while it is open.
  *
- * While `locked`, Escape is refused on the `cancel` event rather than
- * swallowed after the fact: the element would otherwise close itself while
- * the caller kept it mounted, and a mounted element is never shown again.
+ * Escape is refused on the `cancel` event and handed to `onClose`, so the
+ * caller may answer it with a question of its own (or, while `locked`, with
+ * nothing) and the element stays shown. A browser closes a dialog on a
+ * second Escape regardless; that one arrives as `close`.
  */
 export function Dialog({
-  title,
-  description,
+  layout,
+  labelledBy,
   onClose,
   locked = false,
   children,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
+    // An unmounted dialog does not hand focus back the way `close()` does.
+    const opener = document.activeElement;
     // jsdom has no `showModal`; the attribute keeps the element visible there.
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.setAttribute("open", "");
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
   }, []);
 
   return (
     // The click only detects a hit on the backdrop, which is the `<dialog>`
     // itself around the box — hence the box inside it rather than on it. The
-    // keyboard path to the same cancel is the native Escape, through `onClose`.
-    // `m-auto` puts the modal back in the middle of the viewport: the
-    // preflight's blanket `margin: 0` otherwise pins it to the top left.
+    // keyboard path to the same cancel is the native Escape.
     // biome-ignore lint/a11y/useKeyWithClickEvents: see above
     <dialog
       ref={ref}
-      className="m-auto w-sheet max-w-narrow bg-transparent backdrop:bg-overlay"
-      aria-labelledby={titleId}
+      className={`${DIALOG_BASE} ${LAYOUT[layout].dialog}`}
+      aria-labelledby={labelledBy}
       onCancel={(event) => {
-        if (locked) event.preventDefault();
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        if (!locked) onClose();
       }}
-      onClose={onClose}
+      onClose={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (typeof event.currentTarget.showModal === "function") {
+          event.currentTarget.showModal();
+        }
+        if (!locked) onClose();
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget && !locked) onClose();
       }}
     >
-      <div className="rounded-lg bg-bg-card px-xl py-2xl font-base shadow-md">
-        <h2
-          id={titleId}
-          className="text-lg font-semibold leading-tight text-neutral-900"
-        >
-          {title}
-        </h2>
-        {description === undefined ? null : (
-          <p className="mt-md text-sm leading-normal text-neutral-700">
-            {description}
-          </p>
-        )}
-        {children}
-      </div>
+      <div className={LAYOUT[layout].box}>{children}</div>
     </dialog>
   );
 }

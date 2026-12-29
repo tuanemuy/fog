@@ -19,11 +19,18 @@ import "@/components/settings/actions";
 import "@/components/timeline/actions";
 import "@/components/topics/actions";
 import "@/components/trash/actions";
+import manropeCss from "@fontsource-variable/manrope/index.css?url";
+import notoSansJpCss from "@fontsource-variable/noto-sans-jp/index.css?url";
 import type { ReactNode } from "react";
-import { AuthSheet, AuthSheetRouteError } from "@/components/layout/AuthSheet";
+import { AuthFrame, AuthFrameRouteError } from "@/components/layout/AuthFrame";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { buildHead } from "@/presentation/head";
 import appCss from "../styles/index.css?url";
+
+const STYLESHEETS = [manropeCss, notoSansJpCss, appCss].map((href) => ({
+  rel: "stylesheet",
+  href,
+}));
 
 export const loadAppContext = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])
@@ -46,8 +53,7 @@ export const Route = createRootRoute({
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   beforeLoad: () => loadAppContext(),
   head: ({ match }) => {
-    const stylesheet = { rel: "stylesheet", href: appCss };
-    const baseLinks = [...SITE_ASSET_LINKS, stylesheet];
+    const baseLinks = [...SITE_ASSET_LINKS, ...STYLESHEETS];
     const config = match.context?.config;
     if (!config) return { links: baseLinks };
     const { meta, links } = buildHead(config);
@@ -55,13 +61,13 @@ export const Route = createRootRoute({
   },
   shellComponent: RootDocument,
   component: RootComponent,
-  errorComponent: AuthSheetRouteError,
+  errorComponent: AuthFrameRouteError,
 });
 
 /**
  * A URL no route serves is answered here (`notFoundMode: "root"`), and the
- * root has no frame of its own: the router's default 404 is drawn on the auth
- * sheet. The root declares no not-found component — one here would also catch
+ * root has no frame of its own: the router's default 404 is drawn on the frame
+ * of the signed-out screens. The root declares no not-found component — one here would also catch
  * a screen's `notFound()` and pull it out of the app shell (`router.tsx`).
  */
 function RootComponent() {
@@ -69,9 +75,9 @@ function RootComponent() {
     select: (match) => match.globalNotFound === true,
   });
   return unknownUrl ? (
-    <AuthSheet>
+    <AuthFrame>
       <Outlet />
-    </AuthSheet>
+    </AuthFrame>
   ) : (
     <Outlet />
   );

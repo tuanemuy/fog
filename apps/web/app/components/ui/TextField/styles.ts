@@ -1,15 +1,13 @@
-// The field box both text controls share: the input border, the card surface, the
-// primary border and ring on focus, the error border while invalid. The
-// focus border steps aside for an invalid field so the red stays.
+// The field box both text controls share: a white field with no border, ringed
+// on focus and lined red while invalid.
 const FIELD_BOX =
-  "w-full min-w-[0] rounded-md bg-bg-card font-base text-base text-neutral-900 [border:var(--border-input)] transition-colors placeholder:text-neutral-400 focus:not-aria-invalid:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-invalid:border-error read-only:text-neutral-600 disabled:text-neutral-600";
+  "w-full min-w-[0] rounded-md bg-surface font-base text-field font-medium text-ink placeholder:text-muted aria-invalid:outline-1 aria-invalid:outline-urgent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus read-only:text-muted disabled:text-muted";
 
-/** One line: the input box of the form (`--pad-input`). */
-export const TEXT_INPUT_CLASS = `${FIELD_BOX} p-(--pad-input) leading-tight`;
+/** One line. */
+export const TEXT_INPUT_CLASS = `${FIELD_BOX} p-(--pad-input)`;
 
 /**
- * Several lines (`.edit-field` / `.memo-edit` in `topics.html` /
- * `timeline.html`): the reading leading, at least two lines tall, growing
- * with its content where the browser sizes a field by its content.
+ * Several lines: at least two lines tall, growing with its content where the
+ * browser sizes a field by its content.
  */
-export const TEXT_AREA_CLASS = `${FIELD_BOX} block min-h-[calc(2lh+2*var(--space-sm))] resize-none px-md py-sm leading-normal field-sizing-content`;
+export const TEXT_AREA_CLASS = `${FIELD_BOX} block min-h-[calc(2lh+2*var(--space-md))] resize-none p-(--pad-input) field-sizing-content`;

@@ -1,40 +1,25 @@
 "use client";
 
 import { useRouter } from "@tanstack/react-router";
-import type { MouseEvent, Ref } from "react";
-import { BrandLockup } from "@/components/layout/BrandLockup";
-import { IconButton } from "@/components/ui/IconButton";
+import type { MouseEvent, ReactNode, Ref } from "react";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import type { FileRouteTypes } from "@/routeTree.gen";
 
 /**
- * The noun a back-header names: the thing being
- * looked at, never an operation or a view — editing and history inherit the
- * heading of what they edit.
- */
-export type HeaderEntity = "topic" | "memo" | "document";
-
-/**
  * A route's header, declared as `staticData.header`.
  *
- * - `top` — one of the five destinations: the lockup, with `title` as the
- *   page's visually hidden `h1`.
- * - `back` — a page under one of them: the back button and the English
- *   `entity` in the brand face with the orange point. `back` is where the
- *   button leads when there is no in-app history to return through; the
- *   current route's params fill its `$segments`. `h1` says where the page's
- *   `h1` is: the English title in the header, or a heading the screen draws
- *   in its sheet (the document's or the topic's own title), in which case
- *   the English title is a plain label.
+ * - `top` — a destination of the navigation: its title.
+ * - `back` — a page under one: its title, and on a narrow screen the way
+ *   back. `back` is where that leads when there is no in-app history to
+ *   return through; the current route's params fill its `$segments`.
+ * - `screen` — the screen draws the header itself (`ScreenHeader`), because
+ *   the title is its data (a topic's name) or the row holds more than a title
+ *   (the search field).
  */
 export type PageHeaderDeclaration =
   | Readonly<{ kind: "top"; title: string }>
-  | Readonly<{
-      kind: "back";
-      entity: HeaderEntity;
-      back: FileRouteTypes["to"];
-      h1: "header" | "sheet";
-    }>;
+  | Readonly<{ kind: "back"; title: string; back: FileRouteTypes["to"] }>
+  | Readonly<{ kind: "screen" }>;
 
 /** What the shell draws for a route that declares no header. */
 export const UNDECLARED_HEADER: PageHeaderDeclaration = {
@@ -42,71 +27,103 @@ export const UNDECLARED_HEADER: PageHeaderDeclaration = {
   title: "fog",
 };
 
-export type PageHeaderProps = Readonly<{
-  declaration: PageHeaderDeclaration;
-  /** Receives the slot `HeaderActions` portals a screen's controls into. */
-  actionsRef: Ref<HTMLDivElement>;
-  nav: Readonly<{ sheetId: string; open: boolean; onOpen: () => void }>;
-}>;
-
-const TITLE_CLASS =
-  "flex min-w-[0] items-center gap-sm font-base text-lg font-semibold leading-tight text-neutral-900";
-
-/**
- * The header over the sheet: the
- * title on the left, then the screen's controls and the nav menu on the
- * right. It rides the sheet's horizontal frame, so the title's left edge is
- * the text column's. Below `lg` the menu opens the nav sheet; from `lg` the
- * sidebar is always there, so the menu, the header's lockup and the
- * back-title's point are hidden.
- */
-export function PageHeader({ declaration, actionsRef, nav }: PageHeaderProps) {
+/** The row itself, which stays at the top while the screen scrolls under it. */
+export function HeaderBar({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <header className="mx-auto flex w-sheet shrink-0 items-center justify-between gap-md pt-safe-t-lg pb-md md:w-sheet-md lg:pt-xl">
-      {declaration.kind === "top" ? (
-        <div className={TITLE_CLASS}>
-          <h1 className="sr-only">{declaration.title}</h1>
-          <span className="flex items-center lg:hidden">
-            <BrandLockup />
-          </span>
-        </div>
-      ) : (
-        <div className="flex min-w-[0] flex-1 items-center gap-md">
-          <BackButton to={declaration.back} />
-          <div className={TITLE_CLASS}>
-            {declaration.h1 === "header" ? (
-              <h1 lang="en" className="font-brand font-medium">
-                {declaration.entity}
-              </h1>
-            ) : (
-              <span lang="en" className="font-brand font-medium">
-                {declaration.entity}
-              </span>
-            )}
-            <span
-              aria-hidden="true"
-              data-brand-point=""
-              className="size-dot shrink-0 rounded-full bg-accent lg:hidden"
-            />
-          </div>
-        </div>
-      )}
-      <div className="flex shrink-0 items-center gap-xs lg:gap-md">
-        <div ref={actionsRef} className="contents" />
-        <span className="flex lg:hidden">
-          <IconButton
-            icon="menu"
-            label="メニュー"
-            size="md"
-            placement="header"
-            aria-haspopup="dialog"
-            aria-expanded={nav.open}
-            aria-controls={nav.sheetId}
-            onClick={nav.onOpen}
-          />
-        </span>
+    <header className="sticky top-[0] z-10 bg-canvas pt-safe-top pb-md lg:pt-header-top-lg lg:pb-2xl">
+      <div className="flex min-h-action items-center justify-between gap-md">
+        {children}
       </div>
     </header>
+  );
+}
+
+export type ScreenHeaderProps = Readonly<{
+  title: string;
+  /** Where the way back leads, on a page under a destination. */
+  back?: FileRouteTypes["to"] | undefined;
+  /** The controls at the right end. */
+  actions?: ReactNode;
+}>;
+
+const TITLE_ROW_CLASS = "flex min-w-[0] items-center gap-md";
+
+function HeaderTitle({
+  title,
+  back,
+}: Pick<ScreenHeaderProps, "title" | "back">) {
+  return (
+    <>
+      {back === undefined ? null : (
+        <span className="flex lg:hidden">
+          <BackButton to={back} />
+        </span>
+      )}
+      <h1 className="min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display">
+        {title}
+      </h1>
+    </>
+  );
+}
+
+/** The page's `h1` with its way back and its controls. */
+export function ScreenHeader({ title, back, actions }: ScreenHeaderProps) {
+  return (
+    <HeaderBar>
+      <div className={TITLE_ROW_CLASS}>
+        <HeaderTitle title={title} back={back} />
+      </div>
+      {actions === undefined ? null : (
+        <div className="flex shrink-0 items-center gap-sm">{actions}</div>
+      )}
+    </HeaderBar>
+  );
+}
+
+export type PageHeaderProps = Readonly<{
+  declaration: PageHeaderDeclaration;
+  /** A screen has put something else in the title's place (`HeaderTakeover`). */
+  takenOver: boolean;
+  takeoverRef: Ref<HTMLDivElement>;
+  /** Receives the slot `HeaderActions` portals a screen's controls into. */
+  actionsRef: Ref<HTMLDivElement>;
+}>;
+
+/**
+ * The header the shell draws from a route's declaration. While a screen has
+ * taken the title's place, the title stays the page's heading for a screen
+ * reader.
+ */
+export function PageHeader({
+  declaration,
+  takenOver,
+  takeoverRef,
+  actionsRef,
+}: PageHeaderProps) {
+  if (declaration.kind === "screen") return null;
+  return (
+    <HeaderBar>
+      <div className={takenOver ? "sr-only" : TITLE_ROW_CLASS}>
+        <HeaderTitle
+          title={declaration.title}
+          back={
+            declaration.kind === "back" && !takenOver
+              ? declaration.back
+              : undefined
+          }
+        />
+      </div>
+      <div
+        ref={takeoverRef}
+        className={
+          takenOver ? "flex min-w-[0] flex-1 items-center gap-sm" : "hidden"
+        }
+      />
+      <div
+        ref={actionsRef}
+        className="flex shrink-0 items-center gap-sm empty:hidden"
+      />
+    </HeaderBar>
   );
 }
 
@@ -122,15 +139,14 @@ const isPlainClick = (event: MouseEvent) =>
  * a page opened from a direct link — to the declared place. It is a link to
  * that place, so it works before hydration and in a new tab too.
  */
-function BackButton({ to }: Readonly<{ to: FileRouteTypes["to"] }>) {
+export function BackButton({ to }: Readonly<{ to: FileRouteTypes["to"] }>) {
   const router = useRouter();
   return (
     <IconButtonLink
       to={to}
       icon="back"
       label="戻る"
-      size="lg"
-      placement="header"
+      placement="round"
       onClick={(event) => {
         if (!isPlainClick(event) || !router.history.canGoBack()) return;
         event.preventDefault();

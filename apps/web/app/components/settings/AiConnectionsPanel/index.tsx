@@ -5,23 +5,22 @@ import { useServerFn } from "@tanstack/react-start";
 import { startTransition, useActionState, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Row } from "@/components/ui/Row";
-import { RowError } from "@/components/ui/RowError";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
-import { displayError } from "@/presentation/errorDisplay";
+import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { revokeAllAiClientConnectionsFn } from "../actions";
 import { isConnectionsRevokedResult } from "../schema";
 
-/** What stays on the row after a run: nothing, or the part that failed. */
+/** What stays under the list after a run: nothing, or the part that failed. */
 type Outcome = Readonly<{ failure: string | null }>;
 
 export function revokedMessage(revokedCount: number): string {
-  return `失効しました（${revokedCount} 件）`;
+  return `${revokedCount}件の接続を解除しました`;
 }
 
 export function notRevokedMessage(failedCount: number): string {
-  return `${failedCount} 件は競合のため失効できませんでした`;
+  return `${failedCount}件の接続を解除できませんでした。`;
 }
 
 /**
@@ -30,17 +29,15 @@ export function notRevokedMessage(failedCount: number): string {
  * hang a message on, and the screen is already what it should be: a one-off
  * notice, which is a toast.
  */
-export const NOTHING_REVOKED_MESSAGE = "失効する接続はありませんでした";
+export const NOTHING_REVOKED_MESSAGE = "解除する接続はありませんでした";
 
 /**
- * P-03's AI-connection step (S-AC-06 「すべて失効」): the row at the end of
- * the connection list, confirmed before it runs. The action is idempotent and an
- * OCC conflict on one connection does not stop the rest, so an
- * answer can be a success and a partial failure at once. The two are split
- * — what was revoked is a toast; what could not be is a
- * row error that stays, with the retry. A run that revoked nothing and
- * failed at nothing says so instead of claiming a success. The
- * per-connection listing is `AiConnectionsList`.
+ * P-03's 「すべての接続を解除」 (S-AC-06), under the connection list and
+ * confirmed before it runs. The action is idempotent and an OCC conflict on
+ * one connection does not stop the rest, so an answer can be a success and a
+ * partial failure at once: what was revoked is a toast; what could not be
+ * stays on the screen with the retry. A run that revoked nothing and failed at
+ * nothing says so instead of claiming a success.
  */
 export function AiConnectionsPanel() {
   const revokeAll = useServerFn(revokeAllAiClientConnectionsFn);
@@ -68,7 +65,7 @@ export function AiConnectionsPanel() {
               : null,
         };
       } catch (error) {
-        return { failure: displayError(error) };
+        return { failure: displayFailure(error, "接続を解除できませんでした。") };
       }
     },
     { failure: null },
@@ -77,34 +74,26 @@ export function AiConnectionsPanel() {
   const start = () => startTransition(() => run());
 
   return (
-    <div className="border-t border-neutral-100">
-      <Row
-        actions={
-          <Button
-            variant="danger-text"
-            onClick={() => setConfirming(true)}
-            disabled={pending}
-          >
-            {pending ? "失効中…" : "すべて失効"}
-          </Button>
-        }
-        error={
-          outcome.failure !== null && !pending ? (
-            <RowError
-              message={outcome.failure}
-              retry={{ label: "リトライ", onRetry: start }}
-            />
-          ) : undefined
-        }
+    <div className="flex flex-col gap-md">
+      {outcome.failure !== null && !pending ? (
+        <InlineAlert retry={{ label: "再試行", onRetry: start }}>
+          {outcome.failure}
+        </InlineAlert>
+      ) : null}
+      <Button
+        variant="secondary"
+        onClick={() => setConfirming(true)}
+        disabled={pending}
+        busy={pending}
       >
-        <span className="text-sm font-medium">すべての接続</span>
-      </Row>
+        {pending ? "解除中…" : "すべての接続を解除"}
+      </Button>
       <ConfirmDialog
         open={confirming}
-        title="すべての接続を失効しますか？"
-        description="失効後は、接続しているすべてのAIから操作できなくなります。"
-        confirmLabel="すべて失効"
-        danger
+        title="AIとの接続をすべて解除しますか？"
+        description="外部のAIアプリからのアクセスを停止します。"
+        confirmLabel="すべて解除"
+        pendingLabel="解除中"
         onConfirm={() => {
           setConfirming(false);
           start();

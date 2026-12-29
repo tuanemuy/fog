@@ -15,12 +15,6 @@ const ICONS = {
     viewBox: "0 0 20 20",
     body: <path d="M12.5 4L6.5 10L12.5 16" strokeWidth="1.8" {...stroke} />,
   },
-  menu: {
-    viewBox: "0 0 20 20",
-    body: (
-      <path d="M1.5 6.5H18.5M8.3 13.5H18.5" strokeWidth="1.8" {...stroke} />
-    ),
-  },
   edit: {
     viewBox: "0 0 20 20",
     body: (
@@ -50,16 +44,6 @@ const ICONS = {
       />
     ),
   },
-  restore: {
-    viewBox: "0 0 20 20",
-    body: (
-      <path
-        d="M4.5 8.2A6 6 0 1 1 4 11.5M4.5 4.5v3.7h3.7"
-        strokeWidth="1.7"
-        {...stroke}
-      />
-    ),
-  },
   plus: {
     viewBox: "0 0 20 20",
     body: <path d="M10 4V16M4 10H16" strokeWidth="1.7" {...stroke} />,
@@ -77,24 +61,34 @@ const ICONS = {
     body: <path d="M4 10.5L8.5 15L16 5.5" strokeWidth="1.8" {...stroke} />,
   },
   more: {
-    viewBox: "0 0 16 16",
+    viewBox: "0 0 20 20",
     body: (
       <>
-        <circle cx="3" cy="8" r="1.4" fill="currentColor" />
-        <circle cx="8" cy="8" r="1.4" fill="currentColor" />
-        <circle cx="13" cy="8" r="1.4" fill="currentColor" />
+        <circle cx="3.75" cy="10" r="1.75" fill="currentColor" />
+        <circle cx="10" cy="10" r="1.75" fill="currentColor" />
+        <circle cx="16.25" cy="10" r="1.75" fill="currentColor" />
       </>
     ),
   },
   jump: {
     viewBox: "0 0 20 20",
     body: (
-      <path d="M5 15L15 5M15 5H7.5M15 5V12.5" strokeWidth="1.8" {...stroke} />
+      <path d="M5 15L15 5M15 12.5V5H7.5" strokeWidth="1.8" {...stroke} />
+    ),
+  },
+  arrow: {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M3.3 10H16.7M11.7 15L16.7 10L11.7 5"
+        strokeWidth="1.25"
+        {...stroke}
+      />
     ),
   },
   "chevron-right": {
-    viewBox: "0 0 10 10",
-    body: <path d="M3.5 2L7 5L3.5 8" strokeWidth="1.5" {...stroke} />,
+    viewBox: "0 0 20 20",
+    body: <path d="M7.5 4L13.5 10L7.5 16" strokeWidth="1.8" {...stroke} />,
   },
   search: {
     viewBox: "0 0 20 20",
@@ -131,15 +125,6 @@ const ICONS = {
       </>
     ),
   },
-  warning: {
-    viewBox: "0 0 20 20",
-    body: (
-      <>
-        <path d="M10 3.5L17.5 16.5H2.5L10 3.5Z" strokeWidth="1.5" {...stroke} />
-        <path d="M10 8.5V11.5M10 14V14.2" strokeWidth="1.6" {...stroke} />
-      </>
-    ),
-  },
   spinner: {
     viewBox: "0 0 20 20",
     body: (
@@ -153,6 +138,125 @@ const ICONS = {
           {...stroke}
         />
         <path d="M10 3A7 7 0 0 1 17 10" strokeWidth="1.8" {...stroke} />
+      </>
+    ),
+  },
+  home: {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M2.5 8.3L10 2.1L17.5 8.3V17.5H12.5V11.7H7.5V17.5H2.5V8.3Z"
+        strokeWidth="1.25"
+        {...stroke}
+      />
+    ),
+  },
+  grid: {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M3.1 1.7H7.7A1.4 1.4 0 0 1 9.2 3.1V7.7A1.4 1.4 0 0 1 7.7 9.2H3.1A1.4 1.4 0 0 1 1.7 7.7V3.1A1.4 1.4 0 0 1 3.1 1.7ZM12.2 1.7H16.9A1.4 1.4 0 0 1 18.3 3.1V7.7A1.4 1.4 0 0 1 16.9 9.2H12.2A1.4 1.4 0 0 1 10.8 7.7V3.1A1.4 1.4 0 0 1 12.2 1.7ZM3.1 10.8H7.7A1.4 1.4 0 0 1 9.2 12.2V16.9A1.4 1.4 0 0 1 7.7 18.3H3.1A1.4 1.4 0 0 1 1.7 16.9V12.2A1.4 1.4 0 0 1 3.1 10.8ZM12.2 10.8H16.9A1.4 1.4 0 0 1 18.3 12.2V16.9A1.4 1.4 0 0 1 16.9 18.3H12.2A1.4 1.4 0 0 1 10.8 16.9V12.2A1.4 1.4 0 0 1 12.2 10.8Z"
+        fill="currentColor"
+      />
+    ),
+  },
+  "grid-outline": {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M2.5 2.5H8.3V8.3H2.5V2.5ZM11.7 2.5H17.5V8.3H11.7V2.5ZM2.5 11.7H8.3V17.5H2.5V11.7ZM11.7 11.7H17.5V17.5H11.7V11.7Z"
+        strokeWidth="1.25"
+        {...stroke}
+      />
+    ),
+  },
+  settings: {
+    viewBox: "0 0 20 20",
+    body: (
+      <>
+        <circle cx="9.2" cy="5.8" r="2.5" strokeWidth="1.25" {...stroke} />
+        <circle cx="13.3" cy="14.2" r="2.5" strokeWidth="1.25" {...stroke} />
+        <path
+          d="M2.5 5.8H6.7M11.7 5.8H17.5M2.5 14.2H10.8M15.8 14.2H17.5"
+          strokeWidth="1.25"
+          {...stroke}
+        />
+      </>
+    ),
+  },
+  shield: {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M10 2.5L16 4.7V9.5C16 13.3 13.6 16.2 10 17.5C6.4 16.2 4 13.3 4 9.5V4.7L10 2.5ZM7.4 10L9.2 11.8L12.7 8.2"
+        strokeWidth="1.25"
+        {...stroke}
+      />
+    ),
+  },
+  chat: {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M2.5 3.3H17.5V14.2H6.7L2.5 17.5V3.3Z"
+        strokeWidth="1.25"
+        {...stroke}
+      />
+    ),
+  },
+  moon: {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M17 11.4A7 7 0 1 1 8.6 3A5.5 5.5 0 0 0 17 11.4Z"
+        strokeWidth="1.25"
+        {...stroke}
+      />
+    ),
+  },
+  export: {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M10 3V12.5M6.3 8.8L10 12.5L13.7 8.8M3.5 14.5V16.5H16.5V14.5"
+        strokeWidth="1.25"
+        {...stroke}
+      />
+    ),
+  },
+  star: {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M10 1.2L12.7 6.9L18.9 7.7L14.3 12.2L15.5 18.5L10 15.4L4.5 18.5L5.7 12.2L1.1 7.7L7.3 6.9L10 1.2Z"
+        fill="currentColor"
+      />
+    ),
+  },
+  eye: {
+    viewBox: "0 0 20 20",
+    body: (
+      <>
+        <path
+          d="M1.8 10S4.8 4.5 10 4.5S18.2 10 18.2 10S15.2 15.5 10 15.5S1.8 10 1.8 10Z"
+          strokeWidth="1.4"
+          {...stroke}
+        />
+        <circle cx="10" cy="10" r="2.5" strokeWidth="1.4" {...stroke} />
+      </>
+    ),
+  },
+  "eye-off": {
+    viewBox: "0 0 20 20",
+    body: (
+      <>
+        <path
+          d="M1.8 10S4.8 4.5 10 4.5S18.2 10 18.2 10S15.2 15.5 10 15.5S1.8 10 1.8 10Z"
+          strokeWidth="1.4"
+          {...stroke}
+        />
+        <circle cx="10" cy="10" r="2.5" strokeWidth="1.4" {...stroke} />
+        <path d="M3.5 16.5L16.5 3.5" strokeWidth="1.4" {...stroke} />
       </>
     ),
   },
@@ -190,21 +294,20 @@ export type IconName = keyof typeof ICONS;
 
 export const ICON_NAMES = Object.keys(ICONS) as readonly IconName[];
 
-/** The four icon steps — there is no fifth. */
-export type IconSize = "lg" | "md" | "sm" | "xs";
+/** The three icon steps: the dock's, the default, and beside small text. */
+export type IconSize = "dock" | "lg" | "sm";
 
 const SIZE_CLASS = {
+  dock: "size-icon-dock",
   lg: "size-icon-lg",
-  md: "size-icon-md",
   sm: "size-icon-sm",
-  xs: "size-icon-xs",
 } as const satisfies Record<IconSize, string>;
 
 export type IconProps = Readonly<{ name: IconName; size: IconSize }>;
 
 /**
- * A stroke-line glyph from the closed set above, drawn in `currentColor` at
- * one of the four icon sizes.
+ * A glyph from the closed set above, drawn in `currentColor` at one of the
+ * three icon sizes.
  *
  * Always decorative (`aria-hidden`): the meaning is carried by the text next
  * to it or by the accessible name of the control around it (`IconButton`'s

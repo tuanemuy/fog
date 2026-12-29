@@ -90,13 +90,17 @@ function withError(path: string, code: SsoErrorCode): string {
   return `${url.pathname}${url.search}`;
 }
 
+/** The screen a link is started from and returns to (P-13). */
+const LINK_PAGE = "/settings/login-methods";
+const LINK_LOGIN = `/login?redirect=${encodeURIComponent(LINK_PAGE)}`;
+
 /**
  * Where a provider-side cancel returns to: the page the flow started from,
  * with its carried redirect and no message — a cancel is not an error
  * (P-01 「SSO中断: 初期状態に戻る」).
  */
 function cancelTarget(payload: SsoStatePayload): string {
-  if (payload.intent === "link") return "/settings";
+  if (payload.intent === "link") return LINK_PAGE;
   const url = new URL(payload.origin, "http://placeholder");
   if (payload.redirect !== null)
     url.searchParams.set("redirect", payload.redirect);
@@ -126,7 +130,7 @@ async function handleStart(
   const intent = url.searchParams.get("intent") === "link" ? "link" : "login";
   const origin =
     intent === "link"
-      ? "/settings"
+      ? LINK_PAGE
       : url.searchParams.get("from") === "signup"
         ? "/signup"
         : "/login";
@@ -134,7 +138,7 @@ async function handleStart(
   if (intent === "link") {
     userId = await readSessionUserId(request, container);
     if (userId === null) {
-      return redirectTo("/login?redirect=%2Fsettings");
+      return redirectTo(LINK_LOGIN);
     }
   }
   const payload: SsoStatePayload = {
@@ -202,7 +206,7 @@ async function handleCallback(
     if (payload.intent === "link") {
       const userId = await readSessionUserId(request, container);
       if (userId === null || userId !== payload.userId) {
-        return redirectTo("/login?redirect=%2Fsettings", [clear]);
+        return redirectTo(LINK_LOGIN, [clear]);
       }
       const { linkSsoCredential } = await import(
         "@repo/core/application/identity/linkSsoCredential"
@@ -215,7 +219,7 @@ async function handleCallback(
           providerSubject: assertion.providerSubject,
         },
       });
-      return redirectTo("/settings?sso=linked", [clear]);
+      return redirectTo(`${LINK_PAGE}?sso=linked`, [clear]);
     }
     const { registerOrLoginWithSso } = await import(
       "@repo/core/application/identity/registerOrLoginWithSso"
