@@ -4,7 +4,7 @@
 
 | 前提条件 | 操作 | 期待結果 | 実装ステータス |
 |---|---|---|---|
-| active ドキュメントが存在する | ドキュメントを取得する | `id` / `topicId` / `title` / `body` / `latestRevision` / `version` / `createdAt` / `updatedAt` が返る（`version` は人間 UI の編集開始時 `expectedVersion` に使う） | |
+| active ドキュメントが存在する | ドキュメントを取得する | `id` / `topicId` / `title` / `body` / `latestRevision` / `version` / `createdAt` / `updatedAt` / `lastRevision`（最新リビジョンの更新者・日時・変更理由）が返る（`version` は人間 UI の編集開始時 `expectedVersion` に使う） | |
 | 本文が空文字の active ドキュメントが存在する | 取得する | `body: ""` で正常に返る（境界値: 空本文は正当な状態） | |
 | 出典メモ付きの active ドキュメントが存在する | 取得する | 出典メモ一覧は含まれない（人間 UI は `listDocumentSourceMemos` を併用する） | |
 | ドキュメントが存在しない ID | 取得する | `NotFoundError` | |

@@ -265,9 +265,10 @@ ConflictView（警告表示用）:
 |---|---|
 | memoId | string |
 | latestRevisionNumber | number |
+| memo | { body: string; postedAt: Date; isTrashed: boolean }（現在の本文・投稿日時・ゴミ箱内かどうか。P-05 の上部に表示する。P-05 は `isTrashed` が真なら対象なしとして扱う） |
 | revisions | { revisionNumber: number; actor: ActorView; createdAt: Date }[]（revisionNumber 昇順） |
 
-- 一覧は「誰が・いつ」のみで本文を含めない。本文が要るのは差分表示（diffMemoRevisions）とロールバック確認であり、それぞれのユースケースで取得する
+- `revisions` は「誰が・いつ」のみで本文を含めない。本文が要るのは差分表示（diffMemoRevisions）とロールバック確認であり、それぞれのユースケースで取得する
 - リビジョンが 1 件のみの場合に差分・ロールバック操作を出さない制御は presentation の責務
 
 #### 処理フロー

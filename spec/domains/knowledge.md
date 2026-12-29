@@ -420,7 +420,7 @@ export interface TopicRepository {
   /**
    * 指定 ID 群のトピックをサマリで一括取得する（表示用の名前解決。読み取り射影の規約は
    * domains/index.md「読み取り射影（サマリ）」）。
-   * 検索結果（人間 UI）の「所属トピック名」表示と getTopicName（P-08 / P-09）が、
+   * 検索結果（人間 UI）の「所属トピック名」表示が、
    * 結果件数分の N+1 照会にならず 1 クエリで成立する。
    * ゴミ箱内・存在しない（ハードデリート済み）ID は結果に含めない。
    * description も OCC トークンも読まないので、書き込みには接続できない。
@@ -591,7 +591,6 @@ knowledge ドメインの application 層:
 - `diffDocumentRevisions` ★ — 二点のリビジョンの全文 + メタデータを返す（差分の計算・整形は presentation の責務。memo の `diffMemoRevisions` と同じ分割）
 - `listDocumentSourceMemos` ★ — ドキュメントの「元になったメモ」一覧（IncludingTrashed 読み取りで「削除済み」表示を組み立てる人間 UI 向けの読み取り）
 - `listDocumentsReferencingMemo` ★ — メモの「→ ドキュメントX」導線（同上。人間 UI 向けの読み取り）
-- `getTopicName` ★ — トピック名 1 個の解決（P-08 のドキュメント画面ヘッダ・P-09 の新規作成画面の戻りリンク。`TopicRepository.listSummariesByIds` の射影読み 1 本で、description も配下ドキュメントも読まない。★ なのは AI 操作を増やさないためであり、トピック名を秘匿するためではない — AI は `listTopics` の本体で同じ名前を既に取れる）
 
 ★ の付かないユースケースは、AI 側の入口（MCP / REST / bot）から AI 操作の本体として呼ばれる。AI に許された操作の集合は domains/identity.md「AiOperationCatalog」が、名前から本体への対応は [usecases/ai-operations.md](../usecases/ai-operations.md) が定める。★ 付きは AI 側の入口に配線しない（domains/index.md「権限の非対称性」）。
 

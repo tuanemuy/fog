@@ -26,7 +26,7 @@
 | createTopic | 両方（UI / AI 操作の本体） | S-DT-01, S-AI-06 |
 | updateTopic | 両方（UI / AI 操作の本体） | S-DT-03, S-AI-06 |
 | listTopics | 両方（UI / AI 操作の本体） | S-DT-02, S-AI-02 |
-| getTopic | 人間 UI ★ | S-DT-02 |
+| getTopic | 人間 UI ★ | S-DT-02, S-DT-04, S-DT-05 |
 | trashTopic | 両方（UI / AI 操作の本体） | S-DT-09, S-AI-05 |
 | createDocument | 両方（UI / AI 操作の本体） | S-DT-04, S-AI-03 |
 | editDocument | 人間 UI ★ | S-DT-05 |
@@ -34,7 +34,6 @@
 | rollbackDocument | 人間 UI ★ | S-DT-06 |
 | trashDocument | 両方（UI / AI 操作の本体） | S-DT-08, S-AI-05 |
 | getDocument | 両方（UI / AI 操作の本体） | S-DT-05, S-AI-02 |
-| getTopicName | 人間 UI ★ | S-DT-04, S-DT-05 |
 | listDocumentRevisions | 人間 UI ★ | S-DT-06 |
 | diffDocumentRevisions | 人間 UI ★ | S-DT-06 |
 | listDocumentSourceMemos | 人間 UI ★ | S-DT-05, S-DT-07 |
@@ -203,8 +202,11 @@
 | フィールド | 型 |
 |---|---|
 | `topic` | `TopicView`（`id` / `name` / `description` / `status: "active" \| "archived"` / `version` / `createdAt` / `updatedAt`） |
-| `documents` | `readonly { id: string; title: string; updatedAt: Date }[]` |
+| `documents` | `readonly { id: string; title: string; updatedAt: Date; sourceMemoCount: number }[]`（`updatedAt` の降順。`sourceMemoCount` は出典リンクの件数で、ソフトデリート済みのメモを含む） |
 | `relatedMemos` | `readonly RelatedMemoView[]` |
+| `lastUpdate` | `{ documentId: string; revision: DocumentRevisionMetaView } \| null`（最後に更新されたドキュメントの最新リビジョンの更新者・日時・変更理由。配下ドキュメントが 0 件なら `null`） |
+
+`sourceMemoCount` と `lastUpdate` は人間 UI の表示用で、listTopics と AI 操作の出力には含めない。
 
 `RelatedMemoView`
 
@@ -222,7 +224,8 @@
 3. `DocumentRepository.listActiveSummariesByTopic(topicId)` で配下 active ドキュメントの射影を取得する
 4. 配下ドキュメント ID 群を `DocumentRepository.listSourceLinksByDocuments(documentIds)` に渡し、出典リンクを 1 クエリで一括逆引きする（N+1 にしない）
 5. リンクの `memoId` を重複除去し、`MemoRepository.listByIdsIncludingTrashed(memoIds)` で本文・投稿日時・削除状態を取得する。ハードデリート済みメモは結果に含まれない = 表示されない（ADR-003）
-6. ビューに射影して返す（配下ドキュメント 0 件・関連メモ 0 件は空配列）
+6. 先頭のドキュメントの最新リビジョンのメタデータを取得し、`lastUpdate` にする
+7. ビューに射影して返す（配下ドキュメント 0 件・関連メモ 0 件は空配列）
 
 ### エラーケース
 
@@ -566,62 +569,20 @@ AI からの編集（S-AI-04）。入力は判別可能ユニオン `{ mode: "pa
 | `latestRevision` | `number` |
 | `version` | `number`（人間 UI の編集開始時 `expectedVersion` に使う） |
 | `createdAt` / `updatedAt` | `Date` |
+| `lastRevision` | `DocumentRevisionMetaView`（最新リビジョンの更新者・日時・変更理由。人間 UI の表示用で、AI 操作の出力には含めない） |
 
 ### 処理フロー
 
 1. `DocumentId.create(input.documentId)` で検索キーを構築する
 2. `DocumentRepository.findById(documentId)`（active のみ）。`null` なら `NotFoundError`
-3. ドキュメントのビューを返す
+3. 最新リビジョンのメタデータを取得する
+4. ドキュメントのビューを返す
 
 ### エラーケース
 
 | 条件 | エラー |
 |---|---|
 | ドキュメントが不存在・ゴミ箱内・他ユーザー所有 | `NotFoundError` |
-
-## getTopicName ★
-
-### 概要
-
-トピック名 1 個の解決。ドキュメント画面（P-08）のヘッダにある所属トピックへのリンクと、新規ドキュメント作成画面（P-09）の戻りリンクが描く唯一の値である。読みは `TopicRepository.listSummariesByIds` の射影 1 本で、`description` も配下ドキュメントも関連メモも読まない。P-09 では「トピックが実在すること」の確認そのものでもある（不在なら `NotFoundError` が返り、画面が「トピックが見つかりませんでした」になる）。
-
-**★ の理由は AI 操作を増やさないことであって、トピック名の秘匿ではない。** AI は listTopics（AI 操作の本体）で全トピックの名前を既に取得できるので、本ユースケースが隠している情報は 1 つも無い。AI に許された操作の集合は requirements 4.5 に従う AI 操作の目録（domains/identity.md「AiOperationCatalog」）であり、本ユースケースを AI 操作にするとその集合が広がる — ★ はそれを避けるための決定である。
-
-**★ を担保するのは AI 側の入口が本ユースケースを配線しないことであり、`actor` を持たない入力型はそこまでを押さえない。** 入力に `actor` が無いことは「誰が呼んだかで分岐しない」ことしか言っておらず、呼べないことは言っていない（共通事項の二層のうち、配線分離のほうだけが効く）。
-
-公開面: 人間 UI ★。
-
-### 入力DTO
-
-`GetTopicNameInput`
-
-| フィールド | 型 | 必須 | バリデーション |
-|---|---|---|---|
-| `userId` | `string` | 必須 | |
-| `topicId` | `string` | 必須 | `TopicId.create` で検証 |
-
-### 出力DTO
-
-`GetTopicNameOutput`
-
-| フィールド | 型 |
-|---|---|
-| `topicId` | `string` |
-| `name` | `string` |
-
-`description` / `status` / `version` / `createdAt` / `updatedAt` は含めない（射影読みが選択していない）。
-
-### 処理フロー
-
-1. `TopicId.create(input.topicId)` で検索キーを構築する
-2. `TopicRepository.listSummariesByIds([topicId])`（ゴミ箱外のみ）。結果が空なら `NotFoundError`
-3. `{ topicId, name }` を返す
-
-### エラーケース
-
-| 条件 | エラー |
-|---|---|
-| トピックが不存在・ゴミ箱内・他ユーザー所有 | `NotFoundError` |
 
 ## listDocumentRevisions ★
 

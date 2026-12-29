@@ -31,6 +31,7 @@ trash ドメインのユースケース定義。上流: [domains/trash.md](../do
 |---|---|
 | items | TrashItemView[] |
 | totalCount | number（ゴミ箱の総件数。「空にする」確認の件数表示にも用いる） |
+| retentionDays | number（利用者の現在の保持期間。未設定なら既定値。各項目の `expiresAt` には使わない） |
 | page / limit | number |
 
 TrashItemView（`kind` による直和）:
@@ -42,25 +43,59 @@ TrashItemView（`kind` による直和）:
 | excerpt | string（memo のみ。本文の先頭抜粋） |
 | title | string（document のみ） |
 | topicId | string（document のみ。削除時点の所属トピック） |
+| topic | `{ state: "live" \| "trashed"; name: string } \| { state: "gone" }`（document のみ。所属していたトピックの現在の状態。`gone` は完全に削除済み） |
 | deletedWithTopic | boolean（document のみ。セット削除フラグ。S-TR-01 のセット関係表示に使う） |
 | name | string（topic のみ） |
 | setDocumentIds | string[]（topic のみ。セット削除された配下ドキュメント ID 群） |
+| firstSetDocumentTitle | string \| null（topic のみ。`setDocumentIds` の先頭のタイトル。0 件なら null） |
 | trashedAt | Date |
 | expiresAt | Date（保存済みの `purgeAfter` をそのまま載せる。保持期間を変更したときは一括再計算で `purgeAfter` 自体が更新される） |
 
 ### 処理フロー
 
 1. `UserId.create(input.userId)` で VO を構築し、対象のユーザー単位 Durable Object を選ぶ
-2. `TrashQueryPort.listTrashItems(pagination)` で `TrashItem` のページを取得する（削除日時の降順。`expiresAt` は保存済みの `purgeAfter` がそのまま載る）
-3. `PaginationResult` を view に射影して返す。0 件は空配列（S-TR-01 エッジケース「ゴミ箱が空」の表示は UI の責務）
+2. `TrashQueryPort.listTrashItems(pagination)` で `TrashItem` のページを取得する（削除日時の降順。同時に削除されたトピックと配下ドキュメントはトピックを先にする。`expiresAt` は保存済みの `purgeAfter` がそのまま載る）
+3. document 項目の所属トピックを `TopicRepository.findByIdIncludingTrashed` で、topic 項目の先頭のセット文書を `TrashQueryPort.findTrashItem` で解決し、保持期間を `UserSettingsRepository.find` で読む（行が無ければ既定値）
+4. `PaginationResult` を view に射影して返す。0 件は空配列（S-TR-01 エッジケース「ゴミ箱が空」の表示は UI の責務）
 
-**ユーザーの実在確認は行わない。** 保持日数を読まなくなったので `UserSettingsRepository` を経由せず、フローは Durable Object の選択と `TrashQueryPort` だけになる（共通事項「保持日数が必要になるのは `purgeAfter` を算出・再計算するときだけ」）。未初期化の Durable Object は空のゴミ箱として振る舞い、`listTrashItems` は 0 件を返す。
+**ユーザーの実在確認は行わない。** 保持期間は表示のためだけに読み、各項目の期限の算出には使わない。未初期化の Durable Object は空のゴミ箱として振る舞い、`listTrashItems` は 0 件、`retentionDays` は既定値を返す。
 
 ### エラーケース
 
 | 条件 | 種類 |
 |---|---|
 | page / limit が範囲外 | バリデーションエラー |
+| DB 障害 | SystemError(DatabaseError) |
+
+## getTrashItem ★
+
+### 概要
+
+ゴミ箱内の 1 件を取得する。削除済みのドキュメントの履歴（P-10）を開いたときに、所属トピックを開けるかどうかを知るために使う。
+
+### 入力DTO
+
+| フィールド | 型 | 必須 | バリデーション |
+|---|---|---|---|
+| userId | string | 必須 | セッション由来。`UserId.create` で VO 構築 |
+| kind | "memo" \| "document" \| "topic" | 必須 | |
+| id | string | 必須 | 種別ごとの ID 値オブジェクトで検証 |
+
+### 出力DTO
+
+listTrash の `TrashItemView`。
+
+### 処理フロー
+
+1. `UserId.create(input.userId)` で対象のユーザー単位 Durable Object を選び、`kind` と `id` から参照を構築する
+2. `TrashQueryPort.findTrashItem(ref)` で取得する。`null` なら `NotFoundError(TRASH_ITEM_NOT_FOUND)`
+3. listTrash と同じ射影で返す
+
+### エラーケース
+
+| 条件 | 種類 |
+|---|---|
+| ゴミ箱に無い（ゴミ箱の外・不存在・他ユーザー所有） | `NotFoundError(TRASH_ITEM_NOT_FOUND)` |
 | DB 障害 | SystemError(DatabaseError) |
 
 ## restoreMemo ★

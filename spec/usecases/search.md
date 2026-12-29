@@ -56,7 +56,9 @@
 |---|---|
 | type | `"document"` |
 | id | `string`（DocumentId） |
-| snippet | `string`（原文の抜粋。全文は返さない） |
+| title | `string`（ドキュメントのタイトル。P-11 の表示用で、AI 操作の出力には写さない） |
+| snippet | `string`（原文の抜粋。タイトルと本文を合わせたものから取る。全文は返さない） |
+| bodySnippet | `string`（本文だけの抜粋。タイトルの下に出す。本文が空なら空文字。P-11 の表示用で、AI 操作の出力には写さない） |
 | timestamp | `Date`（ドキュメントの最終更新日時） |
 | topicId | `string`（所属トピック。ドキュメントは必ずトピックに属する） |
 | topicName | `string`（所属トピックの名前。人間 UI の表示用で、AI 操作の出力には写さない（usecases/ai-operations.md「AI 操作の出力」）。下記「所属トピック名の解決」参照） |

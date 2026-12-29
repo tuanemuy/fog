@@ -567,7 +567,6 @@
 | updateTopic | 並行更新のConflictError | 対象外 | 保存ボタン押下と他者更新のミリ秒単位の競合であり、UI操作での意図的再現は不能 |
 | listTopics | （固有エラーなし） | TC-03, TC-28 | 0件は空状態表示で検証 |
 | getTopic | トピックが不存在・ゴミ箱内（NotFoundError） | TC-31 | |
-| getTopicName | トピックが不存在・ゴミ箱内（NotFoundError） | 対象外 | 名前解決の呼び出し元はP-08 / P-09で、UIから不正なトピックを指定できない。表示の確認はTC-31と同型の直URLアクセス（`/topics/{ゴミ箱内 または 存在しないID}/documents/new`）で行う |
 | trashTopic | トピックが不存在・ゴミ箱内（NotFoundError） | 対象外 | ゴミ箱内トピックはP-06に表示されず、UIから削除操作に到達できない |
 | trashTopic | 並行更新のConflictError | 対象外 | UI操作での意図的再現は不能 |
 | createDocument | タイトルが空 | TC-22 | |
