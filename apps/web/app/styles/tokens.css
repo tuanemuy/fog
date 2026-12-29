@@ -48,7 +48,7 @@
   --text-label: 0.9963rem;
   --leading-label: 1.25rem;
   --text-field: 1rem;
-  --leading-field: 1.4rem;
+  --leading-field: 1.3125rem;
   --text-lead: 1.0625rem;
   --leading-lead: 1.8125rem;
   --text-section: 1.2263rem;
@@ -122,9 +122,9 @@
   --pad-btn-sm: 0.65rem 1.125rem;
   --pad-btn-pill: 0.71875rem 1.125rem;
   --pad-chip: 0.5625rem 1rem;
-  --pad-input: 0.925rem 0.875rem;
+  --pad-input: 0.953125rem 0.875rem;
   --pad-setting: 0.6875rem 1.1875rem 0.6875rem 0.8125rem;
-  --pad-search: 0.95rem 1rem;
+  --pad-search: 0.990625rem 1rem;
   --pad-dock: 0.09rem 0.3125rem;
   --pad-result: 1.125rem 1.125rem 1.4375rem;
 }

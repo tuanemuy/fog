@@ -476,6 +476,11 @@ describe("choosing where a document without its topic goes", () => {
     const { sheet } = await open();
     await choose(sheet, /トピックを作成/);
     const field = nameField(sheet);
+    // The white card is the field: the focus is drawn at its edge, once.
+    expect(field.closest("[data-card]")?.className).toContain(
+      "inset-ring-dock",
+    );
+    expect(field.className).not.toContain("focus-visible:");
     fireEvent.change(field, { target: { value: "　 " } });
     confirm(sheet, "作成して復元");
     expect(within(sheet).getByText("名前を入力してください")).toBeTruthy();

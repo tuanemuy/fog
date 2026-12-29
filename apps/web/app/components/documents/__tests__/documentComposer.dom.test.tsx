@@ -112,6 +112,13 @@ describe("DocumentComposer: the form", () => {
     expect(screen.queryByLabelText(/変更理由/)).toBeNull();
   });
 
+  it("draws the body's focus at the edge of its white sheet, as a field's", async () => {
+    const { body } = await draw();
+    expect(body.parentElement?.className).toContain("inset-ring-dock");
+    expect(body.parentElement?.className).not.toContain("outline-focus");
+    expect(body.classList.contains("outline-none")).toBe(true);
+  });
+
   it("says that the title is missing once the body is being written, and posts nothing until it is there", async () => {
     const { form, title, body, submits } = await draw();
     fireEvent.change(body, { target: { value: "本文のみ" } });

@@ -1,12 +1,12 @@
 import type { ChangeEvent, FormEvent, KeyboardEvent, Ref } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
+import { FIELD_AROUND_CLASS } from "@/components/ui/TextField/styles";
 
 /** The ceiling a keyword is typed against, the same wherever one is typed. */
 const KEYWORD_MAX = 500;
 
-const BOX_CLASS =
-  "flex items-center gap-md rounded-control bg-surface p-(--pad-search) has-[input:focus-visible]:inset-ring-(length:--border-field) has-[input:focus-visible]:inset-ring-dock has-[input:focus-visible]:outline-hidden";
+const BOX_CLASS = `flex items-center gap-md rounded-control bg-surface p-(--pad-search) ${FIELD_AROUND_CLASS}`;
 
 const INPUT_CLASS =
   "min-w-[0] flex-1 bg-transparent font-base text-field font-medium text-ink outline-none placeholder:text-muted";

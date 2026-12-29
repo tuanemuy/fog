@@ -81,10 +81,8 @@ describe("TextField", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "8文字以上で入力してください",
     );
-    // Red only while the focus is elsewhere: the two lines never meet.
-    expect(
-      input.classList.contains("aria-invalid:not-focus-visible:outline-urgent"),
-    ).toBe(true);
+    // The words are red and the field is not: its one line is the focus's.
+    expect(input.className).not.toMatch(/aria-invalid:|urgent/);
     expect(input.classList.contains("focus-visible:inset-ring-dock")).toBe(
       true,
     );

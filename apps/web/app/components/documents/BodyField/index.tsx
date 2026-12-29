@@ -2,6 +2,7 @@
 
 import { useId, useRef } from "react";
 import { flushSync } from "react-dom";
+import { FIELD_AROUND_CLASS } from "@/components/ui/TextField/styles";
 import { applyBodyFormat, type BodyFormat } from "../format";
 
 const FORMATS: ReadonlyArray<
@@ -41,7 +42,7 @@ export function BodyField({
   };
 
   return (
-    <div className="rounded-lg bg-surface p-xl has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus">
+    <div className={`rounded-lg bg-surface p-xl ${FIELD_AROUND_CLASS}`}>
       <div className="flex flex-wrap items-center justify-between gap-md border-b border-line pb-lg">
         <label htmlFor={id} className="text-label font-medium">
           本文

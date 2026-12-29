@@ -3,13 +3,23 @@
 import { createLink } from "@tanstack/react-router";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { FIELD_AROUND_CLASS } from "@/components/ui/TextField/styles";
 
 const CARD_CLASS = "rounded-lg bg-surface font-base";
 
-/** A white card on the canvas: a notice, a panel of the right rail, a list. */
-export function Card({ children }: Readonly<{ children: ReactNode }>) {
+/**
+ * A white card on the canvas: a notice, a panel of the right rail, a list. As a
+ * `field` it is the box of the one input in it, and has that input's focus.
+ */
+export function Card({
+  field = false,
+  children,
+}: Readonly<{ field?: boolean; children: ReactNode }>) {
   return (
-    <div data-card="" className={`${CARD_CLASS} p-xl`}>
+    <div
+      data-card=""
+      className={`${CARD_CLASS} p-xl ${field ? FIELD_AROUND_CLASS : ""}`}
+    >
       {children}
     </div>
   );
