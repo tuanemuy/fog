@@ -12,7 +12,7 @@ import {
   type SearchOutcome,
   SearchResults,
 } from "@/components/search/SearchResults";
-import { SearchScreen } from "@/components/search/SearchScreen";
+import { SearchLoad, SearchScreen } from "@/components/search/SearchScreen";
 import {
   type SearchPageSearch,
   type SearchTopic,
@@ -111,8 +111,10 @@ function Route(): ReactElement {
   const key = JSON.stringify(search);
   if (!loads.has(key)) loads.set(key, answer(search));
   return (
-    <SearchScreen search={search} loadId={key}>
-      <Streamed search={search} />
+    <SearchScreen search={search}>
+      <SearchLoad keyword={search.q} loadId={key}>
+        <Streamed search={search} />
+      </SearchLoad>
     </SearchScreen>
   );
 }
@@ -201,6 +203,7 @@ describe("before a search", () => {
     fireEvent.click(screen.getByRole("button", { name: "検索語を消す" }));
     expect(await screen.findByText("言葉から探す")).toBeTruthy();
     expect(field().value).toBe("");
+    expect(globalThis.document.activeElement).toBe(field());
     expect(router.state.location.search).toEqual({ topic: "t1" });
   });
 });
@@ -283,6 +286,40 @@ describe("the results", () => {
     expect(
       screen.queryByText("別のキーワードで検索してみてください。"),
     ).toBeNull();
+  });
+
+  it("takes the focus when what asked for them left with the results before", async () => {
+    answer = answering(({ topic, q = "" }) =>
+      topic === undefined ? results(q, [MEMO]) : { kind: "topicMissing" },
+    );
+    await draw("q=朝&topic=gone");
+    const release = await screen.findByRole("link", {
+      name: "絞り込みを解除して再検索",
+    });
+    release.focus();
+    fireEvent.click(release);
+    await heading("朝");
+    await waitFor(() =>
+      expect(
+        globalThis.document.activeElement?.contains(
+          screen.getByRole("region", { name: "「朝」の検索結果" }),
+        ),
+      ).toBe(true),
+    );
+    expect(globalThis.document.activeElement).not.toBe(
+      globalThis.document.body,
+    );
+  });
+
+  it("leaves the focus in the field it was asked from", async () => {
+    await draw("q=朝");
+    await heading("朝");
+    field().focus();
+    type("昼");
+    submit();
+    await heading("昼");
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(globalThis.document.activeElement).toBe(field());
   });
 
   it("keeps what was asked when the search fails, and 再試行 loads again", async () => {

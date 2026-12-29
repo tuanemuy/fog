@@ -20,6 +20,7 @@ import { Route as AppTrashRouteImport } from './routes/_app/trash'
 import { Route as AppTopicsRouteImport } from './routes/_app/topics'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
+import { Route as AppSearchIndexRouteImport } from './routes/_app/search.index'
 import { Route as AppTopicsTopicIdRouteImport } from './routes/_app/topics_.$topicId'
 import { Route as AppSettingsRetentionRouteImport } from './routes/_app/settings_.retention'
 import { Route as AppSettingsPasswordRouteImport } from './routes/_app/settings_.password'
@@ -85,6 +86,11 @@ const AppSearchRoute = AppSearchRouteImport.update({
   id: '/search',
   path: '/search',
   getParentRoute: () => AppRoute,
+} as any)
+const AppSearchIndexRoute = AppSearchIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSearchRoute,
 } as any)
 const AppTopicsTopicIdRoute = AppTopicsTopicIdRouteImport.update({
   id: '/topics_/$topicId',
@@ -159,7 +165,7 @@ const AppTopicsTopicIdDocumentsNewRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
-  '/search': typeof AppSearchRoute
+  '/search': typeof AppSearchRouteWithChildren
   '/settings': typeof AppSettingsRoute
   '/topics': typeof AppTopicsRoute
   '/trash': typeof AppTrashRoute
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/settings/password': typeof AppSettingsPasswordRoute
   '/settings/retention': typeof AppSettingsRetentionRoute
   '/topics/$topicId': typeof AppTopicsTopicIdRoute
+  '/search/': typeof AppSearchIndexRoute
   '/documents/$documentId/edit': typeof AppDocumentsDocumentIdEditRoute
   '/documents/$documentId/history': typeof AppDocumentsDocumentIdHistoryRoute
   '/memos/$memoId/history': typeof AppMemosMemoIdHistoryRoute
@@ -182,7 +189,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
-  '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/topics': typeof AppTopicsRoute
   '/trash': typeof AppTrashRoute
@@ -196,6 +202,7 @@ export interface FileRoutesByTo {
   '/settings/password': typeof AppSettingsPasswordRoute
   '/settings/retention': typeof AppSettingsRetentionRoute
   '/topics/$topicId': typeof AppTopicsTopicIdRoute
+  '/search': typeof AppSearchIndexRoute
   '/documents/$documentId/edit': typeof AppDocumentsDocumentIdEditRoute
   '/documents/$documentId/history': typeof AppDocumentsDocumentIdHistoryRoute
   '/memos/$memoId/history': typeof AppMemosMemoIdHistoryRoute
@@ -207,7 +214,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
-  '/_app/search': typeof AppSearchRoute
+  '/_app/search': typeof AppSearchRouteWithChildren
   '/_app/settings': typeof AppSettingsRoute
   '/_app/topics': typeof AppTopicsRoute
   '/_app/trash': typeof AppTrashRoute
@@ -223,6 +230,7 @@ export interface FileRoutesById {
   '/_app/settings_/password': typeof AppSettingsPasswordRoute
   '/_app/settings_/retention': typeof AppSettingsRetentionRoute
   '/_app/topics_/$topicId': typeof AppTopicsTopicIdRoute
+  '/_app/search/': typeof AppSearchIndexRoute
   '/_app/documents_/$documentId_/edit': typeof AppDocumentsDocumentIdEditRoute
   '/_app/documents_/$documentId_/history': typeof AppDocumentsDocumentIdHistoryRoute
   '/_app/memos_/$memoId/history': typeof AppMemosMemoIdHistoryRoute
@@ -248,6 +256,7 @@ export interface FileRouteTypes {
     | '/settings/password'
     | '/settings/retention'
     | '/topics/$topicId'
+    | '/search/'
     | '/documents/$documentId/edit'
     | '/documents/$documentId/history'
     | '/memos/$memoId/history'
@@ -257,7 +266,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/search'
     | '/settings'
     | '/topics'
     | '/trash'
@@ -271,6 +279,7 @@ export interface FileRouteTypes {
     | '/settings/password'
     | '/settings/retention'
     | '/topics/$topicId'
+    | '/search'
     | '/documents/$documentId/edit'
     | '/documents/$documentId/history'
     | '/memos/$memoId/history'
@@ -297,6 +306,7 @@ export interface FileRouteTypes {
     | '/_app/settings_/password'
     | '/_app/settings_/retention'
     | '/_app/topics_/$topicId'
+    | '/_app/search/'
     | '/_app/documents_/$documentId_/edit'
     | '/_app/documents_/$documentId_/history'
     | '/_app/memos_/$memoId/history'
@@ -388,6 +398,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/search'
       preLoaderRoute: typeof AppSearchRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_app/search/': {
+      id: '/_app/search/'
+      path: '/'
+      fullPath: '/search/'
+      preLoaderRoute: typeof AppSearchIndexRouteImport
+      parentRoute: typeof AppSearchRoute
     }
     '/_app/topics_/$topicId': {
       id: '/_app/topics_/$topicId'
@@ -483,8 +500,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppSearchRouteChildren {
+  AppSearchIndexRoute: typeof AppSearchIndexRoute
+}
+
+const AppSearchRouteChildren: AppSearchRouteChildren = {
+  AppSearchIndexRoute: AppSearchIndexRoute,
+}
+
+const AppSearchRouteWithChildren = AppSearchRoute._addFileChildren(
+  AppSearchRouteChildren,
+)
+
 interface AppRouteChildren {
-  AppSearchRoute: typeof AppSearchRoute
+  AppSearchRoute: typeof AppSearchRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRoute
   AppTopicsRoute: typeof AppTopicsRoute
   AppTrashRoute: typeof AppTrashRoute
@@ -503,7 +532,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppSearchRoute: AppSearchRoute,
+  AppSearchRoute: AppSearchRouteWithChildren,
   AppSettingsRoute: AppSettingsRoute,
   AppTopicsRoute: AppTopicsRoute,
   AppTrashRoute: AppTrashRoute,

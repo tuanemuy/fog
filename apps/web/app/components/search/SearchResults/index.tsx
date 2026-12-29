@@ -6,11 +6,10 @@ import type {
 } from "@repo/core/application/search/view";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, useTransition } from "react";
-import { Button } from "@/components/ui/Button";
+import { useRef, useState, useTransition } from "react";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { LoadingRow } from "@/components/ui/LoadingRow";
+import { LoadMore } from "@/components/ui/LoadMore";
 import { ResultCard } from "@/components/ui/ResultCard";
 import { useToday } from "@/components/ui/Today";
 import { toDisplayError } from "@/presentation/errorDisplay";
@@ -117,6 +116,7 @@ function Results({
   const [nextCursor, setNextCursor] = useState(firstPage.nextCursor);
   const [failure, setFailure] = useState<MoreFailure | null>(null);
   const [loading, startLoading] = useTransition();
+  const list = useRef<HTMLOListElement>(null);
 
   // The failure is cleared outside the transition so that the retry gives way
   // to the spinner at once.
@@ -150,7 +150,7 @@ function Results({
 
   return (
     <ResultsSection keyword={keyword}>
-      <ol className="flex flex-col gap-md">
+      <ol ref={list} className="flex flex-col gap-md">
         {items.map((item) => (
           <li
             key={`${item.type}:${item.id}`}
@@ -165,28 +165,33 @@ function Results({
           </li>
         ))}
       </ol>
-      {nextCursor === null ? null : loading ? (
-        <LoadingRow label="読み込み中…" />
-      ) : failure === "expired" ? (
-        <InlineAlert
-          retry={{
-            label: "もう一度検索",
-            onRetry: () => void router.invalidate(),
-          }}
-        >
-          続きを表示するには、もう一度検索してください。
-        </InlineAlert>
-      ) : failure === "failed" ? (
-        <InlineAlert
-          retry={{ label: "再試行", onRetry: () => loadMore(nextCursor) }}
-        >
-          続きを読み込めませんでした。
-        </InlineAlert>
-      ) : (
-        <Button variant="secondary" onClick={() => loadMore(nextCursor)}>
-          さらに表示
-        </Button>
-      )}
+      <LoadMore
+        list={list}
+        status={
+          loading
+            ? "loading"
+            : nextCursor === null
+              ? "done"
+              : failure === null
+                ? "idle"
+                : "failed"
+        }
+        onLoad={() => {
+          if (nextCursor !== null) loadMore(nextCursor);
+        }}
+        instead={
+          failure === "expired" ? (
+            <InlineAlert
+              retry={{
+                label: "もう一度検索",
+                onRetry: () => void router.invalidate(),
+              }}
+            >
+              続きを表示するには、もう一度検索してください。
+            </InlineAlert>
+          ) : undefined
+        }
+      />
     </ResultsSection>
   );
 }

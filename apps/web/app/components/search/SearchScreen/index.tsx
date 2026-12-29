@@ -4,11 +4,13 @@ import { CatchBoundary, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
+  type RefObject,
   Suspense,
   useCallback,
   useContext,
   useEffect,
   useId,
+  useRef,
   useState,
 } from "react";
 import { BackButton } from "@/components/layout/PageHeader";
@@ -20,7 +22,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { ResultCard } from "@/components/ui/ResultCard";
 import { SearchField } from "@/components/ui/SearchField";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-import { SkeletonRows } from "@/components/ui/SkeletonCards";
+import { ResultsSkeleton } from "../ResultsSkeleton";
 import {
   compactSearch,
   type SearchPageSearch,
@@ -31,6 +33,9 @@ import { TopicFilterSheet } from "../TopicFilterSheet";
 type OfferTopics = (topics: readonly SearchTopic[]) => void;
 
 const OfferTopicsContext = createContext<OfferTopics | null>(null);
+
+const ResultsPlaceContext =
+  createContext<RefObject<HTMLDivElement | null> | null>(null);
 
 /**
  * Hands the topics that came with the results to the filter above them, which
@@ -44,9 +49,7 @@ export function useOfferedTopics(topics: readonly SearchTopic[]): void {
 
 export type SearchScreenProps = Readonly<{
   search: SearchPageSearch;
-  /** Tells one load from the next, so that every load starts from its skeleton. */
-  loadId: string;
-  /** What the load streams in: `SearchFeed`. */
+  /** Where the results stand: `SearchLoad`, or `SearchWaiting` before it. */
   children: ReactNode;
 }>;
 
@@ -56,11 +59,12 @@ export type SearchScreenProps = Readonly<{
  * the field and the filter stay as they are; only the results wait, fail and
  * change. A blank keyword never searches (S-SE-01).
  */
-export function SearchScreen({ search, loadId, children }: SearchScreenProps) {
+export function SearchScreen({ search, children }: SearchScreenProps) {
   const navigate = useNavigate();
   const [topics, setTopics] = useState<readonly SearchTopic[]>([]);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [choosing, setChoosing] = useState(false);
+  const results = useRef<HTMLDivElement>(null);
   // Stable, because the results call it from an effect.
   const offerTopics = useCallback<OfferTopics>((offered) => {
     setTopics(offered);
@@ -75,7 +79,7 @@ export function SearchScreen({ search, loadId, children }: SearchScreenProps) {
     void navigate({ to: "/search", search: compactSearch(next) });
 
   return (
-    <div className="flex flex-col gap-md font-base">
+    <div className="flex flex-col gap-md font-base lg:-mt-sm">
       <HeaderTakeover>
         <span className="flex lg:hidden">
           <BackButton to="/" />
@@ -104,15 +108,11 @@ export function SearchScreen({ search, loadId, children }: SearchScreenProps) {
         onChoose={() => setChoosing(true)}
       />
       <OfferTopicsContext.Provider value={offerTopics}>
-        <CatchBoundary
-          key={loadId}
-          getResetKey={() => loadId}
-          errorComponent={SearchFailed}
-        >
-          <Suspense fallback={<Waiting keyword={search.q} />}>
+        <ResultsPlaceContext.Provider value={results}>
+          <div ref={results} tabIndex={-1} className="outline-none">
             {children}
-          </Suspense>
-        </CatchBoundary>
+          </div>
+        </ResultsPlaceContext.Provider>
       </OfferTopicsContext.Provider>
       {choosing ? (
         <TopicFilterSheet
@@ -129,6 +129,39 @@ export function SearchScreen({ search, loadId, children }: SearchScreenProps) {
   );
 }
 
+export type SearchLoadProps = Readonly<{
+  keyword: string | undefined;
+  /** Tells one load from the next, so that every load starts from its skeleton. */
+  loadId: string;
+  /** What the load streams in: `SearchFeed`. */
+  children: ReactNode;
+}>;
+
+/** One load of the results: waiting, failed, or there. */
+export function SearchLoad({ keyword, loadId, children }: SearchLoadProps) {
+  const place = useContext(ResultsPlaceContext);
+  // What asked for this load may have left with the results it stood in.
+  const drawn = useRef(loadId);
+  useEffect(() => {
+    if (drawn.current === loadId) return;
+    drawn.current = loadId;
+    if (document.activeElement === document.body) {
+      place?.current?.focus({ preventScroll: true });
+    }
+  }, [loadId, place]);
+  return (
+    <CatchBoundary
+      key={loadId}
+      getResetKey={() => loadId}
+      errorComponent={SearchFailed}
+    >
+      <Suspense fallback={<SearchWaiting keyword={keyword} />}>
+        {children}
+      </Suspense>
+    </CatchBoundary>
+  );
+}
+
 function KeywordField({
   keyword,
   onSearch,
@@ -141,17 +174,21 @@ function KeywordField({
 }>) {
   const [value, setValue] = useState(keyword);
   const [searched, setSearched] = useState(keyword);
+  const field = useRef<HTMLInputElement>(null);
   if (searched !== keyword) {
     setSearched(keyword);
     setValue(keyword);
   }
   return (
     <SearchField
+      ref={field}
       label="メモとドキュメントを検索"
       placeholder="キーワードで検索"
       value={value}
       onChange={setValue}
       onClear={() => {
+        // The × leaves with the keyword, and would take the focus with it.
+        field.current?.focus();
         setValue("");
         onClear();
       }}
@@ -250,11 +287,14 @@ export function ResultsSection({
   );
 }
 
-function Waiting({ keyword }: Readonly<{ keyword: string | undefined }>) {
+/** The results' place until there are any. */
+export function SearchWaiting({
+  keyword,
+}: Readonly<{ keyword: string | undefined }>) {
   if (keyword === undefined) return <SearchGuide />;
   return (
     <ResultsSection keyword={keyword}>
-      <SkeletonRows />
+      <ResultsSkeleton />
     </ResultsSection>
   );
 }
