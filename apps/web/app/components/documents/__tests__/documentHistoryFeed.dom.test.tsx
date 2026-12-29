@@ -105,7 +105,7 @@ describe("DocumentHistoryFeed", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "京都、朝の散歩道" }),
     ).toBeTruthy();
-    expect(screen.getByText(/^京都の週末　·/)).toBeTruthy();
+    expect(screen.getByText(/^京都の週末 ·/)).toBeTruthy();
     expect(screen.getByRole("list", { name: "作成時の内容" })).toBeTruthy();
     expect(screen.queryByText("ドキュメントが見つかりません")).toBeNull();
     expect(loadTopic).toHaveBeenCalledWith("u1", "t1");
