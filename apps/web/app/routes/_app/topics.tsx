@@ -2,8 +2,11 @@ import { CatchBoundary, createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import { TopicCreation, TopicsHeader } from "@/components/topics/TopicCreation";
-import { Deferred } from "@/components/ui/Deferred";
+import {
+  LoadedTopics,
+  TopicsBoard,
+  TopicsHeader,
+} from "@/components/topics/TopicsBoard";
 import { RouteError } from "@/components/ui/RouteError";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { reportRouteError } from "@/presentation/errorDisplay";
@@ -29,7 +32,8 @@ export const Route = createFileRoute("/_app/topics")({
     const Topics = renderTopics().then(({ Topics }) => Topics);
     // Its reader is the screen; one that has left by then reads it no more.
     Topics.catch(() => {});
-    // Tells one load from the next: a new one clears the last one's failure.
+    // When it began, which tells one load from the next: a new one clears the
+    // last one's failure, and carries what was changed before it (`TopicsBoard`).
     return { Topics, loadId: Date.now() };
   },
   head: ({ match }) =>
@@ -41,17 +45,17 @@ export const Route = createFileRoute("/_app/topics")({
 function TopicsPage() {
   const { Topics, loadId } = Route.useLoaderData();
   return (
-    <TopicCreation>
+    <TopicsBoard loadId={loadId}>
       <CatchBoundary
         getResetKey={() => loadId}
         errorComponent={RouteError}
         onCatch={reportRouteError}
       >
         <Suspense fallback={<TopicsSkeleton />}>
-          <Deferred promise={Topics} />
+          <LoadedTopics promise={Topics} loadId={loadId} />
         </Suspense>
       </CatchBoundary>
-    </TopicCreation>
+    </TopicsBoard>
   );
 }
 

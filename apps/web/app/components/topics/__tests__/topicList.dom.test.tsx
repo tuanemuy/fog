@@ -11,8 +11,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
-import { TopicCreation } from "@/components/topics/TopicCreation";
 import { TopicList } from "@/components/topics/TopicList";
+import { TopicsBoard, TopicsLoad } from "@/components/topics/TopicsBoard";
 import { AppServerError } from "@/presentation/errorResponse";
 import { deferred, SYSTEM_ERROR, topic, topicView } from "./fixtures";
 
@@ -33,15 +33,21 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+/** When a load began that was on its way before anything was done here. */
+const LONG_AGO = 1;
+
 async function draw(topics: readonly TopicWithDocumentsView[]) {
-  let handOver: (next: readonly TopicWithDocumentsView[]) => void = () => {};
+  type Load = { topics: readonly TopicWithDocumentsView[]; loadId: number };
+  let handOver: (next: Load) => void = () => {};
   function Loaded() {
-    const [listed, setListed] = useState(topics);
-    handOver = setListed;
+    const [load, setLoad] = useState<Load>({ topics, loadId: 0 });
+    handOver = setLoad;
     return (
-      <TopicCreation>
-        <TopicList initial={{ topics: listed }} />
-      </TopicCreation>
+      <TopicsBoard loadId={load.loadId}>
+        <TopicsLoad value={load.loadId}>
+          <TopicList initial={{ topics: load.topics }} />
+        </TopicsLoad>
+      </TopicsBoard>
     );
   }
   const rendered = await renderWithRouter(withShell(<Loaded />), {
@@ -50,9 +56,11 @@ async function draw(topics: readonly TopicWithDocumentsView[]) {
   return {
     ...rendered,
     invalidate: vi.spyOn(rendered.router, "invalidate"),
-    /** What a refetch hands the list. */
-    refetch: (next: readonly TopicWithDocumentsView[]) =>
-      act(() => handOver(next)),
+    /** What a refetch hands the list: one that began now, unless told. */
+    refetch: (
+      next: readonly TopicWithDocumentsView[],
+      loadId: number = Date.now(),
+    ) => act(() => handOver({ topics: next, loadId })),
   };
 }
 
@@ -128,11 +136,13 @@ describe("TopicList: sections", () => {
     expect(screen.queryByRole("region", { name: /完了済み/ })).toBeNull();
     await renderWithRouter(
       withShell(
-        <TopicCreation>
-          <TopicList
-            initial={{ topics: [topic("b", "済み", { status: "archived" })] }}
-          />
-        </TopicCreation>,
+        <TopicsBoard loadId={0}>
+          <TopicsLoad value={0}>
+            <TopicList
+              initial={{ topics: [topic("b", "済み", { status: "archived" })] }}
+            />
+          </TopicsLoad>
+        </TopicsBoard>,
       ),
       { path: "/topics" },
     );
@@ -261,6 +271,9 @@ describe("TopicList: create", () => {
     await waitFor(() => expect(cardNames()).toEqual(["旅", "既存"]));
     refetch([topic("a", "既存 改", { version: 1 }), topic("n", "旅")]);
     expect(cardNames()).toEqual(["旅", "既存 改"]);
+    // Deleted on another screen, it is not held here by having been made here.
+    refetch([topic("a", "既存 改", { version: 1 })]);
+    expect(cardNames()).toEqual(["既存 改"]);
   });
 
   it("keeps the sheet and the draft with the failure at its head, and 再試行 posts it again", async () => {
@@ -355,9 +368,9 @@ describe("TopicList: edit", () => {
     choose("前", "トピックを編集");
     fireEvent.submit(sheet("トピックを編集").form);
     await waitFor(() => expect(cardNames()).toEqual(["後"]));
-    refetch([topic("a", "前")]);
+    refetch([topic("a", "前")], LONG_AGO);
     expect(cardNames()).toEqual(["後"]);
-    refetch([topic("a", "さらに後", { version: 2 })]);
+    refetch([topic("a", "さらに後", { version: 2 })], LONG_AGO + 1);
     expect(cardNames()).toEqual(["さらに後"]);
     // Gone from the list, it is gone here too: a save does not hold a topic.
     refetch([]);
@@ -432,8 +445,11 @@ describe("TopicList: delete", () => {
     expect(toastsShown()).toEqual(["トピックをゴミ箱に移動しました"]);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     // A refetch from before the delete must not bring it back.
-    refetch([topic("a", "消える"), topic("b", "残る")]);
+    refetch([topic("a", "消える"), topic("b", "残る")], LONG_AGO);
     expect(cardNames()).toEqual(["残る"]);
+    // One from after it knows better: it was restored on another screen.
+    refetch([topic("a", "消える"), topic("b", "残る")]);
+    expect(cardNames()).toEqual(["消える", "残る"]);
   });
 
   it("deletes the next one while the reload after the last has not settled", async () => {

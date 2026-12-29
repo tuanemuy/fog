@@ -19,8 +19,8 @@ import {
   revisionMeta,
   topicDetail,
 } from "@/components/topics/__tests__/fixtures";
-import { TopicCreation } from "@/components/topics/TopicCreation";
 import { TopicDetailFeed } from "@/components/topics/TopicDetailFeed";
+import { TopicsBoard, TopicsLoad } from "@/components/topics/TopicsBoard";
 import { TopicsFeed } from "@/components/topics/TopicsFeed";
 
 const mocks = vi.hoisted(() => ({
@@ -198,7 +198,11 @@ describe("the leaves with their subject", () => {
       topics: [{ ...topicDetail().topic, documents: [] }],
     });
     await renderWithRouter(
-      withShell(<TopicCreation>{await TopicsFeed()}</TopicCreation>),
+      withShell(
+        <TopicsBoard loadId={0}>
+          <TopicsLoad value={0}>{await TopicsFeed()}</TopicsLoad>
+        </TopicsBoard>,
+      ),
       { path: "/topics" },
     );
     expect(loader("listTopics")).toHaveBeenCalledWith("u1");
