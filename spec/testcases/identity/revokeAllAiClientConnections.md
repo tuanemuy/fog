@@ -5,7 +5,7 @@
 | 前提条件 | 操作 | 期待結果 | 実装ステータス |
 |---|---|---|---|
 | active な接続を3件保有 | すべて失効させる | 3件すべてが `status: "revoked"` になり `revokedAt` が入る。`revokedCount: 3` / `failedCount: 0` が返る | |
-| リセット完了直後で、自動失効の対象外だった古い接続（`createdAtResetVersion` が前進前の値より小さい）と、対象だった接続が混在する | リセット完了画面から「すべて失効」を実行する | 自動失効が切らなかった古い接続も含め、active な接続がすべて `revoked` になる（自動失効の射程は `createdAtResetVersion` で決まるが、この操作は射程に依らず active な全件を対象にする） | |
+| リセット完了直後で、自動失効の対象外だった古い接続（`createdAtResetVersion` が前進前の値より小さい）と、対象だった接続が混在する | リセット完了画面から「すべての接続を解除」を実行する | 自動失効が切らなかった古い接続も含め、active な接続がすべて `revoked` になる（自動失効の射程は `createdAtResetVersion` で決まるが、この操作は射程に依らず active な全件を対象にする） | |
 | active 2件と revoked 1件を保有 | すべて失効させる | active 2件だけが失効する。既に `revoked` の接続は no-op として扱い数に含めない（`revokedCount: 2`。冪等） | |
 | 接続を1件も持たない | すべて失効させる | `revokedCount: 0` / `failedCount: 0` が返る。エラーではない | |
 | active 3件のうち1件の `save` で DB 例外が発生する | すべて失効させる | 当該1件は `SystemError` を記録（logger）して次へ進み、残り2件は失効する。全体は中断せず `revokedCount: 2` / `failedCount: 1` が返る | |

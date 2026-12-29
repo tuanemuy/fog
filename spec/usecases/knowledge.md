@@ -369,10 +369,10 @@
 | フィールド | 型 |
 |---|---|
 | `currentTitle` / `currentBody` | `string`（他者編集後の現在値。突き合わせ表示用） |
-| `currentVersion` | `number`（「そのまま保存」時に `expectedVersion` として渡し直す値） |
+| `currentVersion` | `number`（「上書き保存」時に `expectedVersion` として渡し直す値） |
 | `latestRevision` | `{ revisionNumber: number; actor: { kind: "user" } \| { kind: "aiClient"; clientName: string }; changeReason: string; createdAt: Date }`（誰が・いつ・なぜ編集したか。Actor 表示名の解決込み） |
 
-- 「そのまま保存」は、UI が警告表示後にユーザー確認のうえ本ユースケースを `expectedVersion = conflict.currentVersion` で再度呼ぶことで実現する（自分の内容が最新に対する新リビジョンとして積まれる。介在した編集もリビジョン履歴に残っており失われない。S-DT-05 異常系）
+- 「上書き保存」は、UI が警告表示後にユーザー確認のうえ本ユースケースを `expectedVersion = conflict.currentVersion` で再度呼ぶことで実現する（自分の内容が最新に対する新リビジョンとして積まれる。介在した編集もリビジョン履歴に残っており失われない。S-DT-05 異常系）
 
 ### 処理フロー
 

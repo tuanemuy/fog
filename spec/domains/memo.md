@@ -131,7 +131,7 @@ export const Memo = {
   3. 異なる場合: `body` を差し替え、`latestRevisionNumber` を `RevisionNumber.next()` で +1、`version + 1`、`updatedAt = now` の次状態を作り、新リビジョン（`revisionNumber = 新しい latestRevisionNumber`、`actor`、新本文の全文スナップショット、`createdAt = now`）を生成する
   4. `postedAt` は変更しない
 - インデックス: 本文が変わった場合のみ、永続化と同一トランザクションでエントリを作り直す
-- 補足: 編集競合（人間が編集画面を開いている間に AI が編集したケース、S-TL-04）は OCC（`version`）で検出する。警告後の「そのまま保存」は、application 層が最新を読み直して本 `edit` を再適用することで新リビジョンとして積む（AI の編集も履歴に残る）
+- 補足: 編集競合（人間が編集画面を開いている間に AI が編集したケース、S-TL-04）は OCC（`version`）で検出する。警告後の「上書き保存」は、application 層が最新を読み直して本 `edit` を再適用することで新リビジョンとして積む（AI の編集も履歴に残る）
 
 ##### rollback
 

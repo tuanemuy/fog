@@ -10,7 +10,7 @@
 | active ドキュメントが存在する | 現在値と同一の `title` / `body` で保存する | `result: "unchanged"`。リビジョンは積まれず、`save` もインデックスエントリの作り直しも行われない（不変条件 5） | |
 | active ドキュメントが存在する | `title` のみ変更（`body` は同一）で保存する | 差分ありとして `result: "saved"`、新リビジョンが積まれる | |
 | active ドキュメント（`version: 5`）。編集開始後に AI クライアントが介在編集し現在 `version: 6`（エッジケース: 編集競合） | `expectedVersion: 5` で保存する | **エラーではなく正常応答** `result: "conflict"`。何も書き込まれず、`conflict.currentTitle` / `currentBody`（他者編集後の現在値）、`conflict.currentVersion: 6`、`conflict.latestRevision`（AI クライアント名・変更理由・日時を含むメタデータ）が返る（S-DT-05 異常系。警告表示用） | |
-| 上記 conflict 応答を受けて警告表示し、ユーザーが「そのまま保存」を確認した | `expectedVersion = conflict.currentVersion` で同じ内容を再度保存する | `result: "saved"`。自分の内容が最新に対する新リビジョンとして積まれ、介在した AI の編集もリビジョン履歴に残る（失われない） | |
+| 上記 conflict 応答を受けて警告表示し、ユーザーが「上書き保存」を確認した | `expectedVersion = conflict.currentVersion` で同じ内容を再度保存する | `result: "saved"`。自分の内容が最新に対する新リビジョンとして積まれ、介在した AI の編集もリビジョン履歴に残る（失われない） | |
 | active ドキュメントが存在する | `title` を空文字で保存する | `BusinessRuleError(EmptyDocumentTitle)`（空タイトル保存不可）。リビジョンは積まれない | |
 | active ドキュメントが存在する | `title` を改行入り / 201 文字で保存する | `BusinessRuleError`（`DocumentTitleMultiline` / `DocumentTitleTooLong`） | |
 | active ドキュメントが存在する | `title` をちょうど 200 文字で保存する | 正常に保存される（境界値） | |

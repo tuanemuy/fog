@@ -287,7 +287,7 @@ export const Conversation = {
   /** ツール呼び出しの遷移に伴うルートの更新（version と updatedAt を進める） */
   recordToolCallProgress: (conversation: Conversation, now: Date): Conversation;
 
-  /** 「この会話では常に許可」。足す名前の範囲は「RecordedToolName / RecordedProvider」。足さないとき・すでに含まれる名前のときは conversation をそのまま返す（version は進まない） */
+  /** 「常に許可」。足す名前の範囲は「RecordedToolName / RecordedProvider」。足さないとき・すでに含まれる名前のときは conversation をそのまま返す（version は進まない） */
   allowAlways: (conversation: Conversation, tool: RecordedToolName, now: Date): Conversation;
 
   /** 利用者の改名。いつでも上書きする */
@@ -652,7 +652,7 @@ export const ToolCallProgress = {
 - 承認待ちのツール呼び出しへの実行の要求も `replay` である（承認カードを出し直すだけで、承認モードの判定をやり直さない）
 - 承認の時点で入力が指す項目が見つからない（ゴミ箱・ハードデリート）ときは、対象の読みが AI 操作と同じ不在のエラーを投げるので、`checkObservedTarget` には至らず、AI 操作の業務エラーとして失敗する
 - まだ承認待ちになっていない（`requested`）ツール呼び出しへの承認・拒否は `notAwaitingApproval` で、ユースケースは `ConflictError("TOOL_CALL_NOT_AWAITING_APPROVAL")` にする
-- **「この会話では常に許可」は承認の選択であり、承認した AI 操作の成否に依らず会話に残る**（AI 操作が業務エラーで失敗したときも、失敗の記録と同じスコープで `allowAlways` を適用する）
+- **「常に許可」は承認の選択であり、承認した AI 操作の成否に依らず会話に残る**（AI 操作が業務エラーで失敗したときも、失敗の記録と同じスコープで `allowAlways` を適用する）
 
 ### ConversationQuota
 
@@ -1011,7 +1011,7 @@ export const ResumePoint = {
 1. 文脈が大きければ、モデルを呼ぶ前に圧縮する（下記「圧縮」）
 2. モデルを呼ぶ（`streamTurn`）。受け取った発言を記録する（`appendAssistantMessage`。`expectedVersion` は下記の直列化の規則による）。利用者が途中で停止したら、そこまでの本文を `completion: "stopped"` の発言として記録して止まる
 3. 記録した発言の `requested` のツール呼び出しを `ordinal` 順に実行する（`executeBotToolCall`。承認が要るものは承認待ちになる）。**利用者はこのあいだも停止できる。** 停止すると、まだ実行していない `requested` のツール呼び出しは実行されずに残る（実行中だった1件はサーバーで最後まで実行される）。停止のあとの末尾の状態は `ResumePoint.of` が決める（「開き直したとき」）
-4. 承認待ちが残れば、承認カードを出して止まる。承認・拒否は1件ずつで、承認待ちが1件でも残るあいだは止まったままである。承認・拒否で発言のツール呼び出しがすべて終端すれば、次の周へ進む。**「この会話では常に許可」を選ぶと、同じ会話の同じ操作の他の承認待ちも、ブラウザが続けて承認する**（承認の実行は1件ずつで、承認待ちのあいだの書き換えの照合はそれぞれに掛かる）
+4. 承認待ちが残れば、承認カードを出して止まる。承認・拒否は1件ずつで、承認待ちが1件でも残るあいだは止まったままである。承認・拒否で発言のツール呼び出しがすべて終端すれば、次の周へ進む。**「常に許可」を選ぶと、同じ会話の同じ操作の他の承認待ちも、ブラウザが続けて承認する**（承認の実行は1件ずつで、承認待ちのあいだの書き換えの照合はそれぞれに掛かる）
 5. 発言のツール呼び出しがすべて終端したら、次の周へ進む
 
 **出力の上限で切れた発言（`finished` の `maxTokens`）は、ツール呼び出しを持たず本文だけなら `complete` として記録し、利用者の番にする。ツール呼び出しを持つときは `invalidResponse` と同じに扱う（「記録できない発言」）。** `streamTurn` は途中で切れたツール呼び出しを `toolCall` として流さず、`invalidResponse` で失敗させる。要約の生成が出力の上限で切れたら、要約が長すぎて記録できない（`DigestTooLong`）のと同じに扱い（「圧縮」）、タイトルの生成が切れたら生成の失敗として扱う
@@ -1052,7 +1052,7 @@ export const ResumePoint = {
 | bot の発言（`complete`）でツール呼び出しが無い、または `stopped` | `userTurn` | 入力欄 |
 
 - 「続ける」を押すとループを再開する（`executeToolCalls` なら `requested` を実行してから、`callModel` ならそのままモデルを呼ぶ）。数は 0 から数える
-- **開き直した会話では、`alwaysAllowedTools` に入っている操作の承認待ちも自動では承認せず、承認カードを出す。** 「この会話では常に許可」による続けての承認（「1周の進み方」4）は、その選択をした画面でループが続いているあいだだけ行う
+- **開き直した会話では、`alwaysAllowedTools` に入っている操作の承認待ちも自動では承認せず、承認カードを出す。** 「常に許可」による続けての承認（「1周の進み方」4）は、その選択をした画面でループが続いているあいだだけ行う
 - 2つの画面で同じ会話の「続ける」を押した場合、先に書いた画面のあとのもう一方の書き込み（ツールの実行・発言の記録のどちらも）は、会話の `version` の照合で `ConflictError("OPTIMISTIC_LOCK_FAILURE")` になる。失敗した側は会話を読み直す
 
 ### 圧縮
@@ -1085,8 +1085,8 @@ export const ResumePoint = {
 - bot の発言の追記は、そのツール呼び出し（`requested` と、記録の時点で `failed` のもの）の記録と同じスコープで確定する
 - 利用者メッセージの編集は、巻き戻しと新しいメッセージの追記と、要約の破棄（`discardDigest` が真のとき）を同じスコープで確定する。再生成の巻き戻しも要約の破棄と同じスコープで確定する
 - 圧縮は、要約の置き換えとルートの更新を同じスコープで確定する
-- **ツールの実行（承認による実行を含む）は、AI 操作の書き込みとツール呼び出しの記録を同じスコープで確定する**（domains/index.md「AI 操作の本体と入口」）。AI 操作が業務エラーで失敗したら、そのスコープは巻き戻る。**失敗の記録は、実行のスコープが終わったあとに別のスコープで行う** — ユースケースは業務エラーを捕まえずに投げ、Durable Object の RPC 入口がそれを直列化して AI 操作の失敗として記録するものかを分類し（[usecases/bot.md](../usecases/bot.md)「ツール実行の業務エラーの記録（Durable Object の RPC 入口）」）、記録するものだけを失敗の記録（`recordToolCallFailure`）として新しいスコープで行う。2つのスコープは、あいだにほかの要求を挟まずに続けて行う。失敗の記録のスコープは `failed` と、承認で「この会話では常に許可」が選ばれていれば `allowAlways` を確定する。2つのスコープは入れ子にしない
-- **目録に無い名前と、現在の入力スキーマに合わない入力と、承認待ちのあいだの書き換えによる `failed` は、実行のスコープの中で記録する。** どれも AI 操作を呼ばずに決まり、投げずに記録するので、別のスコープを要らない。承認で「この会話では常に許可」が選ばれていれば、`allowAlways` も同じスコープで適用する
+- **ツールの実行（承認による実行を含む）は、AI 操作の書き込みとツール呼び出しの記録を同じスコープで確定する**（domains/index.md「AI 操作の本体と入口」）。AI 操作が業務エラーで失敗したら、そのスコープは巻き戻る。**失敗の記録は、実行のスコープが終わったあとに別のスコープで行う** — ユースケースは業務エラーを捕まえずに投げ、Durable Object の RPC 入口がそれを直列化して AI 操作の失敗として記録するものかを分類し（[usecases/bot.md](../usecases/bot.md)「ツール実行の業務エラーの記録（Durable Object の RPC 入口）」）、記録するものだけを失敗の記録（`recordToolCallFailure`）として新しいスコープで行う。2つのスコープは、あいだにほかの要求を挟まずに続けて行う。失敗の記録のスコープは `failed` と、承認で「常に許可」が選ばれていれば `allowAlways` を確定する。2つのスコープは入れ子にしない
+- **目録に無い名前と、現在の入力スキーマに合わない入力と、承認待ちのあいだの書き換えによる `failed` は、実行のスコープの中で記録する。** どれも AI 操作を呼ばずに決まり、投げずに記録するので、別のスコープを要らない。承認で「常に許可」が選ばれていれば、`allowAlways` も同じスコープで適用する
 
 ## ユースケース（概要）
 
@@ -1100,7 +1100,7 @@ export const ResumePoint = {
 | appendUserMessage | 利用者メッセージを足す |
 | appendAssistantMessage | bot の発言を記録し、採番したツール呼び出し ID を返す（入力スキーマに適合しない呼び出しは `failed` で記録する） |
 | executeBotToolCall | ツール呼び出しを実行する（承認が要れば `awaitingApproval` にする）。ディスパッチできるのは目録の操作だけ |
-| approveBotToolCall / rejectBotToolCall | 承認（「この会話では常に許可」を含む）・拒否 |
+| approveBotToolCall / rejectBotToolCall | 承認（「常に許可」を含む）・拒否 |
 | recordToolCallFailure | AI 操作の業務上の失敗をツール呼び出しに記録する。Durable Object の RPC 入口だけが呼び、presentation に配線しない（ブラウザから呼べない） |
 | editUserMessage / rewindConversation | 利用者メッセージの編集・再生成のための巻き戻し |
 | compactConversation | ブラウザが作った要約を会話に記録する |

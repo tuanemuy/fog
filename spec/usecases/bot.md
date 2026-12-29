@@ -396,7 +396,7 @@ export function classifyToolCallFailure(
 | conversationId | `string` | required | `ConversationId.create` |
 | expectedVersion | `number` | required | 0 以上の整数 |
 | toolCallId | `string` | required | `ToolCallId.create` |
-| alwaysAllow | `boolean` | required | 「この会話では常に許可」 |
+| alwaysAllow | `boolean` | required | この会話で同じ操作を以後も確認なしで許可するか |
 
 ### 出力DTO
 

@@ -10,7 +10,7 @@
 | active なメモが存在する | 現在と同一の本文で保存する（no-op） | `result: "unchanged"`。新リビジョンは積まれず、`version` も上がらず、インデックスエントリも作り直されない（S-TL-04「変更せずに保存」。同一本文の連続リビジョンは存在しない） | |
 | active なメモが存在する | 本文の等価判定を確認する（例: 末尾空白 1 文字だけ異なる本文で保存） | 文字列の完全一致で判定されるため `result: "saved"`（`MemoBody.equals` は完全一致） | |
 | 編集開始後に AI クライアントが同メモを編集済み（version が進んでいる） | 古い `expectedVersion` で保存する | `result: "conflict"`。**何も書き込まれない**。`memo` は他者編集後の現在状態、`conflict.currentBody` は現在本文、`conflict.currentVersion` は現在 version、`conflict.latestRevision` は `{ revisionNumber, actor: { kind: "aiClient", clientName }, createdAt }`（誰がいつ編集したかの警告表示用） | |
-| conflict 応答を受け取った | `expectedVersion = conflict.currentVersion` として同じ本文で再度保存する（「そのまま保存」） | `result: "saved"`。最新状態への再適用として新リビジョンが積まれ、AI の編集リビジョンも履歴に残る（S-TL-04） | |
+| conflict 応答を受け取った | `expectedVersion = conflict.currentVersion` として同じ本文で再度保存する（「上書き保存」） | `result: "saved"`。最新状態への再適用として新リビジョンが積まれ、AI の編集リビジョンも履歴に残る（S-TL-04） | |
 | 編集開始後に別セッションの自分が編集済み | 古い `expectedVersion` で保存する | `result: "conflict"`。`conflict.latestRevision.actor` は `{ kind: "user" }`（表示名は presentation の責務） | |
 | active なメモが存在する | `body` をちょうど 10,000 文字で保存する | `result: "saved"`（境界値: 上限ちょうどは許容） | |
 | active なメモが存在する | `body` を 10,001 文字で保存する | `BusinessRuleError(BodyTooLong)`。何も書き込まれない | |

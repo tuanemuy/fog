@@ -193,7 +193,7 @@ TimelineItemView = MemoView + 次のフィールド:
 
 #### 概要
 
-メモの本文を編集する（S-TL-04）。同一本文なら新しいリビジョンを積まない。編集開始後に他者（AI クライアント等）が編集していた場合は保存せずに警告情報を返し、ユーザーの「そのまま保存」で最新に対する再適用として新リビジョンを積む（AI の編集も履歴に残り失われない）。
+メモの本文を編集する（S-TL-04）。同一本文なら新しいリビジョンを積まない。編集開始後に他者（AI クライアント等）が編集していた場合は保存せずに警告情報を返し、ユーザーの「上書き保存」で最新に対する再適用として新リビジョンを積む（AI の編集も履歴に残り失われない）。
 
 編集競合の検出は OCC で行う: 編集開始時に UI が保持した `version`（MemoView の `version`）を `expectedVersion` として渡し、保存時点の現在 `version` と異なれば競合とみなす。
 
@@ -220,10 +220,10 @@ ConflictView（警告表示用）:
 | フィールド | 型 |
 |---|---|
 | currentBody | string（他者編集後の現在本文。突き合わせ表示用） |
-| currentVersion | number（「そのまま保存」時に `expectedVersion` として渡し直す値） |
+| currentVersion | number（「上書き保存」時に `expectedVersion` として渡し直す値） |
 | latestRevision | { revisionNumber: number; actor: ActorView; createdAt: Date }（誰がいつ編集したか） |
 
-- 「そのまま保存」は、UI が警告表示後に本ユースケースを `expectedVersion = conflict.currentVersion` で再度呼ぶことで実現する。ドメインの `Memo.edit` が最新状態に対して適用され、自分の内容が新リビジョンとして積まれる（S-TL-04。domains/memo.md「edit 補足」の再適用手順）
+- 「上書き保存」は、UI が警告表示後に本ユースケースを `expectedVersion = conflict.currentVersion` で再度呼ぶことで実現する。ドメインの `Memo.edit` が最新状態に対して適用され、自分の内容が新リビジョンとして積まれる（S-TL-04。domains/memo.md「edit 補足」の再適用手順）
 
 #### 処理フロー
 

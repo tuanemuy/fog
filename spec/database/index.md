@@ -481,7 +481,7 @@ bot の `Conversation`（集約ルート）。会話の見出しと、会話全�
 |---|---|---|
 | `id` | TEXT | PK |
 | `title` | TEXT | nullable。`NULL` は未命名。非空・改行なし・文字数の上限は VO で検証 |
-| `always_allowed_tools` | TEXT | NOT NULL。「この会話では常に許可」した AI 操作の名前の JSON 配列（空は `[]`）。書く値は書く時点の目録の書き込み・削除の名前である。目録から外れた名前の再水和での扱いは domains/bot.md「RecordedToolName / RecordedProvider」 |
+| `always_allowed_tools` | TEXT | NOT NULL。この会話で常に許可した AI 操作の名前の JSON 配列（空は `[]`）。書く値は書く時点の目録の書き込み・削除の名前である。目録から外れた名前の再水和での扱いは domains/bot.md「RecordedToolName / RecordedProvider」 |
 | `message_count` | INTEGER | NOT NULL, CHECK (`message_count >= 1`)。上限は無い |
 | `version` | INTEGER | NOT NULL（OCC） |
 | `created_at` | INTEGER | NOT NULL |

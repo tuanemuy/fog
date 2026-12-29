@@ -48,8 +48,8 @@
 | 承認モードは `neverAsk`。会話は未命名。モデルは1回目に `search` と `post_memo` を、2回目にツール呼び出しの無い発言を返す。返事が終わってタイトルの生成が走るあいだに、利用者が次のメッセージを送る | メッセージを2回送る | どの書き込みも `ConflictError("OPTIMISTIC_LOCK_FAILURE")` にならずに確定し、タイトルが入る。どの書き込みも、直前の書き込みの応答の `version` を `expectedVersion` に渡している | |
 | 承認モードは `neverAsk`。モデルは `search` の T1 と `post_memo` の T2 を返し、T1 の実行中に利用者が停止する | 停止したあと、会話を開き直す | T2 は実行されず `requested` のまま残り、メモは投稿されない。開き直した `ResumePoint` は `botTurn` / `executeToolCalls` | |
 | 承認モードは `askEveryWrite`。同じ発言の `post_memo` の T1 と `update_memo` の T2 が `awaitingApproval` | T1 だけを承認する | T1 は `completed` になり、T2 の承認カードが出たまま止まっている（モデルは呼ばれない）。T2 を拒否すると、次の周でモデルが呼ばれる | |
-| 承認モードは `askEveryWrite`。同じ発言の `post_memo` の T1・T2 と `update_memo` の T3 が `awaitingApproval` | T1 を「この会話では常に許可」で承認する | T2 もブラウザが続けて承認して `completed` になる。T3 は `awaitingApproval` のまま承認カードが出ている | |
-| 承認モードは `askEveryWrite`。同じ発言の `post_memo` の T1 は「この会話では常に許可」で承認済みで（`alwaysAllowedTools` に `post_memo` がある）、`post_memo` の T2 は `awaitingApproval` のまま | 会話を開く | T2 は自動では承認されず、T2 の承認カードが出る | |
+| 承認モードは `askEveryWrite`。同じ発言の `post_memo` の T1・T2 と `update_memo` の T3 が `awaitingApproval` | T1 を「この会話ではメモの投稿を常に許可」で承認する | T2 もブラウザが続けて承認して `completed` になる。T3 は `awaitingApproval` のまま承認カードが出ている | |
+| 承認モードは `askEveryWrite`。同じ発言の `post_memo` の T1 は「この会話ではメモの投稿を常に許可」で承認済みで（`alwaysAllowedTools` に `post_memo` がある）、`post_memo` の T2 は `awaitingApproval` のまま | 会話を開く | T2 は自動では承認されず、T2 の承認カードが出る | |
 | 会話の末尾は `botTurn` / `callModel`。`getBotSettings` が `botEnabled: false` を返している | 会話を開き、「続ける」を押す | モデルは呼ばれず（`streamTurn` は0回）、サーバーへの書き込みも無い | |
 | 返事を生成する `streamTurn` が流れている | 次のメッセージの送信・自分のメッセージの編集・返事の再生成・手動の圧縮・続けるを試みる | どれも受け付けられず、返事が終わったあとにも送られない。サーバーへの書き込みは、流れていた返事の記録だけである | |
 | `post_memo` の T が `awaitingApproval` の会話で、手動の圧縮の `streamTurn` が流れている | T の承認・拒否を試み、圧縮が終わってから T を承認する | 圧縮のあいだの承認・拒否は受け付けられず、T は `awaitingApproval` のまま。圧縮のあとの承認で T が `completed` になり、次の周のモデルの呼び出しは記録した要約を受ける | |
