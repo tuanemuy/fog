@@ -90,9 +90,10 @@ export function createTrashQueryPort(sql: SqlStorage): TrashQueryPort {
 
   return {
     listTrashItems({ page, limit }) {
+      // A set shares its instant: the topic stands before its documents.
       const items = sql
         .exec<UnionRow>(
-          `SELECT * FROM (${UNION}) ORDER BY trashed_at DESC, kind, id LIMIT ? OFFSET ?`,
+          `SELECT * FROM (${UNION}) ORDER BY trashed_at DESC, kind DESC, id LIMIT ? OFFSET ?`,
           limit,
           (page - 1) * limit,
         )

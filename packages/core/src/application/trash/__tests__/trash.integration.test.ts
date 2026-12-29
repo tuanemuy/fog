@@ -237,6 +237,19 @@ describe("listTrash", () => {
     });
   });
 
+  it("(a5) puts a topic before the documents that left at the same instant", async () => {
+    const ctx = await setUp();
+    const { container, userId, list } = ctx;
+    const s = await seed(ctx);
+    await trashTopic({ container, input: { userId, topicId: s.t2.id } });
+    expect((await list()).items.map((i) => i.kind)).toEqual([
+      "topic",
+      "document",
+      "document",
+      "document",
+    ]);
+  });
+
   it("(a3) names no document for a topic whose documents were all deleted on their own", async () => {
     const ctx = await setUp();
     const { container, userId, list } = ctx;
