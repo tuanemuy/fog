@@ -21,6 +21,12 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
   useServerFn: (fn: unknown) => fn,
 }));
 
+// The rail's `actorLabel` is the timeline's, whose module builds the real server functions.
+vi.mock("@/components/timeline/actions", () => ({
+  editMemoFn: vi.fn(),
+  softDeleteMemoFn: vi.fn(),
+}));
+
 vi.mock("@/components/documents/actions", () => ({
   rollbackDocumentFn: mocks.rollbackDocumentFn,
   diffDocumentRevisionsFn: mocks.diffDocumentRevisionsFn,
@@ -139,7 +145,7 @@ describe("the document above its history", () => {
       .getAllByRole("link")
       .map((link) => [link.textContent, link.getAttribute("href")]);
 
-  it("offers the topic, its first documents and its memos in the rail", async () => {
+  it("offers the topic, every document of it and its memos in the rail", async () => {
     await draw();
     expect(railLinks()).toEqual([
       ["京都の週末", "/topics/t1"],
@@ -148,8 +154,21 @@ describe("the document above its history", () => {
       ["文書 d3", "/documents/d3"],
       ["文書 d4", "/documents/d4"],
       ["文書 d5", "/documents/d5"],
-      ["関連メモ", "/topics/t1"],
+      ["文書 d6", "/documents/d6"],
+      ["関連メモ", "/topics/t1#related-memos"],
     ]);
+  });
+
+  it("names the newest version in the rail, under the topic", async () => {
+    await draw(THREE.slice(0, 2));
+    const rail = within(screen.getByRole("complementary", { name: "補足" }));
+    const title = rail.getByRole("heading", { name: "最近の更新" });
+    expect(title.nextElementSibling?.textContent).toMatch(
+      /10:29 · Claude Desktop$/,
+    );
+    expect(
+      rail.getByRole("link", { name: "変更履歴を見る" }).getAttribute("href"),
+    ).toBe("/documents/d1/history");
   });
 
   it("offers no related memos when the topic has none", async () => {

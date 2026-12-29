@@ -1,13 +1,12 @@
 "use client";
 
-import type {
-  DocumentRevisionMetaView,
-  TopicDetailView,
-} from "@repo/core/application/knowledge/view";
+import type { DocumentRevisionMetaView } from "@repo/core/application/knowledge/view";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { RailCard, RailLink } from "@/components/layout/RailCard";
-import { Rail } from "@/components/layout/ShellSlots";
+import {
+  TopicRail,
+  type TopicRailProps,
+} from "@/components/knowledge/TopicRail";
 import { HistorySubject } from "@/components/memoHistory/HistorySubject";
 import { RevisionComparison } from "@/components/memoHistory/RevisionComparison";
 import { FormLink } from "@/components/ui/FormLink";
@@ -19,13 +18,10 @@ export type DocumentRevisionHistoryProps = Readonly<{
   documentId: string;
   title: string;
   /** The topic the document belongs to, and what else is in it. */
-  topic: Pick<TopicDetailView, "topic" | "documents" | "relatedMemos">;
+  topic: TopicRailProps["detail"];
   /** Ascending by `revisionNumber`; never empty. */
   revisions: readonly DocumentRevisionMetaView[];
 }>;
-
-/** How many of the topic's documents the rail offers beside the topic itself. */
-const RAIL_DOCUMENTS = 5;
 
 /**
  * P-10: the document's name with the way back to its text, then its history
@@ -34,17 +30,18 @@ const RAIL_DOCUMENTS = 5;
 export function DocumentRevisionHistory({
   documentId,
   title,
-  topic: { topic, documents, relatedMemos },
+  topic,
   revisions,
 }: DocumentRevisionHistoryProps) {
   const router = useRouter();
+  const newest = revisions.at(-1);
   const fetchDiff = useServerFn(diffDocumentRevisionsFn);
   const rollback = useServerFn(rollbackDocumentFn);
   return (
     <div className="flex flex-1 flex-col gap-lg">
       <HistorySubject title={title}>
         <p className="text-meta text-muted wrap-anywhere">
-          {`${topic.name}　·　`}
+          {`${topic.topic.name}　·　`}
           <FormLink to="/documents/$documentId" params={{ documentId }}>
             ドキュメントへ →
           </FormLink>
@@ -81,27 +78,12 @@ export function DocumentRevisionHistory({
           return "rolledBack";
         }}
       />
-      <Rail>
-        <RailCard title="トピック">
-          <RailLink to="/topics/$topicId" params={{ topicId: topic.id }}>
-            {topic.name}
-          </RailLink>
-          {documents.slice(0, RAIL_DOCUMENTS).map((document) => (
-            <RailLink
-              key={document.id}
-              to="/documents/$documentId"
-              params={{ documentId: document.id }}
-            >
-              {document.title}
-            </RailLink>
-          ))}
-          {relatedMemos.length === 0 ? null : (
-            <RailLink to="/topics/$topicId" params={{ topicId: topic.id }}>
-              関連メモ
-            </RailLink>
-          )}
-        </RailCard>
-      </Rail>
+      <TopicRail
+        detail={topic}
+        lastUpdate={
+          newest === undefined ? null : { documentId, revision: newest }
+        }
+      />
     </div>
   );
 }
