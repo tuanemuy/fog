@@ -52,6 +52,7 @@ export const Route = createFileRoute("/_app/documents_/$documentId_/history")({
       title: "変更履歴 — fog",
       path: `/documents/${params.documentId}/history`,
     }),
+  pendingComponent: KnowledgeSkeleton,
   component: DocumentHistoryPage,
 });
 

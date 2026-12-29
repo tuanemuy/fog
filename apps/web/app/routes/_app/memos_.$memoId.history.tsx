@@ -44,6 +44,7 @@ export const Route = createFileRoute("/_app/memos_/$memoId/history")({
       title: "メモの履歴 — fog",
       path: `/memos/${params.memoId}/history`,
     }),
+  pendingComponent: KnowledgeSkeleton,
   component: MemoHistoryPage,
 });
 
