@@ -241,6 +241,7 @@ describe("restoring", () => {
     );
     expect(rowOf(MEMO).getAttribute("aria-busy")).toBe("true");
     expect(button("春の展示 を復元").disabled).toBe(false);
+    expect(document.activeElement).toBe(rowOf(MEMO));
     // Emptying now would race with it.
     expect(button("空にする").disabled).toBe(true);
     expect(toastRegion().textContent).toBe("");
@@ -280,9 +281,13 @@ describe("restoring", () => {
       .mockRejectedValueOnce(offline())
       .mockResolvedValueOnce({ memoId: "m1" });
     await draw(list(ALL));
+    button("三条の川辺で夕方の光を撮る。 を復元").focus();
     press("三条の川辺で夕方の光を撮る。 を復元");
     const alert = await screen.findByRole("alert");
     expect(rowOf(MEMO).contains(alert)).toBe(true);
+    expect(document.activeElement).toBe(
+      button("三条の川辺で夕方の光を撮る。 を復元"),
+    );
     expect(within(alert).getByText("復元できませんでした。")).toBeTruthy();
     expect(within(rowOf(MEMO)).getByText("残り 29日")).toBeTruthy();
     expect(toastRegion().textContent).toBe("");
@@ -344,9 +349,11 @@ describe("restoring", () => {
       topicName: "春の展示",
     });
     const { invalidate } = await draw(list(ALL));
+    button("展示の記録 を復元").focus();
     press("展示の記録 を復元");
     confirm(await dialogOf("トピックも一緒に復元しますか？"), "キャンセル");
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button("展示の記録 を復元"));
     expect(rows()).toHaveLength(4);
     expect(button("展示の記録 を復元").disabled).toBe(false);
     expect(mocks.restoreDocumentFn).toHaveBeenCalledTimes(1);
@@ -452,6 +459,7 @@ describe("choosing where a document without its topic goes", () => {
     confirm(sheet, "作成して復元");
     expect(within(sheet).getByText("名前を入力してください")).toBeTruthy();
     expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field);
     const long = "あ".repeat(101);
     fireEvent.change(field, { target: { value: long } });
     expect(field.getAttribute("aria-invalid")).toBeNull();
@@ -536,10 +544,12 @@ describe("choosing where a document without its topic goes", () => {
     const { sheet } = await open();
     await choose(sheet, /^小さな本づくり/);
     mocks.restoreDocumentFn.mockRejectedValueOnce(offline());
+    within(sheet).getByRole("button", { name: "ここに復元" }).focus();
     confirm(sheet, "ここに復元");
     expect(
       await within(sheet).findByText("復元できませんでした。"),
     ).toBeTruthy();
+    expect(sheet.contains(document.activeElement)).toBe(true);
     expect(options(sheet)[1]?.[1]).toBe(true);
     expect(
       within(sheet).getByRole<HTMLButtonElement>("button", {
@@ -701,6 +711,14 @@ describe("空にする", () => {
       expect(within(row).getByText("削除中…")).toBeTruthy();
       expect(within(row).queryByRole("button")).toBeNull();
     }
+    const section = screen.getByRole("region", { name: "削除した項目" });
+    expect(document.activeElement).toBe(section);
+    // What is nearly gone stays urgent while it goes.
+    expect(
+      within(rowOf(HOMELESS))
+        .getByText("削除中…")
+        .classList.contains("text-urgent"),
+    ).toBe(true);
     expect(button("さらに表示").disabled).toBe(true);
     answer.resolve({ deletedCount: 12, failedCount: 0 });
     await toasted("ゴミ箱を空にしました");
@@ -715,11 +733,9 @@ describe("空にする", () => {
     await draw(list([MEMO], { totalCount: 12 }));
     await start();
     const alert = await screen.findByRole("alert");
-    expect(
-      within(alert).getByText(
-        "12件中11件を削除しました。残り1件は削除できませんでした。",
-      ),
-    ).toBeTruthy();
+    expect(alert.textContent).toBe(
+      "12件中11件を削除しました。残り1件は削除できませんでした。再試行",
+    );
     await toasted("11件を完全に削除しました");
     expect(heading().textContent).toBe("残り 1件");
     await waitFor(() => expect(button("空にする").disabled).toBe(false));
@@ -738,8 +754,8 @@ describe("空にする", () => {
     mocks.restoreMemoFn.mockResolvedValueOnce({ memoId: "m1" });
     await draw(list(ALL, { totalCount: 12 }));
     await start();
-    await screen.findByText(
-      "12件中0件を削除しました。残り12件は削除できませんでした。",
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "12件中0件を削除しました。残り12件は削除できませんでした。再試行",
     );
     expect(toastRegion().textContent).toBe("");
     await waitFor(() => expect(button("空にする").disabled).toBe(false));
@@ -761,7 +777,11 @@ describe("空にする", () => {
     ).toBeTruthy();
     expect(rows()).toHaveLength(4);
     expect(button("空にする").disabled).toBe(false);
+    within(alert).getByRole("button", { name: "再試行" }).focus();
     confirm(alert, "再試行");
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "削除した項目" }),
+    );
     await toasted("ゴミ箱を空にしました");
   });
 });
@@ -796,11 +816,9 @@ describe("a fresh list from the server", () => {
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rowOf(HOMELESS)).toBeTruthy();
     expect(heading().textContent).toBe("残り 1件");
-    expect(
-      screen.getByText(
-        "4件中3件を削除しました。残り1件は削除できませんでした。",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "4件中3件を削除しました。残り1件は削除できませんでした。再試行",
+    );
     expect(screen.getByRole("link", { name: "7日間" })).toBeTruthy();
   });
 });

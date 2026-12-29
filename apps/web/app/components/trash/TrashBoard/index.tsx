@@ -6,12 +6,12 @@ import type {
 } from "@repo/core/application/trash/view";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { LoadingRow } from "@/components/ui/LoadingRow";
+import { LoadMore } from "@/components/ui/LoadMore";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
 import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
@@ -41,7 +41,7 @@ import { TrashRow, titleOf } from "../TrashRow";
 
 type DocumentItem = Extract<TrashItemView, { kind: "document" }>;
 
-type Failure = Readonly<{ message: string; retry: () => void }>;
+type Failure = Readonly<{ message: ReactNode; retry: () => void }>;
 
 /** What stands above the list: a failure no row is there to carry. */
 type Notice = Failure &
@@ -134,6 +134,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const [emptying, setEmptying] = useState(false);
   const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
   const section = useRef<HTMLElement>(null);
+  const list = useRef<HTMLUListElement>(null);
 
   const items = [
     ...new Map(
@@ -156,6 +157,9 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
 
   const settle = () => router.invalidate();
 
+  /** For the retries above the list, which leave with what they stood in. */
+  const focusList = () => section.current?.focus({ preventScroll: true });
+
   const drop = (keys: readonly string[]) => {
     const gone = new Set(keys);
     setRemoved((current) => new Set([...current, ...gone]));
@@ -169,6 +173,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
     setNotice({
       message: "項目は別の画面で削除されました。",
       retry: () => {
+        focusList();
         setNotice(null);
         void settle();
       },
@@ -321,6 +326,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
     });
 
   const emptyAll = async () => {
+    focusList();
     setNotice(null);
     setFailures(new Map());
     setEmptying(true);
@@ -337,7 +343,17 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
       } else {
         if (deletedCount > 0) toast(`${deletedCount}件を完全に削除しました`);
         setNotice({
-          message: `${deletedCount + failedCount}件中${deletedCount}件を削除しました。残り${failedCount}件は削除できませんでした。`,
+          // Each sentence keeps to a line of its own where both do not fit.
+          message: (
+            <>
+              <span className="inline-block">
+                {`${deletedCount + failedCount}件中${deletedCount}件を削除しました。`}
+              </span>
+              <span className="inline-block">
+                {`残り${failedCount}件は削除できませんでした。`}
+              </span>
+            </>
+          ),
           retry: () => void emptyAll(),
           left: failedCount,
         });
@@ -420,10 +436,9 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
               ? "削除した項目"
               : `残り ${notice.left}件`}
           </SectionHeading>
-          <ul className="flex flex-col gap-lg">
+          <ul ref={list} className="flex flex-col gap-lg">
             {items.map((item) => {
               const key = keyOf(item);
-              const action = emptying ? "削除" : busy.get(key);
               const failure = failures.get(key);
               const set = setOf(item);
               return (
@@ -431,7 +446,8 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
                   key={key}
                   item={item}
                   now={now}
-                  busyLabel={action === undefined ? null : `${action}中…`}
+                  busy={busy.get(key) ?? null}
+                  emptying={emptying}
                   disabled={set !== null && busySets.has(set)}
                   failure={
                     failure === undefined ? null : (
@@ -448,25 +464,16 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
               );
             })}
           </ul>
-          {page * initial.limit >= totalCount ? null : more === "failed" ? (
-            <InlineAlert
-              retry={{ label: "再試行", onRetry: () => void loadMore() }}
-            >
-              続きを読み込めませんでした。
-            </InlineAlert>
-          ) : more === "loading" ? (
-            <LoadingRow label="読み込み中…" />
-          ) : (
-            <div className="flex flex-col">
-              <Button
-                variant="secondary"
-                disabled={emptying}
-                onClick={() => void loadMore()}
-              >
-                さらに表示
-              </Button>
-            </div>
-          )}
+          <LoadMore
+            list={list}
+            status={
+              more === "idle" && page * initial.limit >= totalCount
+                ? "done"
+                : more
+            }
+            disabled={emptying}
+            onLoad={() => void loadMore()}
+          />
         </>
       )}
       <TrashDialogs

@@ -3,7 +3,14 @@
 import type { TopicListView } from "@repo/core/application/knowledge/view";
 import { TOPIC_NAME_MAX_CODE_POINTS } from "@repo/core/domain/knowledge/valueObject";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { topicLabel } from "@/components/search/TopicFilterSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -62,6 +69,8 @@ export function RestoreDestinationSheet({
   const [nameError, setNameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const form = useFocusKept<HTMLFormElement>(pending);
+  const nameField = useRef<HTMLInputElement>(null);
 
   const read = useCallback(async () => {
     setLoadError(null);
@@ -93,7 +102,10 @@ export function RestoreDestinationSheet({
     if (choice === NEW_TOPIC) {
       const problem = nameProblem(newName);
       setNameError(problem);
-      if (problem !== null) return;
+      if (problem !== null) {
+        nameField.current?.focus();
+        return;
+      }
     }
     setError(null);
     setPending(true);
@@ -126,7 +138,9 @@ export function RestoreDestinationSheet({
         noValidate
         aria-label={TITLE}
         aria-busy={pending}
-        className="flex flex-col gap-md"
+        ref={form}
+        tabIndex={-1}
+        className="flex flex-col gap-md outline-none"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           void submit();
@@ -160,10 +174,11 @@ export function RestoreDestinationSheet({
         )}
         {topics !== null && choice === NEW_TOPIC ? (
           <Card>
-            <FormGroup label="トピック名" error={nameError}>
+            <FormGroup label="トピック名" error={nameError} inSheet>
               {(control) => (
                 <input
                   {...control}
+                  ref={nameField}
                   type="text"
                   name="name"
                   autoComplete="off"

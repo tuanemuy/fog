@@ -1,5 +1,5 @@
 import type { TrashItemView } from "@repo/core/application/trash/view";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 
 const DAY_MS = 86_400_000;
@@ -56,8 +56,10 @@ function noteOf(item: TrashItemView): string | null {
 export type TrashRowProps = Readonly<{
   item: TrashItemView;
   now: Date;
-  /** What is in flight on this row (「復元中…」), in place of its days left. */
-  busyLabel: string | null;
+  /** What is in flight on this row, said in place of its days left. */
+  busy: "復元" | "削除" | null;
+  /** It is the whole trash that is being emptied, and no control of this row. */
+  emptying: boolean;
   /** Something in flight elsewhere will take this row along. */
   disabled: boolean;
   /** What failed on it, under its actions. */
@@ -66,11 +68,16 @@ export type TrashRowProps = Readonly<{
   onDelete: () => void;
 }>;
 
-/** One deleted item of P-12. */
+/**
+ * One deleted item of P-12. The control that was pressed goes away while the
+ * row is busy: the row holds the focus for it, and gives it back when nothing
+ * came of it.
+ */
 export function TrashRow({
   item,
   now,
-  busyLabel,
+  busy: action,
+  emptying,
   disabled,
   failure,
   onRestore,
@@ -78,19 +85,39 @@ export function TrashRow({
 }: TrashRowProps) {
   const title = titleOf(item);
   const note = noteOf(item);
-  const busy = busyLabel !== null;
-  const urgent = !busy && daysLeft(item.expiresAt, now) <= URGENT_DAYS;
+  const busy = action !== null || emptying;
+  const urgent = daysLeft(item.expiresAt, now) <= URGENT_DAYS;
+  const row = useRef<HTMLLIElement>(null);
+  const restoreButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const pressed = useRef<"restore" | "delete" | null>(null);
+  useLayoutEffect(() => {
+    if (emptying) pressed.current = null;
+    if (pressed.current === null) return;
+    if (busy) {
+      if (document.activeElement === document.body)
+        row.current?.focus({ preventScroll: true });
+    } else if (document.activeElement === row.current) {
+      const button =
+        pressed.current === "delete" ? deleteButton : restoreButton;
+      button.current?.focus({ preventScroll: true });
+    }
+  }, [busy, emptying]);
   return (
     <li
+      ref={row}
+      tabIndex={-1}
       aria-busy={busy || undefined}
-      className={`flex flex-col gap-sm font-base ${busy ? "rounded-lg bg-surface p-lg" : "border-b border-line pt-xs pb-lg"}`}
+      className={`flex flex-col gap-sm font-base outline-none ${busy ? "rounded-lg bg-surface p-lg" : "border-b border-line pt-xs pb-lg"}`}
     >
       <p className="flex items-center justify-between gap-md text-control font-medium">
         <span>{KIND_LABELS[item.kind]}</span>
         <span
           className={`shrink-0 tabular-nums ${urgent ? "text-urgent" : "text-muted"}`}
         >
-          {busyLabel ?? remainingLabel(item.expiresAt, now)}
+          {busy
+            ? `${action ?? "削除"}中…`
+            : remainingLabel(item.expiresAt, now)}
         </span>
       </p>
       <p className="text-label font-medium wrap-anywhere">{title}</p>
@@ -103,7 +130,11 @@ export function TrashRow({
             variant="text-sm"
             aria-label={`${title} を復元`}
             disabled={disabled}
-            onClick={onRestore}
+            ref={restoreButton}
+            onClick={() => {
+              pressed.current = "restore";
+              onRestore();
+            }}
           >
             復元
           </Button>
@@ -111,7 +142,11 @@ export function TrashRow({
             variant="text-sm-danger"
             aria-label={`${title} を完全に削除`}
             disabled={disabled}
-            onClick={onDelete}
+            ref={deleteButton}
+            onClick={() => {
+              pressed.current = "delete";
+              onDelete();
+            }}
           >
             完全に削除
           </Button>
