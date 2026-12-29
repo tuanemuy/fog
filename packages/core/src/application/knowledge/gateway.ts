@@ -1,9 +1,9 @@
 import type { ActorDto, UserActorDto } from "../identity/actorDto";
 import type {
   CreateDocumentView,
+  DocumentDetailView,
   DocumentDiffView,
   DocumentRevisionsView,
-  DocumentView,
   EditDocumentByAiView,
   EditDocumentView,
   ReferencingDocumentsView,
@@ -106,7 +106,7 @@ export interface KnowledgeGateway {
     input: RollbackDocumentDto,
   ): Promise<RollbackDocumentView>;
   trashDocument(userId: string, documentId: string): Promise<void>;
-  getDocument(userId: string, documentId: string): Promise<DocumentView>;
+  getDocument(userId: string, documentId: string): Promise<DocumentDetailView>;
   listDocumentRevisions(
     userId: string,
     documentId: string,

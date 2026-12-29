@@ -1,8 +1,12 @@
 import { DocumentId } from "@repo/core/domain/knowledge/valueObject";
 import type { UserDataUnitOfWorkContext } from "../execution/unitOfWork";
 import type { Needs, ServiceArgs } from "../types";
-import { documentNotFound } from "./shared";
-import { type DocumentView, toDocumentView } from "./view";
+import { documentNotFound, latestRevisionSummary } from "./shared";
+import {
+  type DocumentDetailView,
+  toDocumentRevisionMetaView,
+  toDocumentView,
+} from "./view";
 
 export type GetDocumentInput = Readonly<{ userId: string; documentId: string }>;
 
@@ -13,17 +17,22 @@ export async function getDocument({
 }: ServiceArgs<
   GetDocumentInput,
   Needs<"knowledgeGateway">
->): Promise<DocumentView> {
+>): Promise<DocumentDetailView> {
   return container.knowledgeGateway.getDocument(input.userId, input.documentId);
 }
 
 export function getDocumentProcedure(
   ctx: UserDataUnitOfWorkContext,
   rawDocumentId: string,
-): DocumentView {
+): DocumentDetailView {
   const found = ctx.documentRepository.findById(
     DocumentId.create(rawDocumentId),
   );
   if (found === null) throw documentNotFound();
-  return toDocumentView(found.entity);
+  return {
+    ...toDocumentView(found.entity),
+    lastRevision: toDocumentRevisionMetaView(
+      latestRevisionSummary(ctx, found.entity.id),
+    ),
+  };
 }

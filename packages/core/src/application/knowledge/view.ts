@@ -61,10 +61,25 @@ export type RelatedMemoView = Readonly<{
   deleted: boolean;
 }>;
 
+/** A document on its topic's screen (P-07); `listTopics` rows do not carry the count. */
+export type TopicDetailDocumentView = TopicDocumentRowView &
+  Readonly<{
+    /** Trashed memos count; a hard-deleted one took its link with it. */
+    sourceMemoCount: number;
+  }>;
+
+/** The newest revision of the topic's most recently updated document. */
+export type TopicLastUpdateView = Readonly<{
+  documentId: string;
+  revision: DocumentRevisionMetaView;
+}>;
+
 export type TopicDetailView = Readonly<{
   topic: TopicView;
-  documents: readonly TopicDocumentRowView[];
+  documents: readonly TopicDetailDocumentView[];
   relatedMemos: readonly RelatedMemoView[];
+  /** `null` while the topic has no document. */
+  lastUpdate: TopicLastUpdateView | null;
 }>;
 
 export type TopicNameView = Readonly<{ topicId: string; name: string }>;
@@ -118,6 +133,10 @@ export function toDocumentRevisionMetaView(
     createdAt: summary.createdAt,
   };
 }
+
+/** One document as read (P-08): with who last changed it, when and why. */
+export type DocumentDetailView = DocumentView &
+  Readonly<{ lastRevision: DocumentRevisionMetaView }>;
 
 export type DocumentRevisionView = DocumentRevisionMetaView &
   Readonly<{ title: string; body: string }>;

@@ -18,6 +18,7 @@ import { isBusinessRuleError } from "@repo/core/domain/error";
 import { describe, expect, it } from "vitest";
 import {
   document,
+  editDocumentAsAiClient,
   expectCode,
   post,
   readTopicRow,
@@ -238,7 +239,30 @@ describe("listTopics / getTopic / getTopicName", () => {
       input: { userId, topicId: t.id },
     });
     expect(detail.topic).toMatchObject({ id: t.id, name: "読書メモ" });
-    expect(detail.documents.map((d) => d.id)).toEqual([newer.id, older.id]);
+    // The trashed source still counts; the hard-deleted one left with its link.
+    expect(detail.documents).toEqual([
+      {
+        id: newer.id,
+        title: "newer",
+        updatedAt: newer.updatedAt,
+        sourceMemoCount: 1,
+      },
+      {
+        id: older.id,
+        title: "older",
+        updatedAt: older.updatedAt,
+        sourceMemoCount: 2,
+      },
+    ]);
+    expect(detail.lastUpdate).toEqual({
+      documentId: newer.id,
+      revision: {
+        revisionNumber: 1,
+        actor: { kind: "user" },
+        changeReason: "作成",
+        createdAt: newer.createdAt,
+      },
+    });
     expect(
       detail.relatedMemos.map((m) => [m.memoId, m.deleted, m.snippet]),
     ).toEqual([
@@ -274,5 +298,55 @@ describe("listTopics / getTopic / getTopicName", () => {
       isBusinessRuleError,
       "INVALID_TOPIC_ID",
     );
+  });
+
+  it("(f) names the last change of the most recently updated document, and none for a topic without one", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const t = await topic(container, userId);
+    expect(
+      await getTopic({ container, input: { userId, topicId: t.id } }),
+    ).toMatchObject({ documents: [], relatedMemos: [], lastUpdate: null });
+
+    const edited = await document(container, userId, t.id, { title: "a" });
+    const untouched = await document(container, userId, t.id, { title: "b" });
+    await editDocumentAsAiClient(
+      userId,
+      edited.id,
+      "AI wrote this",
+      "Claude Desktop",
+      "要約を追加",
+    );
+    const detail = await getTopic({
+      container,
+      input: { userId, topicId: t.id },
+    });
+    expect(detail.documents.map((d) => [d.id, d.sourceMemoCount])).toEqual([
+      [edited.id, 0],
+      [untouched.id, 0],
+    ]);
+    expect(detail.lastUpdate).toEqual({
+      documentId: edited.id,
+      revision: {
+        revisionNumber: 2,
+        actor: { kind: "aiClient", clientName: "Claude Desktop" },
+        changeReason: "要約を追加",
+        createdAt: detail.documents[0]?.updatedAt,
+      },
+    });
+  });
+
+  it("(g) keeps the source-memo count out of the listing the AI tools hand on", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const t = await topic(container, userId);
+    const doc = await document(container, userId, t.id, { title: "doc" });
+    const listed = await listTopics({
+      container,
+      input: { userId, includeArchived: false },
+    });
+    expect(listed.topics[0]?.documents).toEqual([
+      { id: doc.id, title: "doc", updatedAt: doc.updatedAt },
+    ]);
   });
 });

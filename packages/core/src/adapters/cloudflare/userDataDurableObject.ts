@@ -80,9 +80,9 @@ import { trashTopicProcedure } from "@repo/core/application/knowledge/trashTopic
 import { updateTopicProcedure } from "@repo/core/application/knowledge/updateTopic";
 import type {
   CreateDocumentView,
+  DocumentDetailView,
   DocumentDiffView,
   DocumentRevisionsView,
-  DocumentView,
   EditDocumentByAiView,
   EditDocumentView,
   ReferencingDocumentsView,
@@ -857,7 +857,9 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
     });
   }
 
-  async getDocument(documentId: string): Promise<RpcEnvelope<DocumentView>> {
+  async getDocument(
+    documentId: string,
+  ): Promise<RpcEnvelope<DocumentDetailView>> {
     return this.envelope(() =>
       this.runUnitOfWork((ctx) => getDocumentProcedure(ctx, documentId)),
     );
