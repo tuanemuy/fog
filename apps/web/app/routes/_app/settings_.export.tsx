@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ExportPanel } from "@/components/settings/ExportPanel";
-import { SettingsRail } from "@/components/settings/SettingsRail";
+import { SettingsScreen } from "@/components/settings/SettingsScreen";
 import { routeHead } from "@/presentation/head";
 
 /** P-13, エクスポート. */
@@ -19,9 +19,8 @@ export const Route = createFileRoute("/_app/settings_/export")({
 
 function ExportPage() {
   return (
-    <>
-      <SettingsRail />
+    <SettingsScreen>
       <ExportPanel />
-    </>
+    </SettingsScreen>
   );
 }

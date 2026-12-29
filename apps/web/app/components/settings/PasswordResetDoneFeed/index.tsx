@@ -2,7 +2,6 @@ import { ButtonLink } from "@/components/ui/ButtonLink";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { guardStreamedRender } from "@/presentation/errorResponseMiddleware";
 import { serverData } from "@/presentation/serverAction";
-import { AiConnectionsList } from "../AiConnectionsList";
 import { AiConnectionsPanel } from "../AiConnectionsPanel";
 import { CredentialList } from "../CredentialList";
 
@@ -21,10 +20,10 @@ const loadAiConnections = serverData(
 
 /**
  * The streamed leaf of `/password-reset/done` (P-03 after the reset): the
- * login methods with their unlink, the AI connections with their revocation,
- * and the way on to the timeline. The link-adding entry is deliberately
- * absent — this screen removes what the user does not recognise; it never
- * adds. 「すべての接続を解除」 is left out while there is none to revoke.
+ * login methods with their unlink, the AI connections with the one control
+ * that revokes them all, and the way on to the timeline. The link-adding entry
+ * is deliberately absent — this screen removes what the user does not
+ * recognise; it never adds.
  */
 export async function PasswordResetDoneFeed() {
   const { user, aiConnections } = await guardStreamedRender(async () => {
@@ -37,25 +36,26 @@ export async function PasswordResetDoneFeed() {
     return { user, aiConnections };
   });
   return (
-    <div className="flex flex-col gap-2xl">
+    <div className="flex flex-col gap-lg lg:gap-xl">
       <section
         aria-labelledby="reset-done-credentials"
-        className="flex flex-col gap-md"
+        className="flex flex-col gap-lg lg:gap-xl"
       >
         <SectionHeading id="reset-done-credentials">
           ログイン方法
         </SectionHeading>
         <CredentialList
           credentials={user.credentials}
-          linkProviders={[]}
           email={user.email}
-          passwordEntry={false}
+          settings={null}
         />
       </section>
-      <section aria-labelledby="reset-done-ai" className="flex flex-col gap-md">
+      <section
+        aria-labelledby="reset-done-ai"
+        className="flex flex-col gap-lg lg:gap-xl"
+      >
         <SectionHeading id="reset-done-ai">AI クライアント</SectionHeading>
-        <AiConnectionsList connections={aiConnections} mcpUrl={null} />
-        {aiConnections.length > 0 && <AiConnectionsPanel />}
+        <AiConnectionsPanel connections={aiConnections} />
       </section>
       <div className="flex flex-col">
         <ButtonLink variant="primary" to="/">

@@ -38,17 +38,19 @@ export type SettingsMenuProps = Readonly<{
 export function SettingsMenu({ user, aiConnections }: SettingsMenuProps) {
   const retention = `${user.trashRetentionDays}日`;
   return (
-    <div className="flex flex-col gap-2xl">
+    <div className="flex flex-col gap-md">
       <div className="flex items-center gap-lg rounded-lg bg-surface p-xl font-base">
         <Avatar email={user.email} size="lg" />
         <div className="min-w-[0]">
-          <p className="text-label font-semibold wrap-anywhere">{user.email}</p>
-          <p className="mt-xs text-control text-muted">個人アカウント</p>
+          <p className="text-label font-medium wrap-anywhere">{user.email}</p>
+          <p className="mt-xs text-meta font-regular text-muted">
+            個人アカウント
+          </p>
         </div>
       </div>
       <section
         aria-labelledby="settings-account"
-        className="flex flex-col gap-md"
+        className="flex flex-col gap-md pt-sm lg:pt-lg"
       >
         <SectionHeading id="settings-account">アカウント</SectionHeading>
         <SettingsRow
@@ -60,11 +62,15 @@ export function SettingsMenu({ user, aiConnections }: SettingsMenuProps) {
         <SettingsRow
           to="/settings/ai-clients"
           icon="chat"
+          iconShape="square"
           name="AI クライアント"
           current={aiClientsLabel(aiConnections)}
         />
       </section>
-      <section aria-labelledby="settings-data" className="flex flex-col gap-md">
+      <section
+        aria-labelledby="settings-data"
+        className="flex flex-col gap-md pt-sm lg:pt-lg"
+      >
         <SectionHeading id="settings-data">データ管理</SectionHeading>
         <div className="flex flex-col lg:hidden">
           <SettingsRow
@@ -82,12 +88,14 @@ export function SettingsMenu({ user, aiConnections }: SettingsMenuProps) {
         />
         <SettingsRow
           to="/settings/export"
-          icon="export"
+          icon="settings"
           name="エクスポート"
           current="Markdown で書き出す"
         />
       </section>
-      <LogoutButton />
+      <div className="pt-xs lg:pt-landing-lg">
+        <LogoutButton />
+      </div>
     </div>
   );
 }

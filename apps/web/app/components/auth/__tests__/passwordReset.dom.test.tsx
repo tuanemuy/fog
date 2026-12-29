@@ -1,12 +1,13 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import { toastsShown } from "@/components/__tests__/toastFrame";
 import { PasswordResetForm } from "@/components/auth/PasswordResetForm";
 import {
   PasswordResetRequestForm,
   RESET_REQUESTED_MESSAGE,
 } from "@/components/auth/PasswordResetRequestForm";
-import { AuthSheet } from "@/components/layout/AuthSheet";
+import { AuthFrame } from "@/components/layout/AuthFrame";
 import { AppServerError } from "@/presentation/errorResponse";
 
 const mocks = vi.hoisted(() => ({
@@ -44,25 +45,43 @@ afterEach(() => {
     configurable: true,
     value: originalLocation,
   });
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
-/** The form's failure is the box at its head, above the first field. */
-function expectAtTheHeadOf(form: HTMLElement, alert: HTMLElement) {
-  expect(form.firstElementChild).toBe(alert);
+const SYSTEM_ERROR = new AppServerError({
+  kind: "system",
+  code: "SESSION_ERROR",
+  message: "boom",
+  retryable: false,
+});
+
+const button = (name: string) =>
+  screen.getByRole("button", { name }) as HTMLButtonElement;
+
+/** P-03 draws a failed submit between the field and the button. */
+function expectBetweenFieldAndButton(alert: HTMLElement, submit: string) {
+  const field = document.querySelector("input");
+  expect(
+    alert.compareDocumentPosition(field as Node) &
+      Node.DOCUMENT_POSITION_PRECEDING,
+  ).toBeTruthy();
+  expect(
+    alert.compareDocumentPosition(button(submit)) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 }
 
 // The toast lives on the frame, so the request form is drawn in it.
 const drawRequestForm = () =>
   renderWithRouter(
-    <AuthSheet>
+    <AuthFrame>
       <PasswordResetRequestForm />
-    </AuthSheet>,
+    </AuthFrame>,
     { path: "/password-reset" },
   );
 
 const requestForm = () =>
-  screen.getByRole("form", { name: "パスワードリセットの依頼" });
+  screen.getByRole("form", { name: "パスワードの再設定の依頼" });
 
 function submitRequest(email: string) {
   fireEvent.change(screen.getByLabelText("メールアドレス"), {
@@ -72,92 +91,111 @@ function submitRequest(email: string) {
 }
 
 describe("PasswordResetRequestForm", () => {
-  it("says under the title that the mail goes only to an address with an account", async () => {
-    await drawRequestForm();
+  it("says under the title that the mail goes only to a registered address, and leads back to the login", async () => {
+    const { expectInternalHrefsToResolve } = await drawRequestForm();
     const title = screen.getByRole("heading", { level: 1 });
-    expect(title.textContent).toBe("パスワードリセット");
+    expect(title.textContent).toBe("パスワードを再設定");
     const description = screen.getByText(
-      "アカウントが存在する場合、リセットリンクをお送りします",
+      "入力したメールアドレスが登録されている場合、再設定用のリンクを送ります。",
     );
     expect(
       title.compareDocumentPosition(description) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(
+      screen.getByRole("link", { name: "ログインに戻る" }).getAttribute("href"),
+    ).toBe("/login");
+    expect(toastsShown()).toEqual([]);
+    expectInternalHrefsToResolve();
   });
 
   it("posts the address and answers with the same toast on the same form, whatever the address", async () => {
-    mocks.requestPasswordResetFn.mockResolvedValue({ ok: true });
+    let settle!: (value: unknown) => void;
+    mocks.requestPasswordResetFn.mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
     const { router } = await drawRequestForm();
     submitRequest("nobody@example.com");
+    expect(
+      (
+        (await screen.findByRole("button", {
+          name: "送信中…",
+        })) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    settle({ ok: true });
     await waitFor(() =>
-      expect(
-        within(screen.getByRole("status")).getByText(RESET_REQUESTED_MESSAGE),
-      ).toBeTruthy(),
+      expect(toastsShown()).toEqual([RESET_REQUESTED_MESSAGE]),
     );
-    expect(RESET_REQUESTED_MESSAGE).toBe(
-      "リセットメールの送信を受け付けました",
-    );
+    expect(RESET_REQUESTED_MESSAGE).toBe("再設定の依頼を受け付けました");
     expect(mocks.requestPasswordResetFn).toHaveBeenCalledWith({
       data: { email: "nobody@example.com" },
     });
     expect(requestForm()).toBeTruthy();
+    expect(button("再設定メールを送信").disabled).toBe(false);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(router.state.location.search).toEqual({});
   });
 
-  it("draws a failed request at the head of the form, and raises no toast", async () => {
-    mocks.requestPasswordResetFn.mockRejectedValue(
-      new AppServerError({
-        kind: "system",
-        code: "SESSION_ERROR",
-        message: "boom",
-        retryable: false,
-      }),
-    );
+  it("draws a failed request over the button, raises no toast, and sends the same address again on 「再試行」", async () => {
+    mocks.requestPasswordResetFn
+      .mockRejectedValueOnce(SYSTEM_ERROR)
+      .mockResolvedValueOnce({ ok: true });
     await drawRequestForm();
     submitRequest("user@example.com");
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("システムエラーが発生しました");
-    expectAtTheHeadOf(requestForm(), alert);
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(alert.textContent).toBe("送信できませんでした。再試行");
+    expectBetweenFieldAndButton(alert, "再設定メールを送信");
+    expect(toastsShown()).toEqual([]);
+
+    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    await waitFor(() =>
+      expect(toastsShown()).toEqual([RESET_REQUESTED_MESSAGE]),
+    );
+    expect(mocks.requestPasswordResetFn.mock.calls).toEqual([
+      [{ data: { email: "user@example.com" } }],
+      [{ data: { email: "user@example.com" } }],
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+const drawResetForm = () =>
+  renderWithRouter(<PasswordResetForm token="1.0.secret" />, {
+    path: "/password-reset",
+  });
 
 const resetForm = () =>
   screen.getByRole("form", { name: "新しいパスワードの設定" });
 
-function submitReset(newPassword: string) {
-  fireEvent.change(screen.getByLabelText("新パスワード"), {
-    target: { value: newPassword },
-  });
+const newPassword = () =>
+  screen.getByLabelText("新しいパスワード", {
+    selector: "input",
+  }) as HTMLInputElement;
+
+function submitReset(value: string) {
+  fireEvent.change(newPassword(), { target: { value } });
   fireEvent.submit(resetForm());
 }
 
 describe("PasswordResetForm", () => {
-  it("asks for the new password with its requirement under the label", async () => {
-    await renderWithRouter(<PasswordResetForm token="1.0.secret" />, {
-      path: "/password-reset",
-    });
+  it("asks for the new password with its requirement under the title", async () => {
+    await drawResetForm();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "パスワードリセット",
+      "新しいパスワード",
     );
-    const field = screen.getByLabelText("新パスワード");
-    expect(field.getAttribute("aria-describedby")).toBe(
-      screen.getByText("8文字以上").id,
-    );
-    expect(field.getAttribute("aria-invalid")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "パスワードを更新" }),
-    ).toBeTruthy();
+    expect(screen.getByText("8文字以上で入力してください。")).toBeTruthy();
+    expect(newPassword().type).toBe("password");
+    expect(newPassword().getAttribute("aria-invalid")).toBeNull();
+    expect(button("パスワードを再設定").disabled).toBe(false);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("posts the token with the new password and navigates to the done screen", async () => {
+  it("posts the token with the new password, navigates to the done screen, and stays busy until it is left", async () => {
     mocks.executePasswordResetFn.mockResolvedValue({ userId: "u1" });
-    await renderWithRouter(<PasswordResetForm token="1.0.secret" />, {
-      path: "/password-reset",
-    });
+    await drawResetForm();
     submitReset("new-pass-12");
     await waitFor(() =>
       expect(assign).toHaveBeenCalledWith("/password-reset/done"),
@@ -165,9 +203,11 @@ describe("PasswordResetForm", () => {
     expect(mocks.executePasswordResetFn).toHaveBeenCalledWith({
       data: { token: "1.0.secret", newPassword: "new-pass-12" },
     });
+    expect(button("保存中…").disabled).toBe(true);
   });
 
-  it("offers a new request at the head of the form when the link is spent or expired", async () => {
+  // S-AC-07: a spent link and an expired one read the same.
+  it("replaces the form with the way to a new request when the link is spent or expired", async () => {
     mocks.executePasswordResetFn.mockRejectedValue(
       new AppServerError({
         kind: "validation",
@@ -175,51 +215,64 @@ describe("PasswordResetForm", () => {
         message: "no",
       }),
     );
-    const { expectInternalHrefsToResolve } = await renderWithRouter(
-      <PasswordResetForm token="1.0.secret" />,
-      { path: "/password-reset" },
-    );
+    const { expectInternalHrefsToResolve } = await drawResetForm();
     submitReset("new-pass-12");
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe(
-      "リセットリンクが無効か、有効期限が切れています。もう一度パスワードリセットをお試しください",
+    expect(within(alert).getByRole("heading", { level: 1 }).textContent).toBe(
+      "リンクの期限が切れました",
     );
-    expectAtTheHeadOf(resetForm(), alert);
+    expect(
+      within(alert).getByText(
+        "メールアドレスを入力して、新しいリンクを受け取ってください。",
+      ),
+    ).toBeTruthy();
     expect(
       within(alert)
-        .getByRole("link", { name: "パスワードリセット" })
+        .getByRole("link", { name: "メールアドレスを入力" })
         .getAttribute("href"),
     ).toBe("/password-reset");
-    expect(
-      screen.getByLabelText("新パスワード").getAttribute("aria-invalid"),
-    ).toBeNull();
+    expect(screen.queryByRole("form")).toBeNull();
     expect(assign).not.toHaveBeenCalled();
     expectInternalHrefsToResolve();
   });
 
-  it("draws any other failure at the head of the form without the new-request link", async () => {
-    mocks.executePasswordResetFn.mockRejectedValue(
-      new AppServerError({
-        kind: "system",
-        code: "SESSION_ERROR",
-        message: "boom",
-        retryable: false,
-      }),
-    );
-    await renderWithRouter(<PasswordResetForm token="1.0.secret" />, {
-      path: "/password-reset",
-    });
+  it("draws any other failure over the button, and 「再試行」 sends it again", async () => {
+    mocks.executePasswordResetFn
+      .mockRejectedValueOnce(SYSTEM_ERROR)
+      .mockResolvedValueOnce({ userId: "u1" });
+    await drawResetForm();
     submitReset("new-pass-12");
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("システムエラーが発生しました");
-    expectAtTheHeadOf(resetForm(), alert);
-    expect(within(alert).queryByRole("link")).toBeNull();
-    expect(
-      screen.getByLabelText("新パスワード").getAttribute("aria-invalid"),
-    ).toBeNull();
+    expect(alert.textContent).toBe("保存できませんでした。再試行");
+    expectBetweenFieldAndButton(alert, "パスワードを再設定");
+    expect(newPassword().getAttribute("aria-invalid")).toBeNull();
+    expect(newPassword().value).toBe("new-pass-12");
+    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith("/password-reset/done"),
+    );
+    expect(mocks.executePasswordResetFn).toHaveBeenCalledTimes(2);
   });
 
-  it("marks a weak password on its field and keeps the link usable", async () => {
+  // TC-37: the refusal costs no token, because nothing is sent.
+  it.each([
+    ["", "パスワードを入力してください"],
+    ["abcd123", "8文字以上で入力してください"],
+    ["a".repeat(129), "128文字以内で入力してください"],
+  ])(
+    "refuses %s on the field without spending the token",
+    async (value, wording) => {
+      await drawResetForm();
+      submitReset(value);
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toBe(wording);
+      expect(newPassword().getAttribute("aria-invalid")).toBe("true");
+      expect(newPassword().getAttribute("aria-describedby")).toBe(alert.id);
+      expect(mocks.executePasswordResetFn).not.toHaveBeenCalled();
+    },
+  );
+
+  it("marks the server's own refusal of the password on its field and keeps the form", async () => {
     mocks.executePasswordResetFn.mockRejectedValue(
       new AppServerError({
         kind: "business",
@@ -227,20 +280,11 @@ describe("PasswordResetForm", () => {
         message: "no",
       }),
     );
-    await renderWithRouter(<PasswordResetForm token="1.0.secret" />, {
-      path: "/password-reset",
-    });
-    submitReset("short");
+    await drawResetForm();
+    submitReset("abcd1234");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("8文字以上で入力してください");
-    const field = screen.getByLabelText("新パスワード");
-    expect(field.getAttribute("aria-invalid")).toBe("true");
-    expect(field.getAttribute("aria-describedby")?.split(" ")[0]).toBe(
-      alert.id,
-    );
-    expect(resetForm().firstElementChild).not.toBe(alert);
-    expect(
-      screen.queryByRole("link", { name: "パスワードリセット" }),
-    ).toBeNull();
+    expect(newPassword().getAttribute("aria-describedby")).toBe(alert.id);
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

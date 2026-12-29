@@ -7,11 +7,11 @@ import {
   useState,
   useTransition,
 } from "react";
+import { formFailure } from "@/components/auth/failure";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { FormLink } from "@/components/ui/FormLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { displayFailure } from "@/presentation/errorDisplay";
 import type { SerializedError } from "@/presentation/errorResponse";
 import { isRecord } from "@/presentation/serverFnResult";
 
@@ -27,7 +27,12 @@ type Phase =
   | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "generating" }>
   | Readonly<{ kind: "done"; url: string; filename: string }>
-  | Readonly<{ kind: "error"; message: string; unauthenticated: boolean }>;
+  | Readonly<{
+      kind: "error";
+      message: string;
+      /** A lost session needs the login, not another run. */
+      recovery: "retry" | "login" | "none";
+    }>;
 
 /** The browser's own zone; `UTC` on the server so the markup hydrates unchanged. */
 function browserTimezone(): string {
@@ -112,14 +117,22 @@ export function ExportPanel() {
           credentials: "same-origin",
         });
         if (!response.ok) {
-          const failure = await failureOf(response);
+          if (response.status === 401) {
+            setPhase({
+              kind: "error",
+              message: UNAUTHENTICATED_MESSAGE,
+              recovery: "login",
+            });
+            return;
+          }
+          const { message, retryable } = formFailure(
+            await failureOf(response),
+            EXPORT_FAILED_MESSAGE,
+          );
           setPhase({
             kind: "error",
-            message:
-              response.status === 401
-                ? UNAUTHENTICATED_MESSAGE
-                : displayFailure(failure, EXPORT_FAILED_MESSAGE),
-            unauthenticated: response.status === 401,
+            message,
+            recovery: retryable ? "retry" : "none",
           });
           return;
         }
@@ -131,7 +144,7 @@ export function ExportPanel() {
         setPhase({
           kind: "error",
           message: EXPORT_FAILED_MESSAGE,
-          unauthenticated: false,
+          recovery: "retry",
         });
       }
     });
@@ -154,42 +167,53 @@ export function ExportPanel() {
     >
       <input type="hidden" name="timezone" value={timezone} />
       <Card>
-        <p className="text-body font-semibold">Markdown で書き出す</p>
-        <p className="mt-sm text-body font-medium text-muted">
+        <p className="text-label font-medium">Markdown で書き出す</p>
+        <p className="mt-md text-body font-medium text-muted">
           {EXPORT_DESCRIPTION}
         </p>
       </Card>
+      {phase.kind === "generating" ? (
+        <div
+          role="progressbar"
+          aria-label="エクスポートの進行状況"
+          className="h-sm w-full"
+        >
+          <div className="h-full w-4/9 rounded-full bg-dock" />
+        </div>
+      ) : null}
       {phase.kind === "error" ? (
-        phase.unauthenticated ? (
-          <InlineAlert>
-            {phase.message}{" "}
-            <FormLink to="/login" search={{ redirect: "/settings/export" }}>
-              ログイン
-            </FormLink>
-          </InlineAlert>
-        ) : (
-          <InlineAlert
-            retry={{
-              label: "再試行",
-              onRetry: () => {
-                if (form.current !== null) run(form.current);
-              },
-            }}
-          >
-            {phase.message}
-          </InlineAlert>
-        )
+        <InlineAlert
+          retry={
+            phase.recovery === "retry"
+              ? {
+                  label: "再試行",
+                  onRetry: () => {
+                    if (form.current !== null) run(form.current);
+                  },
+                }
+              : undefined
+          }
+          action={
+            phase.recovery === "login" ? (
+              <FormLink to="/login" search={{ redirect: "/settings/export" }}>
+                ログイン
+              </FormLink>
+            ) : undefined
+          }
+        >
+          {phase.message}
+        </InlineAlert>
       ) : null}
       {phase.kind === "done" ? (
         <>
           <p
             role="status"
-            className="flex items-center justify-between gap-md text-control"
+            className="flex items-center justify-between gap-sm font-medium"
           >
-            <span className="min-w-[0] font-medium wrap-anywhere">
+            <span className="min-w-[0] text-body wrap-anywhere">
               {phase.filename}
             </span>
-            <span className="shrink-0 text-muted">準備完了</span>
+            <span className="shrink-0 text-control text-muted">準備完了</span>
           </p>
           <Button
             variant="primary"

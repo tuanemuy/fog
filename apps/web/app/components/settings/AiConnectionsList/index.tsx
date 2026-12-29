@@ -3,7 +3,8 @@
 import type { AiClientConnectionView } from "@repo/core/application/identity/view";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useOptimistic, useState, useTransition } from "react";
+import { useState } from "react";
+import { type FormFailure, formFailure } from "@/components/auth/failure";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -11,135 +12,146 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
-import {
-  displayFailure,
-  isOptimisticLockFailure,
-} from "@/presentation/errorDisplay";
+import { isOptimisticLockFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { revokeAiClientConnectionFn } from "../actions";
 import { isConnectionRevokedResult } from "../schema";
 
-type RowFailure = Readonly<{ connectionId: string; message: string }>;
+/** A connection on its way out, or one whose revocation did not go through. */
+type RowState = "revoking" | FormFailure;
 
 /**
- * The connected AI clients (S-AC-06, P-13 / P-03), owned as a list:
- * revocation removes the card optimistically, the server function runs here,
- * and a rejection puts the card back with its reason under it. Only active
- * connections are drawn; a revoked one is a fact the screens do not show.
+ * The connected AI clients of P-13 (S-AC-06). A card stays while its
+ * revocation runs, saying so on its own button, and leaves with the reload; a
+ * rejection draws the reason under it. Only active connections are drawn: a
+ * revoked one is a fact the screens do not show.
  */
 export function AiConnectionsList({
   connections,
   mcpUrl,
-}: {
+}: Readonly<{
   connections: readonly AiClientConnectionView[];
-  /**
-   * What a client is told to add as its connector when there is none yet:
-   * nowhere else in the app says it. `null` on the screen that only removes.
-   */
-  mcpUrl: string | null;
-}) {
+  /** What a client is told to add as its connector: nowhere else says it. */
+  mcpUrl: string;
+}>) {
   const router = useRouter();
   const toast = useToast();
   const today = useToday();
   const revoke = useServerFn(revokeAiClientConnectionFn);
-  const [, startTransition] = useTransition();
-  const [failure, setFailure] = useState<RowFailure | null>(null);
+  const [rows, setRows] = useState<ReadonlyMap<string, RowState>>(new Map());
   const [confirming, setConfirming] = useState<AiClientConnectionView | null>(
     null,
   );
-  const [shown, remove] = useOptimistic<
-    readonly AiClientConnectionView[],
-    string
-  >(
-    connections.filter((c) => c.status === "active"),
-    (current, connectionId) =>
-      current.filter((c) => c.connectionId !== connectionId),
-  );
+  const active = connections.filter((c) => c.status === "active");
 
-  const run = (connectionId: string) => {
-    setConfirming(null);
-    setFailure(null);
-    startTransition(async () => {
-      remove(connectionId);
-      try {
-        readServerFnResult(
-          await revoke({ data: { connectionId } }),
-          isConnectionRevokedResult,
-          "revokeAiClientConnectionFn",
-        );
-        toast("接続を解除しました");
-        await router.invalidate();
-      } catch (error) {
-        // A concurrent revocation already did the work: the refetch shows it.
-        if (isOptimisticLockFailure(error)) {
-          await router.invalidate();
-          return;
-        }
-        setFailure({
-          connectionId,
-          message: displayFailure(error, "接続を解除できませんでした。"),
-        });
-      }
+  const setRow = (connectionId: string, state: RowState | null) =>
+    setRows((current) => {
+      const next = new Map(current);
+      if (state === null) next.delete(connectionId);
+      else next.set(connectionId, state);
+      return next;
     });
+
+  const run = async (connectionId: string) => {
+    setConfirming(null);
+    setRow(connectionId, "revoking");
+    try {
+      readServerFnResult(
+        await revoke({ data: { connectionId } }),
+        isConnectionRevokedResult,
+        "revokeAiClientConnectionFn",
+      );
+    } catch (error) {
+      // A concurrent revocation may have done the work: the reload tells.
+      if (isOptimisticLockFailure(error)) {
+        await router.invalidate();
+        setRow(connectionId, null);
+        return;
+      }
+      setRow(connectionId, formFailure(error, "接続を解除できませんでした。"));
+      return;
+    }
+    toast("接続を解除しました");
+    await router.invalidate();
   };
 
   return (
     <div className="font-base">
-      {shown.length > 0 ? (
-        <ul aria-label="AI クライアント" className="flex flex-col gap-md">
-          {shown.map((connection) => (
-            <li key={connection.connectionId} className="flex flex-col gap-md">
-              <Card>
-                <div className="flex items-start justify-between gap-md">
-                  <p className="min-w-[0] text-label font-semibold wrap-anywhere">
-                    {connection.clientName}
-                  </p>
-                  <span className="shrink-0 text-control text-muted">
-                    外部クライアント
-                  </span>
-                </div>
-                <dl className="mt-md grid grid-cols-[auto_1fr] gap-x-lg gap-y-xs text-control text-muted">
-                  <dt>接続日時</dt>
-                  <dd>{formatDateTime(connection.connectedAt, today)}</dd>
-                  <dt>最終利用日時</dt>
-                  <dd>
-                    {connection.lastUsedAt === null
-                      ? "未使用"
-                      : formatDateTime(connection.lastUsedAt, today)}
-                  </dd>
-                </dl>
-                <div className="mt-md flex flex-col">
-                  <Button
-                    variant="secondary"
-                    onClick={() => setConfirming(connection)}
-                    aria-label={`${connection.clientName} の接続を解除`}
+      {active.length > 0 ? (
+        <ul aria-label="AI クライアント" className="flex flex-col gap-lg">
+          {active.map((connection) => {
+            const { connectionId, clientName } = connection;
+            const state = rows.get(connectionId);
+            return (
+              <li key={connectionId} className="flex flex-col gap-lg">
+                <Card>
+                  <div className="flex items-center justify-between gap-sm">
+                    <p className="min-w-[0] text-label font-medium wrap-anywhere">
+                      {clientName}
+                    </p>
+                    <span className="shrink-0 text-control font-medium text-muted">
+                      外部クライアント
+                    </span>
+                  </div>
+                  <dl className="mt-md grid grid-cols-[auto_1fr] gap-x-md text-meta font-regular text-muted">
+                    <dt>接続日時</dt>
+                    <dd>{formatDateTime(connection.connectedAt, today)}</dd>
+                    <dt>最終利用日時</dt>
+                    <dd>
+                      {connection.lastUsedAt === null
+                        ? "未使用"
+                        : formatDateTime(connection.lastUsedAt, today)}
+                    </dd>
+                  </dl>
+                  <div className="mt-md flex flex-col">
+                    {state === "revoking" ? (
+                      <Button
+                        variant="primary"
+                        disabled
+                        busy
+                        aria-label={`${clientName} の接続を解除中…`}
+                      >
+                        解除中…
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        onClick={() => setConfirming(connection)}
+                        aria-label={`${clientName} の接続を解除`}
+                      >
+                        接続を解除
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+                {state === undefined || state === "revoking" ? null : (
+                  <InlineAlert
+                    retry={
+                      state.retryable
+                        ? {
+                            label: "再試行",
+                            onRetry: () => void run(connectionId),
+                          }
+                        : undefined
+                    }
                   >
-                    接続を解除
-                  </Button>
-                </div>
-              </Card>
-              {failure?.connectionId === connection.connectionId ? (
-                <InlineAlert
-                  retry={{
-                    label: "再試行",
-                    onRetry: () => run(connection.connectionId),
-                  }}
-                >
-                  {failure.message}
-                </InlineAlert>
-              ) : null}
-            </li>
-          ))}
+                    {state.message}
+                  </InlineAlert>
+                )}
+              </li>
+            );
+          })}
         </ul>
-      ) : mcpUrl === null ? (
-        <p className="text-control font-medium text-muted">
-          有効な接続はありません。
-        </p>
       ) : (
         <EmptyState
           title="接続中のAIアプリはありません"
-          description={`AIアプリの設定で fog（${mcpUrl}）を追加し、アクセスを許可してください。`}
+          description="AIアプリでfogを選び、アクセスを許可してください。"
+          action={
+            <p className="text-meta font-regular text-muted wrap-anywhere">
+              fog の接続先: {mcpUrl}
+            </p>
+          }
         />
       )}
       <ConfirmDialog
@@ -147,9 +159,9 @@ export function AiConnectionsList({
         title="接続を解除しますか？"
         description={`${confirming?.clientName ?? ""} から fog を操作できなくなります。`}
         confirmLabel="解除する"
-        pendingLabel="解除中"
+        pendingLabel="解除中…"
         onConfirm={() => {
-          if (confirming !== null) run(confirming.connectionId);
+          if (confirming !== null) void run(confirming.connectionId);
         }}
         onCancel={() => setConfirming(null)}
       />

@@ -8,7 +8,7 @@ import { FormLink } from "@/components/ui/FormLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { PasswordField } from "@/components/ui/PasswordField";
 import { TextField } from "@/components/ui/TextField";
-import { displayFailure, renderErrorMessage } from "@/presentation/errorDisplay";
+import { displayFailure } from "@/presentation/errorDisplay";
 import {
   extractSerializedError,
   type SerializedError,
@@ -16,9 +16,18 @@ import {
 import { DEFAULT_REDIRECT_PATH } from "@/presentation/redirectSearch";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { loginFn, registerFn } from "../actions";
+import {
+  EMAIL_FORMAT_MESSAGE,
+  emailRefusal,
+  PASSWORD_TOO_SHORT_MESSAGE,
+  passwordRefusal,
+} from "../fieldRules";
 import { renderSsoError, SsoButtons } from "../SsoButtons";
 import { isSessionStartedResult, type SsoErrorCode } from "../schema";
+import { useLeaving } from "../useLeaving";
 
+export const CREDENTIALS_MESSAGE =
+  "メールアドレスまたはパスワードが正しくありません。";
 export const CONNECTION_MESSAGE =
   "接続できませんでした。もう一度お試しください。";
 
@@ -53,13 +62,13 @@ export function classifyAuthError(
       if (serialized.code === "INVALID_EMAIL") {
         return {
           ...INITIAL_STATE,
-          fieldErrors: { email: renderErrorMessage(serialized) },
+          fieldErrors: { email: EMAIL_FORMAT_MESSAGE },
         };
       }
       if (serialized.code === "PASSWORD_TOO_WEAK") {
         return {
           ...INITIAL_STATE,
-          fieldErrors: { password: renderErrorMessage(serialized) },
+          fieldErrors: { password: PASSWORD_TOO_SHORT_MESSAGE },
         };
       }
     }
@@ -74,9 +83,29 @@ export function classifyAuthError(
       };
     }
   }
+  if (
+    serialized.kind === "validation" &&
+    serialized.code === "INVALID_CREDENTIALS"
+  ) {
+    return { ...INITIAL_STATE, formError: CREDENTIALS_MESSAGE };
+  }
   return {
     ...INITIAL_STATE,
     formError: displayFailure(serialized, CONNECTION_MESSAGE),
+  };
+}
+
+/** What a registration can refuse before it is sent, both fields at once. */
+function refusedFields(
+  email: string,
+  password: string,
+): AuthFormState["fieldErrors"] | null {
+  const emailError = emailRefusal(email);
+  const passwordError = passwordRefusal(password);
+  if (emailError === null && passwordError === null) return null;
+  return {
+    ...(emailError === null ? {} : { email: emailError }),
+    ...(passwordError === null ? {} : { password: passwordError }),
   };
 }
 
@@ -102,8 +131,11 @@ export function AuthForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const target = redirectTo ?? DEFAULT_REDIRECT_PATH;
-  const [state, action, pending] = useActionState<AuthFormState, FormData>(
+  const [leaving, leave] = useLeaving();
+  const [state, action, sending] = useActionState<AuthFormState, FormData>(
     async () => {
+      const refused = signup ? refusedFields(email, password) : null;
+      if (refused !== null) return { ...INITIAL_STATE, fieldErrors: refused };
       try {
         readServerFnResult(
           await (signup ? register : login)({ data: { email, password } }),
@@ -119,30 +151,26 @@ export function AuthForm({
       }
       // A full navigation, not a router transition: the session cookie now
       // exists and every cached route context has to be rebuilt from it.
-      window.location.assign(target);
+      leave(target);
       return INITIAL_STATE;
     },
     INITIAL_STATE,
   );
+  const pending = sending || leaving;
   const redirectSearch = redirectTo ? { redirect: redirectTo } : {};
   // One box at the head of the form: this attempt's failure, or else the
   // failed SSO round trip that brought the page here.
-  const failure =
-    state.formError !== null ? (
-      <>
-        {state.formError}
-        {state.duplicate && (
-          <>
-            {" "}
-            <FormLink to="/login" search={redirectSearch}>
-              ログイン
-            </FormLink>
-          </>
-        )}
-      </>
-    ) : ssoError !== undefined ? (
-      renderSsoError(ssoError)
-    ) : null;
+  const failure: Readonly<{ message: string; login: boolean }> | null =
+    state.formError !== null
+      ? { message: state.formError, login: state.duplicate }
+      : ssoError !== undefined
+        ? {
+            message: renderSsoError(ssoError),
+            login:
+              signup &&
+              (ssoError === "email_registered" || ssoError === "already_used"),
+          }
+        : null;
   const lead = signup
     ? "ひとことから、始めましょう。"
     : target.startsWith(AUTHORIZE_PATH)
@@ -154,17 +182,30 @@ export function AuthForm({
         {signup ? "アカウント登録" : "ログイン"}
       </AuthTitle>
       <form
-        className="mt-2xl flex flex-col gap-xl"
+        className="mt-xl flex flex-col gap-xl pt-2xl lg:pt-lg"
         action={action}
         aria-busy={pending}
+        noValidate={signup}
       >
-        {failure === null ? null : <InlineAlert>{failure}</InlineAlert>}
+        {failure === null ? null : (
+          <InlineAlert
+            action={
+              failure.login ? (
+                <FormLink to="/login" search={redirectSearch}>
+                  ログイン
+                </FormLink>
+              ) : undefined
+            }
+          >
+            {failure.message}
+          </InlineAlert>
+        )}
         <TextField
           label="メールアドレス"
           name="email"
           type="email"
           autoComplete="email"
-          maxLength={320}
+          {...(signup ? {} : { maxLength: 320 })}
           required
           value={email}
           onChange={(event) => setEmail(event.target.value)}
@@ -175,7 +216,7 @@ export function AuthForm({
           label={signup ? "パスワード（8文字以上）" : "パスワード"}
           name="password"
           autoComplete={signup ? "new-password" : "current-password"}
-          maxLength={128}
+          {...(signup ? {} : { maxLength: 128 })}
           required
           value={password}
           onChange={(event) => setPassword(event.target.value)}
@@ -187,27 +228,29 @@ export function AuthForm({
             <FormLink to="/password-reset">パスワードをお忘れですか？</FormLink>
           </p>
         )}
-        <Button
-          variant="primary"
-          type="submit"
-          disabled={pending}
-          busy={pending}
-        >
-          {pending
-            ? signup
-              ? "登録中…"
-              : "ログイン中…"
-            : signup
-              ? "登録する"
-              : "ログイン"}
-        </Button>
+        <div className={signup ? "flex flex-col" : "flex flex-col pt-md"}>
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={pending}
+            busy={pending}
+          >
+            {pending
+              ? signup
+                ? "登録中…"
+                : "ログイン中…"
+              : signup
+                ? "登録する"
+                : "ログイン"}
+          </Button>
+        </div>
       </form>
       <SsoButtons
         mode={mode}
         redirectTo={redirectTo}
         providers={ssoProviders}
       />
-      <p className="mt-2xl text-center text-control">
+      <p className="mt-xl pt-sm text-center text-control">
         {signup ? (
           <FormLink to="/login" search={redirectSearch}>
             登録済みの方はログイン

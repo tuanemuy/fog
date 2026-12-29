@@ -10,25 +10,34 @@ type RowAnchorProps = Omit<
 > &
   Readonly<{
     icon: IconName;
+    iconShape?: "round" | "square";
     name: string;
     /** What the setting is now. */
     current: string;
   }>;
 
 // See `ButtonLink`: the router's merged `className` / `style` are overwritten.
-function RowAnchor({ icon, name, current, ...rest }: RowAnchorProps) {
+function RowAnchor({
+  icon,
+  iconShape = "round",
+  name,
+  current,
+  ...rest
+}: RowAnchorProps) {
   return (
     <a
       {...rest}
-      className="flex items-center gap-lg rounded-lg bg-surface p-lg font-base text-ink transition-colors hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      className="flex items-center gap-md rounded-lg bg-surface py-md pr-xl pl-md font-base text-ink transition-colors hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       style={undefined}
     >
-      <span className="flex size-avatar shrink-0 items-center justify-center rounded-full bg-canvas">
+      <span
+        className={`flex size-action shrink-0 items-center justify-center bg-canvas ${iconShape === "round" ? "rounded-full" : "rounded-md"}`}
+      >
         <Icon name={icon} size="lg" />
       </span>
-      <span className="min-w-[0] flex-1">
+      <span className="min-w-[0] flex-1 pl-2xs">
         <span className="block text-body font-semibold">{name}</span>
-        <span className="mt-2xs block truncate text-control text-muted">
+        <span className="mt-sm block truncate text-meta font-regular text-muted">
           {current}
         </span>
       </span>

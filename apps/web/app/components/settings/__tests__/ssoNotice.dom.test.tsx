@@ -1,5 +1,5 @@
 import type { CredentialView } from "@repo/core/application/identity/view";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
@@ -20,8 +20,11 @@ vi.mock("@/components/settings/actions", () => ({
   unlinkSsoCredentialFn: vi.fn(),
 }));
 
+const assign = vi.fn<(url: string) => void>();
+
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const credentials: readonly CredentialView[] = [
@@ -36,66 +39,88 @@ const credentials: readonly CredentialView[] = [
 
 // The route's shape: the notice around the streamed fragment that holds the
 // login methods and their link entry.
-const drawSettings = (
+const drawLoginMethods = (
   sso: "linked" | undefined,
   ssoError: SsoErrorCode | undefined,
+  ssoProvider?: string,
 ) =>
   renderWithRouter(
     withToasts(
-      <SsoNotice sso={sso} ssoError={ssoError}>
+      <SsoNotice sso={sso} ssoError={ssoError} ssoProvider={ssoProvider}>
         <CredentialList
           credentials={credentials}
-          linkProviders={["google", "apple"]}
+          email="user@example.com"
+          settings={{
+            linkProviders: ["google", "apple"],
+            passwordEntry: true,
+          }}
         />
       </SsoNotice>,
     ),
-    { path: "/settings" },
+    { path: "/settings/login-methods" },
   );
+
+const linkEntry = () => screen.getByRole("link", { name: "Apple と連携" });
 
 describe("SsoNotice", () => {
   it("says nothing when the callback sent neither outcome", async () => {
-    await drawSettings(undefined, undefined);
-    expect(screen.getByText("連携を追加")).toBeTruthy();
+    await drawLoginMethods(undefined, undefined);
+    expect(linkEntry()).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(toastsShown()).toEqual([]);
   });
 
   it("raises a link that went through as a toast, with nothing on the screen", async () => {
-    await drawSettings("linked", undefined);
+    await drawLoginMethods("linked", undefined);
     await waitFor(() => expect(toastsShown()).toEqual([SSO_LINKED_MESSAGE]));
-    expect(SSO_LINKED_MESSAGE).toBe("外部アカウントを連携しました");
+    expect(SSO_LINKED_MESSAGE).toBe("連携しました");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   // spec/pages/index.md P-13: a subject already in use is named as such,
   // and the list does not change.
-  it("draws a link that did not go through under the link entry, and leaves the list as it was", async () => {
-    await drawSettings(undefined, "already_used");
+  it("draws a subject already in use over the link entry, with nothing to repeat, and leaves the list as it was", async () => {
+    await drawLoginMethods(undefined, "already_used", "apple");
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("この外部アカウントは既に使われています");
-    const entry = screen.getByText("連携を追加");
+    expect(alert.textContent).toBe("このアカウントは既に使われています。");
     expect(
-      entry.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+      linkEntry().compareDocumentPosition(alert) &
+        Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(toastsShown()).toEqual([]);
   });
 
-  it.each(["email_registered", "unverified", "failed"] as const)(
-    "words %s as a failed link to try again",
-    (code) => {
-      expect(ssoLinkErrorMessage(code)).toBe(
-        "外部アカウントの連携に失敗しました。もう一度お試しください",
+  it("tries a failed link again with the provider it was started with", async () => {
+    vi.stubGlobal("location", { ...window.location, assign });
+    await drawLoginMethods(undefined, "failed", "apple");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe(
+      "外部サービスとの連携に失敗しました。再試行",
+    );
+    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    expect(assign).toHaveBeenCalledWith("/auth/sso/apple/start?intent=link");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("link", { name: "連携中…" })).toBeTruthy();
+  });
+
+  // The query is anyone's to write: only a provider the screen offers counts.
+  it.each([undefined, "google", "github"])(
+    "offers no retry with %s, which is not there to link",
+    async (provider) => {
+      await drawLoginMethods(undefined, "failed", provider);
+      expect(screen.getByRole("alert").textContent).toBe(
+        "外部サービスとの連携に失敗しました。",
       );
     },
   );
 
-  it("hands no failure to a list drawn outside it (P-03)", async () => {
-    await renderWithRouter(
-      <CredentialList credentials={credentials} linkProviders={["google"]} />,
-      { path: "/settings" },
-    );
-    expect(screen.getByText("連携を追加")).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
+  it.each(["email_registered", "unverified", "failed"] as const)(
+    "words %s as a failed link",
+    (code) => {
+      expect(ssoLinkErrorMessage(code)).toBe(
+        "外部サービスとの連携に失敗しました。",
+      );
+    },
+  );
 });

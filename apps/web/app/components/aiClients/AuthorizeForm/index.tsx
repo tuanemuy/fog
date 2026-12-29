@@ -1,16 +1,16 @@
 "use client";
 
 import { useServerFn } from "@tanstack/react-start";
-import { useActionState, useId } from "react";
-import { useFormStatus } from "react-dom";
+import { startTransition, useActionState, useId } from "react";
+import { type FormFailure, formFailure } from "@/components/auth/failure";
 import { AuthTitle } from "@/components/layout/AuthFrame";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Card } from "@/components/ui/Card";
+import { Icon } from "@/components/ui/Icon";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { LoadingRow } from "@/components/ui/LoadingRow";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-import { displayFailure } from "@/presentation/errorDisplay";
+import { toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
   approveAiClientAuthorizationFn,
@@ -37,43 +37,28 @@ export const INVALID_REQUEST_MESSAGE =
 
 type Decision = "approve" | "deny";
 
-type State = Readonly<{ error: string | null; settled: Decision | null }>;
+/** How the last decision ended; `null` before one is made. */
+type Outcome =
+  | Readonly<{ kind: "settled"; decision: Decision }>
+  | Readonly<{ kind: "failed"; decision: Decision; failure: FormFailure }>
+  | Readonly<{ kind: "invalid" }>
+  | null;
 
-/** The one in flight says so; both stay disabled while the request runs. */
-function DecisionButtons() {
-  const { pending, data } = useFormStatus();
-  const running = pending ? data?.get("decision") : null;
+/** The request itself is refused: no decision on it can ever go through. */
+function refusesRequest(error: unknown): boolean {
+  const serialized = toDisplayError(error);
   return (
-    <div className="grid grid-cols-2 gap-md">
-      <Button
-        variant="secondary"
-        type="submit"
-        name="decision"
-        value="deny"
-        disabled={pending}
-        busy={running === "deny"}
-      >
-        {running === "deny" ? "処理中…" : "拒否する"}
-      </Button>
-      <Button
-        variant="primary"
-        type="submit"
-        name="decision"
-        value="approve"
-        disabled={pending}
-        busy={running === "approve"}
-      >
-        {running === "approve" ? "処理中…" : "許可する"}
-      </Button>
-    </div>
+    serialized.kind === "validation" &&
+    serialized.code === "AUTHORIZATION_REQUEST_INVALID"
   );
 }
 
 /**
  * P-14. The two decisions run as actions; either ends in a full navigation to
  * the client's own redirect URI, so no route context survives, and the screen
- * says so while the browser leaves. An invalid or expired request draws what
- * to do instead, and no 「許可する」 at all.
+ * says so while the browser leaves. A request that is invalid or expired —
+ * when the screen opens or by the time it is decided — draws what to do
+ * instead, and no 「許可する」 at all.
  */
 export function AuthorizeForm({
   request,
@@ -85,15 +70,13 @@ export function AuthorizeForm({
   const approve = useServerFn(approveAiClientAuthorizationFn);
   const deny = useServerFn(denyAiClientAuthorizationFn);
   const id = useId();
-  const [state, act, pending] = useActionState<State, FormData>(
+  const [outcome, act, pending] = useActionState<Outcome, FormData>(
     async (_previous, formData) => {
-      if (request === undefined) {
-        return { error: INVALID_REQUEST_MESSAGE, settled: null };
-      }
+      if (request === undefined) return { kind: "invalid" };
       const decision: Decision =
         formData.get("decision") === "approve" ? "approve" : "deny";
       try {
-        const outcome = readServerFnResult(
+        const answer = readServerFnResult(
           await (decision === "approve" ? approve : deny)({
             data: { request },
           }),
@@ -102,25 +85,32 @@ export function AuthorizeForm({
             ? "approveAiClientAuthorizationFn"
             : "denyAiClientAuthorizationFn",
         );
-        window.location.assign(outcome.redirectTo);
-        return { error: null, settled: decision };
-      } catch (failure) {
+        window.location.assign(answer.redirectTo);
+        return { kind: "settled", decision };
+      } catch (error) {
+        if (refusesRequest(error)) return { kind: "invalid" };
         return {
-          error: displayFailure(failure, "接続を完了できませんでした。"),
-          settled: null,
+          kind: "failed",
+          decision,
+          failure: formFailure(error, "接続を完了できませんでした。"),
         };
       }
     },
-    { error: null, settled: null },
+    null,
   );
+  const decideAgain = (decision: Decision) => {
+    const formData = new FormData();
+    formData.set("decision", decision);
+    startTransition(() => act(formData));
+  };
 
-  if (!view.ok) {
+  if (!view.ok || outcome?.kind === "invalid") {
     return (
       <section aria-labelledby={`${id}-title`}>
         <AuthTitle id={`${id}-title`} lead={INVALID_REQUEST_MESSAGE}>
           接続を開始できません
         </AuthTitle>
-        <div className="mt-2xl flex flex-col">
+        <div className="mt-xl flex flex-col pt-2xl lg:pt-lg">
           <ButtonLink variant="secondary" to="/">
             タイムラインへ
           </ButtonLink>
@@ -128,18 +118,23 @@ export function AuthorizeForm({
       </section>
     );
   }
-  if (state.settled !== null) {
+  if (outcome?.kind === "settled") {
     return (
       <section aria-labelledby={`${id}-title`}>
-        <AuthTitle
-          id={`${id}-title`}
-          lead={`${view.clientName} に戻ります。`}
-        >
-          {state.settled === "approve"
+        <AuthTitle id={`${id}-title`} lead={`${view.clientName} に戻ります。`}>
+          {outcome.decision === "approve"
             ? "接続を許可しました"
             : "接続を拒否しました"}
         </AuthTitle>
-        <LoadingRow label="移動中…" />
+        <p
+          role="status"
+          className="mt-xl flex items-center justify-center gap-sm pt-2xl text-meta font-regular text-muted lg:pt-lg"
+        >
+          <span className="flex text-ink">
+            <Icon name="spinner" size="sm" />
+          </span>
+          移動中…
+        </p>
       </section>
     );
   }
@@ -151,34 +146,75 @@ export function AuthorizeForm({
       >
         {view.clientName}
       </h1>
-      <p className="mt-sm text-body font-medium text-muted">
+      <p className="mt-xl text-body font-medium text-muted">
         このアプリが fog へのアクセスを求めています。
       </p>
-      <div className="mt-2xl flex flex-col gap-lg">
+      <div className="mt-xl flex flex-col gap-xl pt-2xl lg:pt-lg">
         <SectionHeading>許可する操作</SectionHeading>
-        <ul className="flex flex-col gap-lg">
+        <ul className="flex flex-col gap-xl">
           {ALLOWED_OPERATIONS.map(({ name, detail }) => (
             <li key={name}>
               <Card>
-                <p className="text-body font-semibold">{name}</p>
-                <p className="mt-sm text-control font-medium text-muted">
+                <p className="text-label font-medium">{name}</p>
+                <p className="mt-md text-body font-medium text-muted">
                   {detail}
                 </p>
               </Card>
             </li>
           ))}
         </ul>
-        <p className="text-control font-medium text-muted">{DENIED_NOTE}</p>
+        <p className="text-meta font-regular text-muted">{DENIED_NOTE}</p>
         <form
-          className="flex flex-col gap-lg"
+          className="flex flex-col gap-xl"
           action={act}
           aria-busy={pending}
           aria-label="アクセス許可の決定"
         >
-          {state.error === null ? null : (
-            <InlineAlert>{state.error}</InlineAlert>
+          {pending ? (
+            <>
+              <Button variant="primary" disabled busy>
+                処理中…
+              </Button>
+              <Button variant="primary" disabled>
+                拒否する
+              </Button>
+            </>
+          ) : (
+            <>
+              {outcome === null ? null : (
+                <InlineAlert
+                  retry={
+                    outcome.failure.retryable
+                      ? {
+                          label: "再試行",
+                          onRetry: () => decideAgain(outcome.decision),
+                        }
+                      : undefined
+                  }
+                >
+                  {outcome.failure.message}
+                </InlineAlert>
+              )}
+              <div className="grid grid-cols-2 gap-md">
+                <Button
+                  variant="secondary"
+                  type="submit"
+                  name="decision"
+                  value="deny"
+                >
+                  拒否する
+                </Button>
+                <Button
+                  variant="primary"
+                  type="submit"
+                  name="decision"
+                  value="approve"
+                >
+                  許可する
+                </Button>
+              </div>
+            </>
           )}
-          <DecisionButtons />
         </form>
         <p className="text-center text-control font-medium wrap-anywhere">
           {view.email}

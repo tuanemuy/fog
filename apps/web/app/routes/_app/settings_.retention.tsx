@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import { SettingsRail } from "@/components/settings/SettingsRail";
+import { SettingsScreen } from "@/components/settings/SettingsScreen";
 import { Deferred } from "@/components/ui/Deferred";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
@@ -12,7 +12,9 @@ import { streamingRouteOptions } from "@/presentation/streamingRoute";
 const renderRetention = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])
   .handler(async () => {
-    const { RetentionFeed } = await import("@/components/settings/SettingsFeed");
+    const { RetentionFeed } = await import(
+      "@/components/settings/SettingsFeed"
+    );
     return { Retention: renderServerComponent(<RetentionFeed />) };
   });
 
@@ -39,11 +41,10 @@ export const Route = createFileRoute("/_app/settings_/retention")({
 function RetentionPage() {
   const { Retention } = Route.useLoaderData();
   return (
-    <>
-      <SettingsRail />
+    <SettingsScreen>
       <Suspense fallback={<SkeletonCards />}>
         <Deferred promise={Retention} />
       </Suspense>
-    </>
+    </SettingsScreen>
   );
 }

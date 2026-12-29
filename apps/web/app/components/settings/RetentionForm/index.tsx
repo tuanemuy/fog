@@ -3,12 +3,13 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useRef, useState } from "react";
+import { type FormFailure, formFailure } from "@/components/auth/failure";
 import { Button } from "@/components/ui/Button";
 import { FormGroup } from "@/components/ui/FormGroup";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { TEXT_INPUT_CLASS } from "@/components/ui/TextField/styles";
 import { useToast } from "@/components/ui/Toast";
-import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
+import { toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { changeTrashRetentionDaysFn } from "../actions";
 import {
@@ -52,7 +53,7 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
   const toast = useToast();
   const [draft, setDraft] = useState(String(retentionDays));
   const [refused, setRefused] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FormFailure | null>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const refusal = refused ?? refusalOf(draft);
@@ -72,7 +73,7 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
       await router.invalidate();
     } catch (failure) {
       if (refusesValue(failure)) setRefused(RULE_MESSAGE);
-      else setError(displayFailure(failure, "保存できませんでした。"));
+      else setError(formFailure(failure, "保存できませんでした。"));
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -84,13 +85,13 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
       noValidate
       aria-label="ゴミ箱の保持期間"
       aria-busy={pending}
-      className="flex flex-col gap-xl font-base"
+      className="flex flex-col gap-lg font-base"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         void save();
       }}
     >
-      <p className="text-body font-medium text-muted">
+      <p className="text-meta font-regular text-muted">
         変更後の保持期間は、すでにゴミ箱にある項目にも適用されます。
       </p>
       <div className="w-full lg:max-w-auth">
@@ -115,8 +116,14 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
         </FormGroup>
       </div>
       {error === null ? null : (
-        <InlineAlert retry={{ label: "再試行", onRetry: () => void save() }}>
-          {error}
+        <InlineAlert
+          retry={
+            error.retryable
+              ? { label: "再試行", onRetry: () => void save() }
+              : undefined
+          }
+        >
+          {error.message}
         </InlineAlert>
       )}
       <Button

@@ -3,8 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
-import { ssoErrorSchema } from "@/components/auth/schema";
-import { SettingsRail } from "@/components/settings/SettingsRail";
+import { ssoErrorSchema, ssoProviderSchema } from "@/components/auth/schema";
+import { SettingsScreen } from "@/components/settings/SettingsScreen";
 import { SsoNotice } from "@/components/settings/SsoNotice";
 import { Deferred } from "@/components/ui/Deferred";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
@@ -15,13 +15,16 @@ import { streamingRouteOptions } from "@/presentation/streamingRoute";
 const renderLoginMethods = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])
   .handler(async () => {
-    const { LoginMethodsFeed } = await import("@/components/settings/SettingsFeed");
+    const { LoginMethodsFeed } = await import(
+      "@/components/settings/SettingsFeed"
+    );
     return { LoginMethods: renderServerComponent(<LoginMethodsFeed />) };
   });
 
 const searchSchema = z.object({
   sso: z.enum(["linked"]).optional(),
   sso_error: ssoErrorSchema.optional(),
+  sso_provider: ssoProviderSchema.optional(),
 });
 
 /** P-13, ログイン方法. */
@@ -47,15 +50,18 @@ export const Route = createFileRoute("/_app/settings_/login-methods")({
 
 function LoginMethodsPage() {
   const { LoginMethods } = Route.useLoaderData();
-  const { sso, sso_error: ssoError } = Route.useSearch();
+  const {
+    sso,
+    sso_error: ssoError,
+    sso_provider: ssoProvider,
+  } = Route.useSearch();
   return (
-    <>
-      <SettingsRail />
-      <SsoNotice sso={sso} ssoError={ssoError}>
-      <Suspense fallback={<SkeletonCards />}>
-        <Deferred promise={LoginMethods} />
-      </Suspense>
+    <SettingsScreen>
+      <SsoNotice sso={sso} ssoError={ssoError} ssoProvider={ssoProvider}>
+        <Suspense fallback={<SkeletonCards />}>
+          <Deferred promise={LoginMethods} />
+        </Suspense>
       </SsoNotice>
-    </>
+    </SettingsScreen>
   );
 }

@@ -1,16 +1,19 @@
 "use client";
 
 import { useServerFn } from "@tanstack/react-start";
-import { useActionState, useId, useState } from "react";
+import { startTransition, useActionState, useId, useState } from "react";
 import { AuthTitle } from "@/components/layout/AuthFrame";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { PasswordField } from "@/components/ui/PasswordField";
-import { displayFailure, renderErrorMessage, toDisplayError } from "@/presentation/errorDisplay";
+import { toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { executePasswordResetFn } from "../actions";
+import { type FormFailure, formFailure } from "../failure";
+import { PASSWORD_TOO_SHORT_MESSAGE, passwordRefusal } from "../fieldRules";
 import { isSessionStartedResult } from "../schema";
+import { useLeaving } from "../useLeaving";
 
 /**
  * Where a failed reset is drawn: under the password field, over the button,
@@ -19,7 +22,7 @@ import { isSessionStartedResult } from "../schema";
  */
 export type PasswordResetFailure =
   | Readonly<{ kind: "field"; message: string }>
-  | Readonly<{ kind: "form"; message: string }>
+  | (Readonly<{ kind: "form" }> & FormFailure)
   | Readonly<{ kind: "invalid-token" }>;
 
 export function classifyResetError(failure: unknown): PasswordResetFailure {
@@ -28,7 +31,7 @@ export function classifyResetError(failure: unknown): PasswordResetFailure {
     serialized.kind === "business" &&
     serialized.code === "PASSWORD_TOO_WEAK"
   ) {
-    return { kind: "field", message: renderErrorMessage(serialized) };
+    return { kind: "field", message: PASSWORD_TOO_SHORT_MESSAGE };
   }
   if (
     serialized.kind === "validation" &&
@@ -36,25 +39,25 @@ export function classifyResetError(failure: unknown): PasswordResetFailure {
   ) {
     return { kind: "invalid-token" };
   }
-  return {
-    kind: "form",
-    message: displayFailure(serialized, "保存できませんでした。"),
-  };
+  return { kind: "form", ...formFailure(serialized, "保存できませんでした。") };
 }
 
 /**
- * P-03, the completion half. The token never leaves the URL except in the request
- * body; on success the new session exists and a full navigation rebuilds
- * every route context from it.
+ * P-03, the completion half. The token never leaves the URL except in the
+ * request body; on success the new session exists and a full navigation
+ * rebuilds every route context from it.
  */
 export function PasswordResetForm({ token }: { token: string }) {
   const execute = useServerFn(executePasswordResetFn);
   const id = useId();
   const [newPassword, setNewPassword] = useState("");
-  const [failure, action, pending] = useActionState<
+  const [leaving, leave] = useLeaving();
+  const [failure, action, sending] = useActionState<
     PasswordResetFailure | null,
     FormData
   >(async () => {
+    const refusal = passwordRefusal(newPassword);
+    if (refusal !== null) return { kind: "field", message: refusal };
     try {
       readServerFnResult(
         await execute({ data: { token, newPassword } }),
@@ -64,23 +67,26 @@ export function PasswordResetForm({ token }: { token: string }) {
     } catch (thrown) {
       return classifyResetError(thrown);
     }
-    window.location.assign("/password-reset/done");
+    leave("/password-reset/done");
     return null;
   }, null);
+  const pending = sending || leaving;
   if (failure?.kind === "invalid-token") {
     // A spent link and an expired one read the same (S-AC-07).
     return (
       <section aria-labelledby={`${id}-title`} role="alert">
-        <AuthTitle
-          id={`${id}-title`}
-          lead="メールアドレスを入力して、新しいリンクを受け取ってください。"
-        >
-          リンクが無効か、期限が切れています
-        </AuthTitle>
-        <div className="mt-2xl flex flex-col">
-          <ButtonLink variant="primary" to="/password-reset" search={{}}>
-            メールアドレスを入力
-          </ButtonLink>
+        <h1 id={`${id}-title`} className="text-headline font-medium">
+          リンクの期限が切れました
+        </h1>
+        <p className="mt-xl text-body font-medium text-muted">
+          メールアドレスを入力して、新しいリンクを受け取ってください。
+        </p>
+        <div className="mt-xl flex flex-col pt-2xl lg:pt-lg">
+          <div className="flex flex-col pt-2xl">
+            <ButtonLink variant="primary" to="/password-reset" search={{}}>
+              メールアドレスを入力
+            </ButtonLink>
+          </div>
         </div>
       </section>
     );
@@ -91,33 +97,47 @@ export function PasswordResetForm({ token }: { token: string }) {
         新しいパスワード
       </AuthTitle>
       <form
-        className="mt-2xl flex flex-col gap-xl"
+        className="mt-xl flex flex-col gap-xl pt-2xl lg:pt-lg"
         action={action}
         aria-busy={pending}
         aria-label="新しいパスワードの設定"
+        noValidate
       >
         <PasswordField
           label="新しいパスワード"
           name="newPassword"
           autoComplete="new-password"
-          maxLength={128}
           required
           value={newPassword}
           onChange={(event) => setNewPassword(event.target.value)}
           disabled={pending}
           error={failure?.kind === "field" ? failure.message : undefined}
         />
-        {failure?.kind === "form" ? (
-          <InlineAlert>{failure.message}</InlineAlert>
+        {failure?.kind === "form" && !pending ? (
+          <InlineAlert
+            retry={
+              failure.retryable
+                ? {
+                    label: "再試行",
+                    onRetry: () =>
+                      startTransition(() => action(new FormData())),
+                  }
+                : undefined
+            }
+          >
+            {failure.message}
+          </InlineAlert>
         ) : null}
-        <Button
-          variant="primary"
-          type="submit"
-          disabled={pending}
-          busy={pending}
-        >
-          {pending ? "保存中…" : "パスワードを再設定"}
-        </Button>
+        <div className="flex flex-col pt-2xl">
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={pending}
+            busy={pending}
+          >
+            {pending ? "保存中…" : "パスワードを再設定"}
+          </Button>
+        </div>
       </form>
     </section>
   );

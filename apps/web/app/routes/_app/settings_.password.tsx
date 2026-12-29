@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import { SettingsRail } from "@/components/settings/SettingsRail";
+import { SettingsScreen } from "@/components/settings/SettingsScreen";
 import { Deferred } from "@/components/ui/Deferred";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
@@ -19,7 +19,11 @@ const renderPassword = createServerFn({ method: "GET" })
 /** P-13, パスワード変更. */
 export const Route = createFileRoute("/_app/settings_/password")({
   staticData: {
-    header: { kind: "back", title: "パスワード変更", back: "/settings/login-methods" },
+    header: {
+      kind: "back",
+      title: "パスワード変更",
+      back: "/settings/login-methods",
+    },
     rail: true,
   },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
@@ -39,11 +43,10 @@ export const Route = createFileRoute("/_app/settings_/password")({
 function PasswordPage() {
   const { Password } = Route.useLoaderData();
   return (
-    <>
-      <SettingsRail />
+    <SettingsScreen>
       <Suspense fallback={<SkeletonCards />}>
         <Deferred promise={Password} />
       </Suspense>
-    </>
+    </SettingsScreen>
   );
 }

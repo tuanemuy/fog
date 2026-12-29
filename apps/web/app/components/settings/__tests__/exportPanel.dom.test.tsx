@@ -1,11 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
-import {
-  EXPORT_DESCRIPTION,
-  ExportPanel,
-  UNAUTHENTICATED_MESSAGE,
-} from "@/components/settings/ExportPanel";
+import { ExportPanel } from "@/components/settings/ExportPanel";
 
 const fetchMock =
   vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
@@ -59,44 +55,58 @@ afterEach(() => {
   revokeObjectURL.mockClear();
 });
 
-async function renderPanel() {
-  return renderWithRouter(<ExportPanel />, { path: "/settings" });
-}
+const START = "エクスポートを開始";
+const form = () => screen.getByRole("form", { name: "データのエクスポート" });
+const start = () =>
+  fireEvent.click(screen.getByRole("button", { name: START }));
+
+const refusal = (code: string, status: number, kind = "system") =>
+  Response.json({ error: { kind, code, message: "x" } }, { status });
+
+const renderPanel = () =>
+  renderWithRouter(<ExportPanel />, { path: "/settings/export" });
 
 describe("ExportPanel", () => {
-  it("is a form that posts the browser's zone to /export and offers 「エクスポート」", async () => {
+  it("says what the zip holds in a form that posts the browser's zone to /export", async () => {
     await renderPanel();
-    const form = screen.getByRole("form", { name: "データのエクスポート" });
-    expect(form.getAttribute("action")).toBe("/export");
-    expect(form.getAttribute("method")).toBe("post");
-    const zone = form.querySelector(
+    expect(form().getAttribute("action")).toBe("/export");
+    expect(form().getAttribute("method")).toBe("post");
+    const zone = form().querySelector(
       'input[name="timezone"]',
     ) as HTMLInputElement;
     expect(zone.type).toBe("hidden");
     await waitFor(() =>
       expect(zone.value).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone),
     );
-    expect(screen.getByText(EXPORT_DESCRIPTION)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "エクスポート" })).toBeTruthy();
+    expect(screen.getByText("Markdown で書き出す")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "メモ、トピック、ドキュメントを ZIP にまとめます。ゴミ箱と変更履歴は含みません。",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: START })).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
-  it("shows 「生成中…」 without the button while the request runs, then saves the zip once and keeps offering it as 「ダウンロード」", async () => {
+  it("shows that the file is being made, then offers it by name, saved on 「ダウンロード」 as often as wanted", async () => {
     const pending = deferred<Response>();
     fetchMock.mockReturnValue(pending.promise);
     await renderPanel();
-    fireEvent.submit(
-      screen.getByRole("form", { name: "データのエクスポート" }),
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain("生成中…"),
-    );
-    expect(screen.queryByRole("button", { name: "エクスポート" })).toBeNull();
+    start();
+    const busy = await screen.findByRole("button", {
+      name: "ファイルを準備中…",
+    });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    // How far along it is is not known, so no value is claimed.
+    const bar = screen.getByRole("progressbar", {
+      name: "エクスポートの進行状況",
+    });
+    expect(bar.getAttribute("aria-valuenow")).toBeNull();
+    expect(screen.queryByRole("button", { name: START })).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const call = fetchMock.mock.calls[0];
-    if (call === undefined) throw new Error("fetch was not called");
-    const [url, init] = call;
-    expect(String(url)).toMatch(/\/export$/);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
     if (init === undefined) throw new Error("fetch was called without init");
+    expect(String(url)).toMatch(/\/export$/);
     expect(init.method).toBe("POST");
     expect((init.body as FormData).get("timezone")).toBeTruthy();
 
@@ -104,16 +114,21 @@ describe("ExportPanel", () => {
     const download = await screen.findByRole("button", {
       name: "ダウンロード",
     });
-    expect(clicks).toEqual(["fog-export-20260720.zip|blob:fog/export"]);
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.queryByRole("button", { name: "エクスポート" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(
+      "fog-export-20260720.zip準備完了",
+    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByRole("button", { name: START })).toBeNull();
+    // Nothing is saved until asked for.
+    expect(clicks).toEqual([]);
 
-    // A second save is the same Blob, not a second request.
+    fireEvent.click(download);
     fireEvent.click(download);
     expect(clicks).toEqual([
       "fog-export-20260720.zip|blob:fog/export",
       "fog-export-20260720.zip|blob:fog/export",
     ]);
+    // The same Blob, not another request.
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).not.toHaveBeenCalled();
   });
@@ -121,82 +136,66 @@ describe("ExportPanel", () => {
   it("lets the Blob go when the screen does", async () => {
     fetchMock.mockResolvedValue(zipResponse());
     const { unmount } = await renderPanel();
-    fireEvent.submit(
-      screen.getByRole("form", { name: "データのエクスポート" }),
-    );
+    start();
     await screen.findByRole("button", { name: "ダウンロード" });
     unmount();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:fog/export");
   });
 
-  it("a failure stays under the row with 「リトライ」, which runs it again; the button comes back", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        Response.json(
-          {
-            error: {
-              kind: "system",
-              code: "EXPORT_TOO_LARGE",
-              message: "System error",
-            },
-          },
-          { status: 500 },
-        ),
-      )
-      .mockResolvedValueOnce(zipResponse());
+  it.each([
+    [
+      "the server's failure",
+      () => Promise.resolve(refusal("DATABASE_ERROR", 500)),
+    ],
+    [
+      "an answer that is not the server's own",
+      () => Promise.resolve(new Response("<html>", { status: 502 })),
+    ],
+    ["a lost network", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("%s offers another run, and the button comes back", async (_, answer) => {
+    fetchMock.mockImplementationOnce(answer);
+    fetchMock.mockResolvedValueOnce(zipResponse());
     await renderPanel();
-    fireEvent.submit(
-      screen.getByRole("form", { name: "データのエクスポート" }),
-    );
+    start();
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(
-      "データ量が上限を超えているためエクスポートできません",
+    expect(alert.textContent).toBe(
+      "エクスポート用のファイルを作成できませんでした。再試行",
     );
-    expect(within(alert).queryByRole("link")).toBeNull();
-    expect(screen.getByRole("button", { name: "エクスポート" })).toBeTruthy();
-    expect(clicks).toEqual([]);
-
-    fireEvent.click(within(alert).getByRole("button", { name: "リトライ" }));
+    expect(screen.getByRole("button", { name: START })).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
     await screen.findByRole("button", { name: "ダウンロード" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(clicks).toEqual(["fog-export-20260720.zip|blob:fog/export"]);
+  });
+
+  it("says that the data is too large without offering a run that cannot go through", async () => {
+    fetchMock.mockResolvedValue(refusal("EXPORT_TOO_LARGE", 500));
+    await renderPanel();
+    start();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "データ量が上限を超えているためエクスポートできません。サポートに連絡してください",
+    );
+    expect(within(alert).queryByRole("button")).toBeNull();
+    expect(within(alert).queryByRole("link")).toBeNull();
   });
 
   it("a lost session says so and links to the login that returns here", async () => {
-    fetchMock.mockResolvedValue(
-      Response.json(
-        {
-          error: { kind: "validation", code: "UNAUTHENTICATED", message: "x" },
-        },
-        { status: 401 },
-      ),
-    );
+    fetchMock.mockResolvedValue(refusal("UNAUTHENTICATED", 401, "validation"));
     const { expectInternalHrefsToResolve } = await renderPanel();
-    fireEvent.submit(
-      screen.getByRole("form", { name: "データのエクスポート" }),
-    );
+    start();
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(UNAUTHENTICATED_MESSAGE);
+    expect(alert.textContent).toBe(
+      "セッションが切れています。ログインし直してください。ログイン",
+    );
     expect(
       within(alert)
-        .getByRole("link", { name: "ログインする" })
+        .getByRole("link", { name: "ログイン" })
         .getAttribute("href"),
-    ).toBe("/login?redirect=%2Fsettings");
+    ).toBe("/login?redirect=%2Fsettings%2Fexport");
     // Running it again cannot help without a session.
-    expect(
-      within(alert).queryByRole("button", { name: "リトライ" }),
-    ).toBeNull();
+    expect(within(alert).queryByRole("button")).toBeNull();
     expectInternalHrefsToResolve();
-  });
-
-  it("a network failure is the generic system wording", async () => {
-    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
-    await renderPanel();
-    fireEvent.submit(
-      screen.getByRole("form", { name: "データのエクスポート" }),
-    );
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("システムエラーが発生しましたリトライ");
   });
 });

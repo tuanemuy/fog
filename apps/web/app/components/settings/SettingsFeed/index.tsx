@@ -67,12 +67,20 @@ export async function LoginMethodsFeed() {
     loadCurrentUser(await requireUser()),
   );
   return (
-    <CredentialList
-      credentials={user.credentials}
-      linkProviders={ssoProviders}
-      email={user.email}
-      passwordEntry={hasPasswordCredential(user)}
-    />
+    <section
+      aria-labelledby="settings-login-methods"
+      className="flex flex-col gap-lg"
+    >
+      <SectionHeading id="settings-login-methods">ログイン方法</SectionHeading>
+      <CredentialList
+        credentials={user.credentials}
+        email={user.email}
+        settings={{
+          linkProviders: ssoProviders,
+          passwordEntry: hasPasswordCredential(user),
+        }}
+      />
+    </section>
   );
 }
 
@@ -100,7 +108,7 @@ export async function AiClientsFeed() {
       aria-labelledby="settings-ai-active"
       className="flex flex-col gap-lg"
     >
-      <SectionHeading id="settings-ai-active" mark="live">
+      <SectionHeading id="settings-ai-active" mark="done">
         有効な接続
       </SectionHeading>
       <AiConnectionsList connections={aiConnections} mcpUrl={mcpUrl} />

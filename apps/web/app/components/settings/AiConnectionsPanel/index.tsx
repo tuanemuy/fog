@@ -1,19 +1,20 @@
 "use client";
 
+import type { AiClientConnectionView } from "@repo/core/application/identity/view";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { startTransition, useActionState, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
+import { useToday } from "@/components/ui/Today";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { formatDateTime } from "@/presentation/time";
 import { revokeAllAiClientConnectionsFn } from "../actions";
 import { isConnectionsRevokedResult } from "../schema";
-
-/** What stays under the list after a run: nothing, or the part that failed. */
-type Outcome = Readonly<{ failure: string | null }>;
 
 export function revokedMessage(revokedCount: number): string {
   return `${revokedCount}件の接続を解除しました`;
@@ -31,20 +32,34 @@ export function notRevokedMessage(failedCount: number): string {
  */
 export const NOTHING_REVOKED_MESSAGE = "解除する接続はありませんでした";
 
+// The zero-width space is where a title too long for one line breaks.
+export const REVOKE_ALL_TITLE = "AIとの接続を\u200bすべて解除しますか？";
+
+/** 「5/10 09:30」: the two dates of a connection share one line here. */
+function shortDateTime(date: Date, today: string): string {
+  return formatDateTime(date, today)
+    .replace(/[年月]/g, "/")
+    .replace("日", "");
+}
+
 /**
- * P-03's 「すべての接続を解除」 (S-AC-06), under the connection list and
- * confirmed before it runs. The action is idempotent and an OCC conflict on
- * one connection does not stop the rest, so an answer can be a success and a
- * partial failure at once: what was revoked is a toast; what could not be
- * stays on the screen with the retry. A run that revoked nothing and failed at
- * nothing says so instead of claiming a success.
+ * The AI connections of P-03 (S-AC-06): the active ones in one card, then
+ * 「すべての接続を解除」, confirmed before it runs and left out while there is
+ * none. The action is idempotent and an OCC conflict on one connection does
+ * not stop the rest, so an answer can be a success and a partial failure at
+ * once: what was revoked is a toast; what could not be stays over the list
+ * with the retry. A run that revoked nothing and failed at nothing says so
+ * instead of claiming a success.
  */
-export function AiConnectionsPanel() {
+export function AiConnectionsPanel({
+  connections,
+}: Readonly<{ connections: readonly AiClientConnectionView[] }>) {
   const revokeAll = useServerFn(revokeAllAiClientConnectionsFn);
   const router = useRouter();
   const toast = useToast();
+  const today = useToday();
   const [confirming, setConfirming] = useState(false);
-  const [outcome, run, pending] = useActionState<Outcome, void>(
+  const [failure, run, pending] = useActionState<string | null, void>(
     async () => {
       try {
         const result = readServerFnResult(
@@ -58,42 +73,70 @@ export function AiConnectionsPanel() {
         } else if (result.failedCount === 0) {
           toast(NOTHING_REVOKED_MESSAGE);
         }
-        return {
-          failure:
-            result.failedCount > 0
-              ? notRevokedMessage(result.failedCount)
-              : null,
-        };
+        return result.failedCount > 0
+          ? notRevokedMessage(result.failedCount)
+          : null;
       } catch (error) {
-        return { failure: displayFailure(error, "接続を解除できませんでした。") };
+        return displayFailure(error, "接続を解除できませんでした。");
       }
     },
-    { failure: null },
+    null,
   );
-
+  const active = connections.filter((c) => c.status === "active");
   const start = () => startTransition(() => run());
 
   return (
-    <div className="flex flex-col gap-md">
-      {outcome.failure !== null && !pending ? (
+    <div className="flex flex-col gap-lg font-base lg:gap-xl">
+      {failure === null || pending ? null : (
         <InlineAlert retry={{ label: "再試行", onRetry: start }}>
-          {outcome.failure}
+          {failure}
         </InlineAlert>
-      ) : null}
-      <Button
-        variant="secondary"
-        onClick={() => setConfirming(true)}
-        disabled={pending}
-        busy={pending}
-      >
-        {pending ? "解除中…" : "すべての接続を解除"}
-      </Button>
+      )}
+      {active.length === 0 ? (
+        <p className="text-meta font-regular text-muted">
+          有効な接続はありません。
+        </p>
+      ) : (
+        <>
+          <Card>
+            <ul aria-label="AI クライアント" className="flex flex-col gap-md">
+              {active.map((connection) => (
+                <li key={connection.connectionId}>
+                  <div className="flex items-center justify-between gap-sm">
+                    <span className="min-w-[0] text-body font-medium wrap-anywhere">
+                      {connection.clientName}
+                    </span>
+                    <span className="shrink-0 text-control font-medium text-muted">
+                      外部クライアント
+                    </span>
+                  </div>
+                  <p className="mt-md text-meta font-regular text-muted">
+                    {`接続 ${shortDateTime(connection.connectedAt, today)}　·　最終利用 ${
+                      connection.lastUsedAt === null
+                        ? "未使用"
+                        : shortDateTime(connection.lastUsedAt, today)
+                    }`}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Button
+            variant="secondary"
+            onClick={() => setConfirming(true)}
+            disabled={pending}
+            busy={pending}
+          >
+            {pending ? "解除中…" : "すべての接続を解除"}
+          </Button>
+        </>
+      )}
       <ConfirmDialog
         open={confirming}
-        title="AIとの接続をすべて解除しますか？"
+        title={REVOKE_ALL_TITLE}
         description="外部のAIアプリからのアクセスを停止します。"
-        confirmLabel="すべて解除"
-        pendingLabel="解除中"
+        confirmLabel="すべての接続を解除"
+        pendingLabel="解除中…"
         onConfirm={() => {
           setConfirming(false);
           start();

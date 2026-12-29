@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import { SettingsRail } from "@/components/settings/SettingsRail";
+import { SettingsScreen } from "@/components/settings/SettingsScreen";
 import { Deferred } from "@/components/ui/Deferred";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
@@ -12,7 +12,9 @@ import { streamingRouteOptions } from "@/presentation/streamingRoute";
 const renderAiClients = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])
   .handler(async () => {
-    const { AiClientsFeed } = await import("@/components/settings/SettingsFeed");
+    const { AiClientsFeed } = await import(
+      "@/components/settings/SettingsFeed"
+    );
     return { AiClients: renderServerComponent(<AiClientsFeed />) };
   });
 
@@ -39,11 +41,10 @@ export const Route = createFileRoute("/_app/settings_/ai-clients")({
 function AiClientsPage() {
   const { AiClients } = Route.useLoaderData();
   return (
-    <>
-      <SettingsRail />
+    <SettingsScreen>
       <Suspense fallback={<SkeletonCards />}>
         <Deferred promise={AiClients} />
       </Suspense>
-    </>
+    </SettingsScreen>
   );
 }

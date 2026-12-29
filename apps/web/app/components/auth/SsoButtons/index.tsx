@@ -65,7 +65,7 @@ export function SsoButtons({
   return (
     <>
       <p
-        className="my-lg flex items-center gap-md text-caption font-medium text-muted"
+        className="my-xl flex items-center gap-md text-caption font-medium text-muted"
         aria-hidden="true"
       >
         <span className="flex-1 border-t border-line" />
