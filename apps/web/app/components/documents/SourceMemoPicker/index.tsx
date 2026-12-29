@@ -186,7 +186,7 @@ export function SourceMemoPicker({
           </ul>
         )}
         {found.length === 0 && chosen.length === 0 ? null : (
-          <div className="sticky bottom-[0] flex flex-col bg-sheet">
+          <div className="sticky -bottom-xl -mb-xl flex flex-col bg-sheet pb-xl">
             <Button
               variant="primary"
               disabled={chosen.length === 0}

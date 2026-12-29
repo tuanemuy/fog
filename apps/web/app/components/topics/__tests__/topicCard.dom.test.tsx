@@ -75,6 +75,8 @@ describe("TopicCard", () => {
     act(() => vi.advanceTimersByTime(1));
     expect(menu()).not.toBeNull();
     fireEvent.pointerUp(card);
+    // Prevented, or the browser would click the open menu's backdrop.
+    expect(fireEvent.touchEnd(card)).toBe(false);
     fireEvent.click(card);
     expect(navigate).not.toHaveBeenCalled();
     // The next tap is an ordinary one.
@@ -107,6 +109,7 @@ describe("TopicCard", () => {
     const { card, router } = await draw();
     fireEvent.pointerDown(card, { pointerType: "touch" });
     fireEvent.pointerUp(card);
+    expect(fireEvent.touchEnd(card)).toBe(true);
     fireEvent.click(card);
     await vi.waitFor(() =>
       expect(router.state.location.pathname).toBe("/topics/t1"),

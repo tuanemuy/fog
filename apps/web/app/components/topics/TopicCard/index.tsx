@@ -44,29 +44,37 @@ export function TopicCard({ topic, onEdit, onDelete, error }: TopicCardProps) {
 
   return (
     <>
-      <CardLink
-        to="/topics/$topicId"
-        params={{ topicId: topic.id }}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          cancelPress();
-          setMenuOpen(true);
-        }}
-        onPointerDown={startPress}
-        onPointerUp={cancelPress}
-        onPointerLeave={cancelPress}
-        onPointerCancel={cancelPress}
-        onClick={(event) => {
-          // The finger lifted off a long press still clicks the link.
-          if (longPressed.current) event.preventDefault();
-          longPressed.current = false;
-        }}
-      >
-        <span className={CARD_TITLE_CLASS}>{topic.name}</span>
-        {topic.description === null ? null : (
-          <span className={CARD_META_CLASS}>{topic.description}</span>
-        )}
-      </CardLink>
+      {/* iOS answers a held link with a preview of its own. */}
+      <div className="select-none [-webkit-touch-callout:none]">
+        <CardLink
+          to="/topics/$topicId"
+          params={{ topicId: topic.id }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            cancelPress();
+            setMenuOpen(true);
+          }}
+          onPointerDown={startPress}
+          onPointerUp={cancelPress}
+          onTouchEnd={(event) => {
+            // The lift clicks whatever is under the finger by then: the backdrop,
+            // which closes the menu, or an item of it.
+            if (longPressed.current) event.preventDefault();
+          }}
+          onPointerLeave={cancelPress}
+          onPointerCancel={cancelPress}
+          onClick={(event) => {
+            // The finger lifted off a long press still clicks the link.
+            if (longPressed.current) event.preventDefault();
+            longPressed.current = false;
+          }}
+        >
+          <span className={CARD_TITLE_CLASS}>{topic.name}</span>
+          {topic.description === null ? null : (
+            <span className={CARD_META_CLASS}>{topic.description}</span>
+          )}
+        </CardLink>
+      </div>
       {error === undefined ? null : <div className="mt-sm">{error}</div>}
       <ActionMenu
         label={topic.name}
