@@ -348,7 +348,7 @@ describe("AuthForm", () => {
     expect(screen.queryByText(note)).toBeNull();
   });
 
-  it("disables the fields and the button while the attempt is in flight, and says so on the button", async () => {
+  it("holds the fields and the button while the attempt is in flight, and says so on the button", async () => {
     let settle!: (value: unknown) => void;
     mocks.loginFn.mockReturnValue(
       new Promise((resolve) => {
@@ -364,11 +364,12 @@ describe("AuthForm", () => {
     const busy = await screen.findByRole("button", { name: "ログイン中…" });
     expect((busy as HTMLButtonElement).disabled).toBe(true);
     expect(
-      (screen.getByLabelText("メールアドレス") as HTMLInputElement).disabled,
+      (screen.getByLabelText("メールアドレス") as HTMLInputElement).readOnly,
     ).toBe(true);
-    expect(
-      (screen.getByLabelText(PASSWORD_LABEL) as HTMLInputElement).disabled,
-    ).toBe(true);
+    // Read-only rather than disabled: a disabled field drops the focus, and a
+    // refused attempt would leave the keyboard nowhere.
+    const password = screen.getByLabelText(PASSWORD_LABEL) as HTMLInputElement;
+    expect([password.readOnly, password.disabled]).toEqual([true, false]);
     settle({ userId: "u1" });
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/settings"));
     // Still leaving: a second press would log in twice.

@@ -5,6 +5,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { type FormFailure, formFailure } from "@/components/auth/failure";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -43,6 +44,7 @@ export function AiConnectionsList({
   const [confirming, setConfirming] = useState<AiClientConnectionView | null>(
     null,
   );
+  const list = useFocusKept<HTMLDivElement>(confirming !== null, rows);
   const active = connections.filter((c) => c.status === "active");
 
   const setRow = (connectionId: string, state: RowState | null) =>
@@ -77,7 +79,7 @@ export function AiConnectionsList({
   };
 
   return (
-    <div className="font-base">
+    <div ref={list} tabIndex={-1} className="font-base outline-none">
       {active.length > 0 ? (
         <ul aria-label="AI クライアント" className="flex flex-col gap-lg">
           {active.map((connection) => {

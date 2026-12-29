@@ -13,6 +13,7 @@ import { executePasswordResetFn } from "../actions";
 import { type FormFailure, formFailure } from "../failure";
 import { PASSWORD_TOO_SHORT_MESSAGE, passwordRefusal } from "../fieldRules";
 import { isSessionStartedResult } from "../schema";
+import { useFocusKept } from "../useFocusKept";
 import { useLeaving } from "../useLeaving";
 
 /**
@@ -71,10 +72,15 @@ export function PasswordResetForm({ token }: { token: string }) {
     return null;
   }, null);
   const pending = sending || leaving;
+  const form = useFocusKept<HTMLFormElement>(pending);
   if (failure?.kind === "invalid-token") {
     // A spent link and an expired one read the same (S-AC-07).
     return (
-      <section aria-labelledby={`${id}-title`} role="alert">
+      <section
+        aria-labelledby={`${id}-title`}
+        role="alert"
+        className="lg:h-auth-password"
+      >
         <h1 id={`${id}-title`} className="text-headline font-medium">
           リンクの期限が切れました
         </h1>
@@ -92,27 +98,31 @@ export function PasswordResetForm({ token }: { token: string }) {
     );
   }
   return (
-    <section aria-labelledby={`${id}-title`}>
+    <section aria-labelledby={`${id}-title`} className="lg:h-auth-password">
       <AuthTitle id={`${id}-title`} lead="8文字以上で入力してください。">
         新しいパスワード
       </AuthTitle>
       <form
-        className="mt-xl flex flex-col gap-xl pt-2xl lg:pt-lg"
+        ref={form}
+        tabIndex={-1}
+        className="mt-xl flex flex-col gap-xl pt-2xl outline-none lg:pt-lg"
         action={action}
         aria-busy={pending}
         aria-label="新しいパスワードの設定"
         noValidate
       >
-        <PasswordField
-          label="新しいパスワード"
-          name="newPassword"
-          autoComplete="new-password"
-          required
-          value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
-          disabled={pending}
-          error={failure?.kind === "field" ? failure.message : undefined}
-        />
+        <div className="pb-xs">
+          <PasswordField
+            label="新しいパスワード"
+            name="newPassword"
+            autoComplete="new-password"
+            required
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+            readOnly={pending}
+            error={failure?.kind === "field" ? failure.message : undefined}
+          />
+        </div>
         {failure?.kind === "form" && !pending ? (
           <InlineAlert
             retry={

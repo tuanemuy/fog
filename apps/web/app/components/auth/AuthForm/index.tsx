@@ -24,6 +24,7 @@ import {
 } from "../fieldRules";
 import { renderSsoError, SsoButtons } from "../SsoButtons";
 import { isSessionStartedResult, type SsoErrorCode } from "../schema";
+import { useFocusKept } from "../useFocusKept";
 import { useLeaving } from "../useLeaving";
 
 export const CREDENTIALS_MESSAGE =
@@ -157,6 +158,7 @@ export function AuthForm({
     INITIAL_STATE,
   );
   const pending = sending || leaving;
+  const form = useFocusKept<HTMLFormElement>(pending);
   const redirectSearch = redirectTo ? { redirect: redirectTo } : {};
   // One box at the head of the form: this attempt's failure, or else the
   // failed SSO round trip that brought the page here.
@@ -177,17 +179,19 @@ export function AuthForm({
       ? "ログイン後に接続の許可を確認します。"
       : "おかえりなさい。続きを書きましょう。";
   return (
-    <section aria-labelledby={`${id}-title`}>
+    <section aria-labelledby={`${id}-title`} className="lg:h-auth-form">
       <AuthTitle id={`${id}-title`} lead={lead}>
         {signup ? "アカウント登録" : "ログイン"}
       </AuthTitle>
       <form
-        className="mt-xl flex flex-col gap-xl pt-2xl lg:pt-lg"
+        ref={form}
+        tabIndex={-1}
+        className="mt-xl flex flex-col gap-xl pt-2xl outline-none lg:pt-lg"
         action={action}
         aria-busy={pending}
         noValidate={signup}
       >
-        {failure === null ? null : (
+        {failure === null || pending ? null : (
           <InlineAlert
             action={
               failure.login ? (
@@ -200,35 +204,37 @@ export function AuthForm({
             {failure.message}
           </InlineAlert>
         )}
-        <TextField
-          label="メールアドレス"
-          name="email"
-          type="email"
-          autoComplete="email"
-          {...(signup ? {} : { maxLength: 320 })}
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          disabled={pending}
-          error={state.fieldErrors.email}
-        />
-        <PasswordField
-          label={signup ? "パスワード（8文字以上）" : "パスワード"}
-          name="password"
-          autoComplete={signup ? "new-password" : "current-password"}
-          {...(signup ? {} : { maxLength: 128 })}
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          disabled={pending}
-          error={state.fieldErrors.password}
-        />
+        <div className="flex flex-col gap-2xl pb-xs">
+          <TextField
+            label="メールアドレス"
+            name="email"
+            type="email"
+            autoComplete="email"
+            {...(signup ? {} : { maxLength: 320 })}
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            readOnly={pending}
+            error={state.fieldErrors.email}
+          />
+          <PasswordField
+            label={signup ? "パスワード（8文字以上）" : "パスワード"}
+            name="password"
+            autoComplete={signup ? "new-password" : "current-password"}
+            {...(signup ? {} : { maxLength: 128 })}
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            readOnly={pending}
+            error={state.fieldErrors.password}
+          />
+        </div>
         {signup ? null : (
           <p className="text-right text-control text-muted">
             <FormLink to="/password-reset">パスワードをお忘れですか？</FormLink>
           </p>
         )}
-        <div className={signup ? "flex flex-col" : "flex flex-col pt-md"}>
+        <div className="flex flex-col pt-md">
           <Button
             variant="primary"
             type="submit"

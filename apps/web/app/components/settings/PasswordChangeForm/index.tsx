@@ -7,6 +7,7 @@ import {
   PASSWORD_TOO_SHORT_MESSAGE,
   passwordRefusal,
 } from "@/components/auth/fieldRules";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { Button } from "@/components/ui/Button";
 import { FormLink } from "@/components/ui/FormLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
@@ -108,6 +109,8 @@ export function PasswordChangeForm() {
     return null;
   }, null);
 
+  const form = useFocusKept<HTMLFormElement>(pending);
+
   useEffect(() => {
     if (failure?.holds !== "limit") return;
     const timer = setTimeout(() => setHeld(false), LIMIT_WAIT_MS);
@@ -116,13 +119,15 @@ export function PasswordChangeForm() {
 
   return (
     <form
+      ref={form}
+      tabIndex={-1}
       action={action}
       noValidate
-      className="flex flex-col gap-lg font-base"
+      className="flex flex-col gap-lg font-base outline-none"
       aria-label="パスワード変更"
       aria-busy={pending}
     >
-      <div className="flex w-full flex-col gap-lg lg:max-w-auth">
+      <div className="flex w-full flex-col gap-xl pb-xs lg:max-w-auth">
         <PasswordField
           label="現在のパスワード"
           name="currentPassword"

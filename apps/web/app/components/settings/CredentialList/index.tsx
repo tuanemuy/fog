@@ -12,6 +12,7 @@ import {
 } from "react";
 import { type FormFailure, formFailure } from "@/components/auth/failure";
 import { providerName } from "@/components/auth/SsoButtons";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { useLeaving } from "@/components/auth/useLeaving";
 import { Button } from "@/components/ui/Button";
 import { ButtonAnchor } from "@/components/ui/ButtonAnchor";
@@ -89,6 +90,8 @@ export function CredentialList({
     (current, credentialId) =>
       current.filter((c) => c.credentialId !== credentialId),
   );
+  // Unlinking takes away the row it was asked from.
+  const list = useFocusKept<HTMLDivElement>(confirming !== null, failure);
   const methods = shown.filter((c) => c.kind !== "email" || c.usableForLogin);
   const usable = shown.filter((c) => c.usableForLogin);
   const only = usable.length === 1 ? usable[0] : undefined;
@@ -155,7 +158,11 @@ export function CredentialList({
   };
 
   return (
-    <div className="flex flex-col gap-lg font-base">
+    <div
+      ref={list}
+      tabIndex={-1}
+      className="flex flex-1 flex-col gap-lg font-base outline-none"
+    >
       <Card>
         <ul aria-label="ログイン方法" className="flex flex-col gap-md">
           {methods.map((credential) => {
@@ -198,36 +205,43 @@ export function CredentialList({
           {failure.message}
         </InlineAlert>
       )}
-      {settings === null || linkFailure === null || leaving ? null : (
-        <InlineAlert
-          retry={
-            retryLink !== undefined && addable.includes(retryLink)
-              ? { label: "再試行", onRetry: () => link(retryLink) }
-              : undefined
-          }
+      {settings === null ||
+      (addable.length === 0 && linkFailure === null) ? null : (
+        <div
+          className={`flex flex-col gap-lg ${settings.passwordEntry ? "" : "mt-auto lg:pb-sm"}`}
         >
-          {linkFailure.message}
-        </InlineAlert>
+          {linkFailure === null || leaving ? null : (
+            <InlineAlert
+              retry={
+                retryLink !== undefined && addable.includes(retryLink)
+                  ? { label: "再試行", onRetry: () => link(retryLink) }
+                  : undefined
+              }
+            >
+              {linkFailure.message}
+            </InlineAlert>
+          )}
+          {addable.map((provider) => {
+            const linking = leaving && linkingTo === provider;
+            return (
+              <ButtonAnchor
+                key={provider}
+                variant="primary"
+                href={linkStartHref(provider)}
+                aria-disabled={leaving ? true : undefined}
+                onClick={(event) => {
+                  if (!isPlainClick(event)) return;
+                  event.preventDefault();
+                  link(provider);
+                }}
+              >
+                {linking ? <Icon name="spinner" size="sm" /> : null}
+                {linking ? "連携中…" : `${providerName(provider)} と連携`}
+              </ButtonAnchor>
+            );
+          })}
+        </div>
       )}
-      {addable.map((provider) => {
-        const linking = leaving && linkingTo === provider;
-        return (
-          <ButtonAnchor
-            key={provider}
-            variant="primary"
-            href={linkStartHref(provider)}
-            aria-disabled={leaving ? true : undefined}
-            onClick={(event) => {
-              if (!isPlainClick(event)) return;
-              event.preventDefault();
-              link(provider);
-            }}
-          >
-            {linking ? <Icon name="spinner" size="sm" /> : null}
-            {linking ? "連携中…" : `${providerName(provider)} と連携`}
-          </ButtonAnchor>
-        );
-      })}
       <UnlinkQuestion
         credential={confirming}
         settings={settings !== null}

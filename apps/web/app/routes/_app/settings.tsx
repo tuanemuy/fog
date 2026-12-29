@@ -44,7 +44,13 @@ function SettingsPage() {
           />
         </span>
       </HeaderActions>
-      <Suspense fallback={<SkeletonCards />}>
+      <Suspense
+        fallback={
+          <div className="mt-xs pt-2xl lg:mt-[0] lg:pt-xl">
+            <SkeletonCards even />
+          </div>
+        }
+      >
         <Deferred promise={Settings} />
       </Suspense>
     </>

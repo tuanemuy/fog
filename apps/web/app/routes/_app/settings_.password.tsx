@@ -44,7 +44,7 @@ function PasswordPage() {
   const { Password } = Route.useLoaderData();
   return (
     <SettingsScreen>
-      <Suspense fallback={<SkeletonCards />}>
+      <Suspense fallback={<SkeletonCards even />}>
         <Deferred promise={Password} />
       </Suspense>
     </SettingsScreen>

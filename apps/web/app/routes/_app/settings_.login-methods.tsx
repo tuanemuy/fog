@@ -58,7 +58,7 @@ function LoginMethodsPage() {
   return (
     <SettingsScreen>
       <SsoNotice sso={sso} ssoError={ssoError} ssoProvider={ssoProvider}>
-        <Suspense fallback={<SkeletonCards />}>
+        <Suspense fallback={<SkeletonCards even />}>
           <Deferred promise={LoginMethods} />
         </Suspense>
       </SsoNotice>

@@ -42,7 +42,7 @@ function AiClientsPage() {
   const { AiClients } = Route.useLoaderData();
   return (
     <SettingsScreen>
-      <Suspense fallback={<SkeletonCards />}>
+      <Suspense fallback={<SkeletonCards even />}>
         <Deferred promise={AiClients} />
       </Suspense>
     </SettingsScreen>

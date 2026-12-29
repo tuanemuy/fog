@@ -29,7 +29,9 @@ export function SettingsScreen({
   return (
     <>
       <SettingsRail />
-      <div className="mt-xs pt-2xl lg:mt-[0]">{children}</div>
+      <div className="mt-xs flex flex-1 flex-col pt-2xl lg:mt-[0] lg:pt-xl">
+        {children}
+      </div>
     </>
   );
 }

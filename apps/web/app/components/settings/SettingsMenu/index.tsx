@@ -38,7 +38,7 @@ export type SettingsMenuProps = Readonly<{
 export function SettingsMenu({ user, aiConnections }: SettingsMenuProps) {
   const retention = `${user.trashRetentionDays}日`;
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-1 flex-col gap-md lg:-mt-sm lg:pb-sm">
       <div className="flex items-center gap-lg rounded-lg bg-surface p-xl font-base">
         <Avatar email={user.email} size="lg" />
         <div className="min-w-[0]">
@@ -93,7 +93,7 @@ export function SettingsMenu({ user, aiConnections }: SettingsMenuProps) {
           current="Markdown で書き出す"
         />
       </section>
-      <div className="pt-xs lg:pt-landing-lg">
+      <div className="mt-auto pt-xs">
         <LogoutButton />
       </div>
     </div>

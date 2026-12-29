@@ -42,7 +42,7 @@ function RetentionPage() {
   const { Retention } = Route.useLoaderData();
   return (
     <SettingsScreen>
-      <Suspense fallback={<SkeletonCards />}>
+      <Suspense fallback={<SkeletonCards even />}>
         <Deferred promise={Retention} />
       </Suspense>
     </SettingsScreen>

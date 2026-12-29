@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import type { SsoErrorCode } from "@/components/auth/schema";
 import { useToast } from "@/components/ui/Toast";
@@ -46,10 +47,18 @@ export function SsoNotice({
   ssoProvider: string | undefined;
   children: ReactNode;
 }>) {
+  const router = useRouter();
   const toast = useToast();
   useEffect(() => {
-    if (sso === "linked") toast(SSO_LINKED_MESSAGE);
-  }, [sso, toast]);
+    if (sso !== "linked") return;
+    toast(SSO_LINKED_MESSAGE);
+    // Said once: the URL would say it again on a reload.
+    void router.navigate({
+      to: "/settings/login-methods",
+      search: {},
+      replace: true,
+    });
+  }, [sso, toast, router]);
   return (
     <LinkFailure.Provider
       value={

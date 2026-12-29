@@ -27,7 +27,7 @@ function RowAnchor({
   return (
     <a
       {...rest}
-      className="flex items-center gap-md rounded-lg bg-surface py-md pr-xl pl-md font-base text-ink transition-colors hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      className="flex items-center gap-md rounded-control bg-surface p-(--pad-setting) font-base text-ink transition-colors hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       style={undefined}
     >
       <span

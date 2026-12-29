@@ -4,6 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useRef, useState } from "react";
 import { type FormFailure, formFailure } from "@/components/auth/failure";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { Button } from "@/components/ui/Button";
 import { FormGroup } from "@/components/ui/FormGroup";
 import { InlineAlert } from "@/components/ui/InlineAlert";
@@ -56,6 +57,7 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
   const [error, setError] = useState<FormFailure | null>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
+  const form = useFocusKept<HTMLFormElement>(pending);
   const refusal = refused ?? refusalOf(draft);
 
   const save = async () => {
@@ -82,10 +84,12 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
 
   return (
     <form
+      ref={form}
+      tabIndex={-1}
       noValidate
       aria-label="ゴミ箱の保持期間"
       aria-busy={pending}
-      className="flex flex-col gap-lg font-base"
+      className="flex flex-col gap-lg font-base outline-none"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         void save();
@@ -94,7 +98,7 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
       <p className="text-meta font-regular text-muted">
         変更後の保持期間は、すでにゴミ箱にある項目にも適用されます。
       </p>
-      <div className="w-full lg:max-w-auth">
+      <div className="w-full pb-xs lg:max-w-auth">
         <FormGroup label="ゴミ箱の保持期間（日）" error={refusal}>
           {(control) => (
             <input

@@ -43,10 +43,10 @@ function PasswordResetDonePage() {
   const { Done } = Route.useLoaderData();
   return (
     <>
-      <AuthTitle lead="心当たりのない連携や接続を解除してください。">
+      <AuthTitle dense lead="心当たりのない連携や接続を解除してください。">
         再設定が完了しました
       </AuthTitle>
-      <div className="mt-2xl">
+      <div className="mt-2xl lg:mt-xl lg:pt-lg">
         <Suspense fallback={<SkeletonCards />}>
           <Deferred promise={Done} />
         </Suspense>

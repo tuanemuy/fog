@@ -69,7 +69,7 @@ export async function LoginMethodsFeed() {
   return (
     <section
       aria-labelledby="settings-login-methods"
-      className="flex flex-col gap-lg"
+      className="flex flex-1 flex-col gap-lg"
     >
       <SectionHeading id="settings-login-methods">ログイン方法</SectionHeading>
       <CredentialList

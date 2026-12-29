@@ -106,7 +106,7 @@ export function AuthorizeForm({
 
   if (!view.ok || outcome?.kind === "invalid") {
     return (
-      <section aria-labelledby={`${id}-title`}>
+      <section aria-labelledby={`${id}-title`} className="lg:h-auth-refused">
         <AuthTitle id={`${id}-title`} lead={INVALID_REQUEST_MESSAGE}>
           接続を開始できません
         </AuthTitle>
@@ -120,7 +120,7 @@ export function AuthorizeForm({
   }
   if (outcome?.kind === "settled") {
     return (
-      <section aria-labelledby={`${id}-title`}>
+      <section aria-labelledby={`${id}-title`} className="lg:h-auth-settled">
         <AuthTitle id={`${id}-title`} lead={`${view.clientName} に戻ります。`}>
           {outcome.decision === "approve"
             ? "接続を許可しました"
@@ -139,7 +139,7 @@ export function AuthorizeForm({
     );
   }
   return (
-    <section aria-labelledby={`${id}-title`}>
+    <section aria-labelledby={`${id}-title`} className="lg:h-auth-authorize">
       <h1
         id={`${id}-title`}
         className="text-headline font-medium wrap-anywhere"

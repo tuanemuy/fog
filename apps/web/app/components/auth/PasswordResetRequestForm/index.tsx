@@ -12,6 +12,7 @@ import { readServerFnResult } from "@/presentation/serverFnResult";
 import { requestPasswordResetFn } from "../actions";
 import { type FormFailure, formFailure } from "../failure";
 import { isResetRequestedResult } from "../schema";
+import { useFocusKept } from "../useFocusKept";
 
 export const RESET_REQUESTED_MESSAGE = "再設定の依頼を受け付けました";
 
@@ -42,8 +43,9 @@ export function PasswordResetRequestForm() {
     toast(RESET_REQUESTED_MESSAGE);
     return null;
   }, null);
+  const form = useFocusKept<HTMLFormElement>(pending);
   return (
-    <section aria-labelledby={`${id}-title`}>
+    <section aria-labelledby={`${id}-title`} className="lg:h-auth-reset">
       <AuthTitle
         id={`${id}-title`}
         lead="入力したメールアドレスが登録されている場合、再設定用のリンクを送ります。"
@@ -51,22 +53,26 @@ export function PasswordResetRequestForm() {
         パスワードを再設定
       </AuthTitle>
       <form
-        className="mt-xl flex flex-col gap-xl pt-2xl lg:pt-lg"
+        ref={form}
+        tabIndex={-1}
+        className="mt-xl flex flex-col gap-xl pt-2xl outline-none lg:pt-lg"
         action={action}
         aria-busy={pending}
         aria-label="パスワードの再設定の依頼"
       >
-        <TextField
-          label="メールアドレス"
-          name="email"
-          type="email"
-          autoComplete="email"
-          maxLength={320}
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          disabled={pending}
-        />
+        <div className="pb-xs">
+          <TextField
+            label="メールアドレス"
+            name="email"
+            type="email"
+            autoComplete="email"
+            maxLength={320}
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            readOnly={pending}
+          />
+        </div>
         {failure === null || pending ? null : (
           <InlineAlert
             retry={

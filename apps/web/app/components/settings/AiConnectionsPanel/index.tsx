@@ -4,6 +4,7 @@ import type { AiClientConnectionView } from "@repo/core/application/identity/vie
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { startTransition, useActionState, useState } from "react";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -82,11 +83,16 @@ export function AiConnectionsPanel({
     },
     null,
   );
+  const panel = useFocusKept<HTMLDivElement>(confirming || pending);
   const active = connections.filter((c) => c.status === "active");
   const start = () => startTransition(() => run());
 
   return (
-    <div className="flex flex-col gap-lg font-base lg:gap-xl">
+    <div
+      ref={panel}
+      tabIndex={-1}
+      className="flex flex-col gap-lg font-base outline-none lg:gap-xl"
+    >
       {failure === null || pending ? null : (
         <InlineAlert retry={{ label: "再試行", onRetry: start }}>
           {failure}

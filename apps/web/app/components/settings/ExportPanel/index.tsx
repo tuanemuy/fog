@@ -1,13 +1,8 @@
 "use client";
 
-import {
-  type FormEvent,
-  useEffect,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { formFailure } from "@/components/auth/failure";
+import { useFocusKept } from "@/components/auth/useFocusKept";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { FormLink } from "@/components/ui/FormLink";
@@ -92,9 +87,9 @@ function save(url: string, filename: string): void {
  * the user back here. The zone travels as a hidden input.
  */
 export function ExportPanel() {
-  const form = useRef<HTMLFormElement>(null);
   const [timezone, setTimezone] = useState("UTC");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const form = useFocusKept<HTMLFormElement>(phase.kind === "generating");
   const [, startTransition] = useTransition();
 
   useEffect(() => {
@@ -158,12 +153,13 @@ export function ExportPanel() {
   return (
     <form
       ref={form}
+      tabIndex={-1}
       method="post"
       action={EXPORT_ACTION}
       onSubmit={onSubmit}
       aria-label="データのエクスポート"
       aria-busy={phase.kind === "generating"}
-      className="flex flex-col gap-lg font-base"
+      className="flex flex-col gap-lg font-base outline-none"
     >
       <input type="hidden" name="timezone" value={timezone} />
       <Card>
@@ -176,7 +172,7 @@ export function ExportPanel() {
         <div
           role="progressbar"
           aria-label="エクスポートの進行状況"
-          className="h-sm w-full"
+          className="h-sm w-full max-w-auth"
         >
           <div className="h-full w-4/9 rounded-full bg-dock" />
         </div>
