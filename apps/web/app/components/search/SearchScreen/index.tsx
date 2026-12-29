@@ -75,8 +75,27 @@ export function SearchScreen({ search, children }: SearchScreenProps) {
     );
   }, []);
 
-  const goto = (next: SearchPageSearch) =>
+  const router = useRouter();
+  /**
+   * Asks the server also for a search made before: something may have been
+   * written since, here or on another device. The browser's back is what
+   * returns to the results as they were.
+   */
+  const goto = (next: SearchPageSearch) => {
+    const isAskedFor = ({ q, topic }: SearchPageSearch) =>
+      q === next.q && topic === next.topic;
+    if (isAskedFor(router.latestLocation.search)) {
+      void router.invalidate({
+        filter: ({ routeId }) => routeId === "/_app/search/",
+      });
+      return;
+    }
+    router.clearCache({
+      filter: ({ routeId, search }) =>
+        routeId === "/_app/search/" && isAskedFor(search),
+    });
     void navigate({ to: "/search", search: compactSearch(next) });
+  };
 
   return (
     <div className="flex flex-col gap-md font-base lg:-mt-sm">
@@ -133,12 +152,18 @@ export type SearchLoadProps = Readonly<{
   keyword: string | undefined;
   /** Tells one load from the next, so that every load starts from its skeleton. */
   loadId: string;
+  onFail?: () => void;
   /** What the load streams in: `SearchFeed`. */
   children: ReactNode;
 }>;
 
 /** One load of the results: waiting, failed, or there. */
-export function SearchLoad({ keyword, loadId, children }: SearchLoadProps) {
+export function SearchLoad({
+  keyword,
+  loadId,
+  onFail,
+  children,
+}: SearchLoadProps) {
   const place = useContext(ResultsPlaceContext);
   // What asked for this load may have left with the results it stood in.
   const drawn = useRef(loadId);
@@ -154,6 +179,7 @@ export function SearchLoad({ keyword, loadId, children }: SearchLoadProps) {
       key={loadId}
       getResetKey={() => loadId}
       errorComponent={SearchFailed}
+      onCatch={() => onFail?.()}
     >
       <Suspense fallback={<SearchWaiting keyword={keyword} />}>
         {children}

@@ -70,8 +70,7 @@ export const Route = createFileRoute("/_app/")({
   loader: ({ deps }) => {
     // Not awaited: a slow or failed call waits and fails where the list stands.
     const Timeline = renderTimeline({ data: deps }).then((r) => r.Timeline);
-    Timeline.catch(() => {}); // its reader may have left the screen
-    return { Timeline, loadId: Date.now() };
+    return unawaited({ Timeline, loadId: Date.now() });
   },
   head: ({ match }) =>
     routeHead(match, { title: "タイムライン — fog", path: "/" }),
@@ -79,7 +78,8 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function TimelinePage() {
-  const { Timeline, loadId } = Route.useLoaderData();
+  const load = Route.useLoaderData();
+  const { Timeline, loadId } = load;
   const search = Route.useSearch();
   return (
     <>
@@ -88,7 +88,10 @@ function TimelinePage() {
         key={JSON.stringify(search)}
         getResetKey={() => loadId}
         errorComponent={RouteError}
-        onCatch={reportRouteError}
+        onCatch={(error) => {
+          markLoadFailed(load);
+          reportRouteError(error);
+        }}
       >
         <Suspense fallback={<SkeletonCards />}>
           <Deferred promise={Timeline} />
@@ -111,7 +114,7 @@ Two helpers carry the pattern:
 
 The skeleton is one part for every screen: `SkeletonCards` (`apps/web/app/components/ui/SkeletonCards`), cards with a title's and a line's bar where the first items will stand. It does not animate and does not copy the screen it stands in for. It sits in a `LoadingRegion` (`apps/web/app/components/ui/LoadingRegion`) — the single `role="status"` with `aria-busy` and the loading label. On a route that declares its header as `screen`, `asPageHeading` makes that label the page's `h1` while the name it will carry has not arrived.
 
-**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback stands in until the call answers and the fragment skeleton after it; both are the same cards in the same place. A screen whose header or controls must stay while its list is fetched again (the timeline's filter, the search) does not await the call at all: its loader returns promises derived from it, and the wait falls on the screen's own boundary. The layouts' `beforeLoad` still runs first, so such a screen also gives a `pendingComponent` that draws the same header around a skeleton (`apps/web/app/routes/_app/index.tsx`). In the browser the root's config is not asked for again (`routes/__root.tsx`), and a session check that gets no answer lets the navigation through (`presentation/authGuard.ts`), so that a lost connection fails inside the shell.
+**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback stands in until the call answers and the fragment skeleton after it; both are the same cards in the same place. A screen whose header or controls must stay while its list is fetched again (the timeline's filter, the search) does not await the call at all: its loader returns promises derived from it, and the wait falls on the screen's own boundary. The layouts' `beforeLoad` still runs first, so such a screen also gives a `pendingComponent` that draws the same header around a skeleton (`apps/web/app/routes/_app/index.tsx`). The router takes a load it did not wait for as a success, which at `staleTime: Infinity` it would show again for good; `presentation/failedLoads.ts` keeps the ones that failed apart. The loader returns through `unawaited`, the screen's boundary calls `markLoadFailed` for a failure that only drawing meets, and `withoutFailedLoads` (`router.tsx`) loads such a screen anew when it is opened again — after a preload that failed unseen, by the way back, by its link. Limit: a preload whose call was answered but whose stream failed is known to have failed only once it is drawn, so that visit shows the failure with 再試行. In the browser the root's config is not asked for again (`routes/__root.tsx`), and a session check that gets no answer lets the navigation through (`presentation/authGuard.ts`), so that a lost connection fails inside the shell.
 
 ### 2. Call directly from an event handler
 

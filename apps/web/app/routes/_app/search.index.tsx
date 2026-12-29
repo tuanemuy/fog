@@ -5,6 +5,7 @@ import { SearchLoad, SearchWaiting } from "@/components/search/SearchScreen";
 import { searchPageSchema } from "@/components/search/search";
 import { Deferred } from "@/components/ui/Deferred";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
+import { markLoadFailed, unawaited } from "@/presentation/failedLoads";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 import { validateInput } from "@/presentation/validator";
 
@@ -27,18 +28,21 @@ export const Route = createFileRoute("/_app/search/")({
   // results stand (`SearchLoad`) and not in place of the whole screen.
   loader: ({ deps }) => {
     const Search = renderSearch({ data: deps }).then(({ Search }) => Search);
-    // Its reader is the screen; one that has left by then reads it no more.
-    Search.catch(() => {});
-    return { Search, loadId: crypto.randomUUID() };
+    return unawaited({ Search, loadId: crypto.randomUUID() });
   },
   pendingComponent: () => <SearchWaiting keyword={screen.useSearch().q} />,
   component: SearchPage,
 });
 
 function SearchPage() {
-  const { Search, loadId } = Route.useLoaderData();
+  const load = Route.useLoaderData();
+  const { Search, loadId } = load;
   return (
-    <SearchLoad keyword={screen.useSearch().q} loadId={loadId}>
+    <SearchLoad
+      keyword={screen.useSearch().q}
+      loadId={loadId}
+      onFail={() => markLoadFailed(load)}
+    >
       <Deferred promise={Search} />
     </SearchLoad>
   );

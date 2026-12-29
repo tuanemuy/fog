@@ -16,6 +16,7 @@ import { RouteError } from "@/components/ui/RouteError";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { reportRouteError } from "@/presentation/errorDisplay";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
+import { markLoadFailed, unawaited } from "@/presentation/failedLoads";
 import { routeHead } from "@/presentation/head";
 import { accountSearchSchema } from "@/presentation/redirectSearch";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -55,11 +56,9 @@ export const Route = createFileRoute("/_app/")({
     const page = renderTimeline({ data: deps });
     const Timeline = page.then(({ Timeline }) => Timeline);
     const RecentDocuments = page.then(({ RecentDocuments }) => RecentDocuments);
-    // Their reader is the screen; one that has left by then reads them no more.
-    Timeline.catch(() => {});
-    RecentDocuments.catch(() => {});
-    // Tells one load from the next: a new one clears the last one's failure.
-    return { Timeline, RecentDocuments, loadId: Date.now() };
+    // `loadId` tells one load from the next: a new one clears the last one's
+    // failure.
+    return unawaited({ Timeline, RecentDocuments, loadId: Date.now() });
   },
   head: ({ match }) =>
     routeHead(match, { title: "タイムライン — fog", path: "/" }),
@@ -68,7 +67,8 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function TimelinePage() {
-  const { Timeline, RecentDocuments, loadId } = Route.useLoaderData();
+  const load = Route.useLoaderData();
+  const { Timeline, RecentDocuments, loadId } = load;
   const search = Route.useSearch();
   return (
     <TimelineFrame
@@ -80,7 +80,10 @@ function TimelinePage() {
           key={JSON.stringify(compactSearch(search))}
           getResetKey={() => loadId}
           errorComponent={RouteError}
-          onCatch={reportRouteError}
+          onCatch={(error) => {
+            markLoadFailed(load);
+            reportRouteError(error);
+          }}
         >
           <Suspense fallback={<SkeletonCards />}>
             <Deferred promise={Timeline} />
@@ -89,7 +92,11 @@ function TimelinePage() {
       }
       recentDocuments={
         // A side card: it is left out while it loads and when it cannot.
-        <CatchBoundary getResetKey={() => loadId} errorComponent={() => null}>
+        <CatchBoundary
+          getResetKey={() => loadId}
+          errorComponent={() => null}
+          onCatch={() => markLoadFailed(load)}
+        >
           <Suspense fallback={null}>
             <Deferred promise={RecentDocuments} />
           </Suspense>
