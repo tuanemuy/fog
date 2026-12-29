@@ -19,6 +19,11 @@ import { expect } from "vitest";
 export const STUB_PATHS = [
   "/",
   "/settings",
+  "/settings/login-methods",
+  "/settings/password",
+  "/settings/ai-clients",
+  "/settings/retention",
+  "/settings/export",
   "/login",
   "/signup",
   "/password-reset",
