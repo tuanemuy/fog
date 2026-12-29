@@ -10,6 +10,7 @@ import {
 } from "@/components/timeline/RecentDocuments";
 import type { TimelineSearch } from "@/components/timeline/search";
 import { TimelineCalendar } from "@/components/timeline/TimelineCalendar";
+import { TimelineJumpProvider } from "@/components/timeline/TimelineJump";
 import { TodayProvider } from "@/components/ui/Today";
 
 describe("weeksOf", () => {
@@ -81,7 +82,9 @@ describe("TimelineCalendar", () => {
   const draw = (search: TimelineSearch) =>
     renderWithRouter(
       <TodayProvider today="2026-06-18">
-        <TimelineCalendar search={search} />
+        <TimelineJumpProvider>
+          <TimelineCalendar search={search} />
+        </TimelineJumpProvider>
       </TodayProvider>,
       { path: `/?${new URLSearchParams(search as Record<string, string>)}` },
     );

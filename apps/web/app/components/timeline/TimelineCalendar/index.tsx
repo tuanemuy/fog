@@ -3,7 +3,7 @@
 import { useToday } from "@/components/ui/Today";
 import { MonthCalendar } from "../MonthCalendar";
 import type { TimelineSearch } from "../search";
-import { useTimelineJump } from "../useTimelineJump";
+import { useTimelineJump } from "../TimelineJump";
 
 /** The rail's calendar: pressing a day moves the timeline to it. */
 export function TimelineCalendar({

@@ -23,6 +23,7 @@ import {
   TimelineBoard,
 } from "@/components/timeline/TimelineBoard";
 import { TimelineCalendar } from "@/components/timeline/TimelineCalendar";
+import { TimelineJumpProvider } from "@/components/timeline/TimelineJump";
 import { AppServerError } from "@/presentation/errorResponse";
 
 const mocks = vi.hoisted(() => ({
@@ -701,17 +702,19 @@ describe("TimelineBoard: date jump", () => {
     Element.prototype.scrollTo = scrollTo;
     const result = await renderWithRouter(
       <AppShell account={null} today={TODAY}>
-        <TimelineBoard
-          initial={{
-            ...page([
-              memo("newest", "next day", JAN_2_EARLY),
-              memo("onDay", "on the day", JAN_1_LATE),
-            ]),
-            pivotId,
-          }}
-          search={{ date }}
-        />
-        <TimelineCalendar search={{ date }} />
+        <TimelineJumpProvider>
+          <TimelineBoard
+            initial={{
+              ...page([
+                memo("newest", "next day", JAN_2_EARLY),
+                memo("onDay", "on the day", JAN_1_LATE),
+              ]),
+              pivotId,
+            }}
+            search={{ date }}
+          />
+          <TimelineCalendar search={{ date }} />
+        </TimelineJumpProvider>
       </AppShell>,
       { path: `/?date=${date}` },
     );
@@ -726,6 +729,7 @@ describe("TimelineBoard: date jump", () => {
       "2026-01-01",
     );
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    const { href, state } = router.state.location;
     for (const times of [2, 3]) {
       pick("1月1日");
       await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(times));
@@ -733,6 +737,9 @@ describe("TimelineBoard: date jump", () => {
         document.getElementById("memo-onDay")?.closest("[data-day-group]"),
       );
     }
+    // Nothing went through the router, which would skip the next restoration.
+    expect(router.state.location).toMatchObject({ href, state });
+    expect(router.resetNextScroll).toBe(true);
     // Not for another day: the list of that one scrolls itself.
     pick("1月2日");
     await waitFor(() =>

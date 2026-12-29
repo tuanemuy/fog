@@ -10,6 +10,7 @@ import {
 } from "@/components/timeline/search";
 import { TimelineCalendar } from "@/components/timeline/TimelineCalendar";
 import { TimelineHeader } from "@/components/timeline/TimelineHeader";
+import { TimelineJumpProvider } from "@/components/timeline/TimelineJump";
 import { Deferred } from "@/components/ui/Deferred";
 import { RouteError } from "@/components/ui/RouteError";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
@@ -115,7 +116,7 @@ function TimelineFrame({
 }>) {
   const search = compactSearch(Route.useSearch());
   return (
-    <>
+    <TimelineJumpProvider>
       {notice}
       <TimelineHeader search={search} />
       {list}
@@ -123,6 +124,6 @@ function TimelineFrame({
         <TimelineCalendar search={search} />
         {recentDocuments}
       </Rail>
-    </>
+    </TimelineJumpProvider>
   );
 }

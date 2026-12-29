@@ -13,7 +13,7 @@ import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import { SearchField } from "@/components/ui/SearchField";
 import { DateJump } from "../DateJump";
 import { compactSearch, type TimelineSearch, timelineModeOf } from "../search";
-import { useTimelineJump } from "../useTimelineJump";
+import { useTimelineJump } from "../TimelineJump";
 
 /**
  * The timeline's header controls: the way to P-11 on a narrow screen, the
@@ -41,7 +41,7 @@ export function TimelineHeader({
       !filtering &&
       document.activeElement === document.body
     ) {
-      opener.current?.focus();
+      opener.current?.focus({ preventScroll: true });
     }
     wasFiltering.current = filtering;
   }, [filtering]);
@@ -122,7 +122,7 @@ function FilterField({
   const input = useRef<HTMLInputElement>(null);
   const [openedEmpty] = useState(keyword === "");
   useEffect(() => {
-    if (openedEmpty) input.current?.focus();
+    if (openedEmpty) input.current?.focus({ preventScroll: true });
   }, [openedEmpty]);
   return (
     <SearchField
@@ -133,7 +133,7 @@ function FilterField({
       onChange={setValue}
       onClear={() => {
         setValue("");
-        input.current?.focus();
+        input.current?.focus({ preventScroll: true });
       }}
       onSubmit={() => onFilter(value.trim())}
     />

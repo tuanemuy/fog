@@ -4,6 +4,10 @@ import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { AppShell } from "@/components/layout/AppShell";
 import type { TimelineSearch } from "@/components/timeline/search";
 import { TimelineHeader } from "@/components/timeline/TimelineHeader";
+import {
+  TimelineJumpProvider,
+  useRepeatedJumps,
+} from "@/components/timeline/TimelineJump";
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-start")>()),
@@ -17,11 +21,16 @@ vi.mock("@/components/timeline/actions", () => ({
   softDeleteMemoFn: vi.fn(),
 }));
 
+const Repeated = () => <output>{useRepeatedJumps()}</output>;
+
 /** The header where production draws it: in the shell of `/`. */
 const draw = (search: TimelineSearch = {}) =>
   renderWithRouter(
     <AppShell account={null} today="2026-06-18">
-      <TimelineHeader search={search} />
+      <TimelineJumpProvider>
+        <TimelineHeader search={search} />
+        <Repeated />
+      </TimelineJumpProvider>
     </AppShell>,
     {
       path: `/?${new URLSearchParams(search as Record<string, string>)}`,
@@ -211,19 +220,19 @@ describe("TimelineHeader: calendar", () => {
     });
   });
 
-  it("asks for the day it stands on again, in the same place of the history", async () => {
+  it("asks the board for the day it stands on again, leaving the history alone", async () => {
     const { router } = await draw({ date: "2026-06-12" });
-    const entries = router.history.length;
-    for (const time of [1, 2]) {
+    const { href, state } = router.state.location;
+    for (const times of ["1", "2"]) {
       fireEvent.click(
         within(open()).getByRole("button", { name: "6月12日に移動" }),
       );
       await waitFor(() =>
-        expect(router.state.location.state.timelineJump).toBe(time),
+        expect(document.querySelector("output")?.textContent).toBe(times),
       );
+      expect(screen.queryByRole("dialog")).toBeNull();
     }
-    expect(router.state.location.search).toEqual({ date: "2026-06-12" });
-    expect(router.history.length).toBe(entries);
+    expect(router.state.location).toMatchObject({ href, state });
   });
 
   it("goes nowhere when closed, and forgets what was picked", async () => {

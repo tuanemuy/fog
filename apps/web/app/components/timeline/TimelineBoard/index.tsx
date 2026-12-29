@@ -44,7 +44,7 @@ import {
   TIMELINE_PAGE_LIMIT,
 } from "../schema";
 import { type TimelineSearch, timelineModeOf } from "../search";
-import { useRepeatedJump } from "../useTimelineJump";
+import { useRepeatedJumps } from "../TimelineJump";
 
 export type TimelineTarget = Readonly<{
   memoId: string;
@@ -320,11 +320,13 @@ export function TimelineBoard({
   );
   // A list that has just been drawn is at its head already.
   useEffect(() => scrollToPivot(() => {}), [scrollToPivot]);
-  const repeatedJump = useRepeatedJump(search);
+  const repeatedJumps = useRepeatedJumps();
+  const answered = useRef(repeatedJumps);
   useEffect(() => {
-    if (repeatedJump === undefined) return;
+    if (answered.current === repeatedJumps) return;
+    answered.current = repeatedJumps;
     scrollToPivot(() => screen.current?.scrollTo?.({ top: 0 }));
-  }, [repeatedJump, scrollToPivot, screen]);
+  }, [repeatedJumps, scrollToPivot, screen]);
 
   // A jump to a day without memos lands on the nearest one; the heading it
   // lands under says which day was asked for.
