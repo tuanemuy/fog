@@ -27,10 +27,14 @@ export const UNDECLARED_HEADER: PageHeaderDeclaration = {
   title: "fog",
 };
 
-/** The row itself, which stays at the top while the screen scrolls under it. */
+/**
+ * The row itself, which stays at the top while the screen scrolls under it. Its
+ * last step on a wide screen is a margin, so that it does not paint over a
+ * body that starts within it.
+ */
 export function HeaderBar({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <header className="sticky top-[0] z-10 bg-canvas pt-safe-top pb-header-end lg:pt-header-top-lg lg:pb-header-end-lg">
+    <header className="sticky top-[0] z-10 bg-canvas pt-safe-top pb-header-end lg:mb-sm lg:pt-header-top-lg lg:pb-header-end-lg">
       <div className="flex min-h-action items-center justify-between gap-sm">
         {children}
       </div>

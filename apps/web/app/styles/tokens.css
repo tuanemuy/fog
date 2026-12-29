@@ -88,7 +88,7 @@
   --space-header-top: 1rem;
   --space-header-top-lg: 3rem;
   --space-header-end: 0.8125rem;
-  --space-header-end-lg: 1.625rem;
+  --space-header-end-lg: 1.125rem;
   --space-rail-top: 2.625rem;
   --space-screen-end: 4rem;
   --space-dock-end: 8rem;
@@ -170,6 +170,8 @@
   --size-bar-title-w: 11.8125rem;
   --size-bar-line: 0.75rem;
   --size-bar-line-w: 16.125rem;
+  --size-bar-row: 0.625rem;
+  --size-bar-row-w: 5rem;
   --size-submit: 5.125rem;
   --size-chip: 4.375rem;
   --size-pill: 5.75rem;

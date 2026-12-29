@@ -16,8 +16,12 @@ const routes: readonly AnyRoute[] = Object.values(router.routesById);
 /** The screens drawn inside the shell: every route under `_app`. */
 const inTheShell = routes.filter((route) => route.id.startsWith("/_app/"));
 
-const headerOf = (route: AnyRoute | undefined) =>
-  route?.options.staticData?.header;
+/** The innermost that declares one wins, as in `AppShell`. */
+const headerOf = (
+  route: AnyRoute | undefined,
+): PageHeaderDeclaration | undefined =>
+  route &&
+  (route.options.staticData?.header ?? headerOf(route.parentRoute as AnyRoute));
 
 /** `spec/pages/index.md`: every signed-in screen, by its path. */
 const HEADERS: Readonly<Record<string, PageHeaderDeclaration>> = {

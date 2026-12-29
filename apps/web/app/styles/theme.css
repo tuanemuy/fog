@@ -128,6 +128,8 @@
   --spacing-bar-title-w: var(--size-bar-title-w);
   --spacing-bar-line: var(--size-bar-line);
   --spacing-bar-line-w: var(--size-bar-line-w);
+  --spacing-bar-row: var(--size-bar-row);
+  --spacing-bar-row-w: var(--size-bar-row-w);
   --spacing-submit: var(--size-submit);
   --spacing-chip: var(--size-chip);
   --spacing-pill: var(--size-pill);
