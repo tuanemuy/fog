@@ -83,7 +83,7 @@ function RevisionRow({
           </span>
         )}
       </span>
-      <span className="flex w-(--size-item) shrink-0">
+      <span className="flex w-item shrink-0">
         {selected ? <Icon name="check" size="sm" /> : null}
       </span>
     </>
