@@ -405,6 +405,26 @@ describe("AuthForm", () => {
     expect(mocks.registerFn).toHaveBeenCalledTimes(1);
   });
 
+  // spec/pages/index.md P-02: the timeline says so, once it is there.
+  it.each([
+    [undefined, "/?account=created"],
+    ["/ai-clients/authorize?request=r", "/ai-clients/authorize?request=r"],
+  ])("signup carried to %s lands on %s", async (redirectTo, landed) => {
+    mocks.registerFn.mockResolvedValue({ userId: "u1" });
+    await drawSignup({ redirectTo });
+    fill("user@example.com", "password1");
+    register();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(landed));
+  });
+
+  it("login claims no new account", async () => {
+    mocks.loginFn.mockResolvedValue({ userId: "u1" });
+    await drawLogin();
+    fill("user@example.com", "password1");
+    fireEvent.click(screen.getByRole("button", { name: "ログイン" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+  });
+
   it("login navigates to the carried target once the session is confirmed", async () => {
     mocks.loginFn.mockResolvedValue({ userId: "u1" });
     await renderWithRouter(
@@ -594,7 +614,9 @@ describe("AuthForm", () => {
     await drawSignup();
     fill(email, password);
     register();
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith("/?account=created"),
+    );
     expect(mocks.registerFn).toHaveBeenCalledWith({
       data: { email, password },
     });

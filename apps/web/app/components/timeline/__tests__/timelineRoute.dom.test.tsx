@@ -17,6 +17,8 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toastsShown } from "@/components/__tests__/toastFrame";
+import { ACCOUNT_CREATED_MESSAGE } from "@/components/auth/AccountNotice";
 import { AppShell } from "@/components/layout/AppShell";
 import { RoutePendingFallback } from "@/components/ui/RoutePendingFallback";
 import { Route } from "@/routes/_app/index";
@@ -72,14 +74,19 @@ async function draw(
       </AppShell>
     ),
   });
-  const { component, pendingComponent, staticData, validateSearch } =
-    Route.options;
+  const {
+    component,
+    loaderDeps,
+    pendingComponent,
+    staticData,
+    validateSearch,
+  } = Route.options;
   const timeline: AnyRoute = createRoute({
     getParentRoute: () => app,
     path: "/",
     ...(staticData === undefined ? {} : { staticData }),
     validateSearch,
-    loaderDeps: ({ search }: { search: object }) => search,
+    loaderDeps,
     loader: () => ({ ...load(), loadId: ++loadId }),
     component,
     pendingComponent,
@@ -144,6 +151,48 @@ describe("the timeline's route", () => {
     });
     expect(screen.queryByText("最初の一覧")).toBeNull();
     expect(skeleton()).not.toBeNull();
+  });
+
+  // spec/pages/index.md P-02
+  it("says once that the account was created, and keeps the list while the URL drops the mark", async () => {
+    let page = answered("一覧");
+    const router = await draw("/?q=喫茶&account=created", {
+      load: () => {
+        const current = page;
+        page = waiting();
+        return current;
+      },
+    });
+    await waitFor(() =>
+      expect(toastsShown()).toEqual([ACCOUNT_CREATED_MESSAGE]),
+    );
+    expect(ACCOUNT_CREATED_MESSAGE).toBe("アカウントを作成しました");
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ q: "喫茶" }),
+    );
+    expect(router.history.length).toBe(1);
+    expect(screen.getByText("一覧")).toBeTruthy();
+    expect(skeleton()).toBeNull();
+  });
+
+  it("leaves a list that is there in place as the mark comes and goes", async () => {
+    const router = await draw("/", { load: () => answered("一覧") });
+    const list = await screen.findByText("一覧");
+    await act(async () => {
+      await router.navigate({
+        to: "/",
+        search: { account: "created" },
+      } as never);
+    });
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(toastsShown()).toEqual([ACCOUNT_CREATED_MESSAGE]);
+    expect(list.isConnected).toBe(true);
+  });
+
+  it("says nothing on a timeline opened any other way", async () => {
+    await draw("/", { load: () => answered("一覧") });
+    expect(await screen.findByText("一覧")).toBeTruthy();
+    expect(toastsShown()).toEqual([]);
   });
 
   it("keeps the field and the calendar while the session check is on the way", async () => {

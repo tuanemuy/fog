@@ -1,11 +1,13 @@
 import { isRedirect } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vitest";
 import {
+  accountSearchSchema,
   DEFAULT_REDIRECT_PATH,
   REDIRECT_MAX_LENGTH,
   redirectPathSchema,
   redirectSearchSchema,
   toSafeRedirect,
+  withAccountCreated,
 } from "../redirectSearch";
 
 const mocks = vi.hoisted(() => ({
@@ -111,6 +113,27 @@ describe("redirectSearchSchema", () => {
 
   it("treats an absent parameter as no redirect", () => {
     expect(redirectSearchSchema.parse({})).toEqual({ redirect: undefined });
+  });
+});
+
+describe("withAccountCreated", () => {
+  it.each([
+    ["/", "/?account=created"],
+    ["/?q=a&memo=m1#x", "/?q=a&memo=m1&account=created#x"],
+    ["/topics", "/topics"],
+    [
+      "/ai-clients/authorize?request=blob",
+      "/ai-clients/authorize?request=blob",
+    ],
+  ])("marks the timeline alone: %s → %s", (target, landed) => {
+    expect(withAccountCreated(target)).toBe(landed);
+  });
+
+  it("reads the mark back, and nothing else in its place", () => {
+    expect(accountSearchSchema.parse({ account: "created" })).toEqual({
+      account: "created",
+    });
+    expect(accountSearchSchema.parse({ account: "x" })).toEqual({});
   });
 });
 

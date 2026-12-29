@@ -244,6 +244,39 @@ describe("callback", () => {
     expect(verified).toEqual({ userId: "user-1", sessionEpoch: 4 });
   });
 
+  // spec/pages/index.md P-02: only the first login makes an account.
+  it.each([
+    [true, "", "/?account=created"],
+    [false, "", "/"],
+    [true, "?redirect=%2Ftopics", "/topics"],
+  ])(
+    "with a new account %s and the start query %j, lands on %s",
+    async (isNewUser, query, landed) => {
+      mocks.registerOrLoginWithSso.mockResolvedValue({
+        userId: "user-1",
+        isNewUser,
+      });
+      mocks.readAccountState.mockResolvedValue({
+        status: "active",
+        sessionEpoch: 4,
+        resetVersion: 0,
+      });
+      const { state, cookie } = await start(query);
+      const code = encodeDevCode({
+        providerSubject: "sub-1",
+        email: "a@example.com",
+      });
+      const response = await handleSso(
+        new Request(
+          `${APP_URL}/auth/sso/google/callback?code=${code}&state=${state}`,
+          { headers: { cookie } },
+        ),
+        env,
+      );
+      expect(response.headers.get("location")).toBe(landed);
+    },
+  );
+
   it("sends a held address back to the origin as email_registered", async () => {
     mocks.registerOrLoginWithSso.mockRejectedValue(
       new ConflictError("EMAIL_ALREADY_REGISTERED", "held"),

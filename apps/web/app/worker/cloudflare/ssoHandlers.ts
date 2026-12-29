@@ -15,7 +15,11 @@ import {
   isConflictError,
   isValidationError,
 } from "@repo/core/application/errors";
-import { toSafeRedirect } from "@/presentation/redirectSearch";
+import {
+  DEFAULT_REDIRECT_PATH,
+  toSafeRedirect,
+  withAccountCreated,
+} from "@/presentation/redirectSearch";
 import { readCookie, readSessionUserId } from "@/presentation/requestSession";
 import { buildSessionCookie } from "@/presentation/sessionCookie";
 
@@ -229,7 +233,7 @@ async function handleCallback(
     const { registerOrLoginWithSso } = await import(
       "@repo/core/application/identity/registerOrLoginWithSso"
     );
-    const { userId } = await registerOrLoginWithSso({
+    const { userId, isNewUser } = await registerOrLoginWithSso({
       container,
       input: {
         provider,
@@ -246,7 +250,8 @@ async function handleCallback(
       account.sessionEpoch,
       container.clock.now(),
     );
-    return redirectTo(payload.redirect ?? "/", [
+    const target = payload.redirect ?? DEFAULT_REDIRECT_PATH;
+    return redirectTo(isNewUser ? withAccountCreated(target) : target, [
       clear,
       buildSessionCookie(token, { secure }),
     ]);

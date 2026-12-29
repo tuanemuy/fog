@@ -13,7 +13,10 @@ import {
   extractSerializedError,
   type SerializedError,
 } from "@/presentation/errorResponse";
-import { DEFAULT_REDIRECT_PATH } from "@/presentation/redirectSearch";
+import {
+  DEFAULT_REDIRECT_PATH,
+  withAccountCreated,
+} from "@/presentation/redirectSearch";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { loginFn, registerFn } from "../actions";
 import {
@@ -152,7 +155,7 @@ export function AuthForm({
       }
       // A full navigation, not a router transition: the session cookie now
       // exists and every cached route context has to be rebuilt from it.
-      leave(target);
+      leave(signup ? withAccountCreated(target) : target);
       return INITIAL_STATE;
     },
     INITIAL_STATE,

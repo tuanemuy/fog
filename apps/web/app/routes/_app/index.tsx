@@ -2,8 +2,12 @@ import { CatchBoundary, createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { type ReactNode, Suspense } from "react";
+import { AccountNotice } from "@/components/auth/AccountNotice";
 import { Rail } from "@/components/layout/ShellSlots";
-import { timelineSearchSchema } from "@/components/timeline/search";
+import {
+  compactSearch,
+  timelineSearchSchema,
+} from "@/components/timeline/search";
 import { TimelineCalendar } from "@/components/timeline/TimelineCalendar";
 import { TimelineHeader } from "@/components/timeline/TimelineHeader";
 import { Deferred } from "@/components/ui/Deferred";
@@ -12,6 +16,7 @@ import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { reportRouteError } from "@/presentation/errorDisplay";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
+import { accountSearchSchema } from "@/presentation/redirectSearch";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 import { validateInput } from "@/presentation/validator";
 
@@ -31,6 +36,8 @@ const renderTimeline = createServerFn({ method: "GET" })
     };
   });
 
+const searchSchema = timelineSearchSchema.extend(accountSearchSchema.shape);
+
 export const Route = createFileRoute("/_app/")({
   staticData: { header: { kind: "top", title: "タイムライン" }, rail: true },
   // Mandatory for the streaming variant: a re-run loader hands out a fresh
@@ -38,8 +45,9 @@ export const Route = createFileRoute("/_app/")({
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
   // Never throws: every entry falls back to "absent" (`search.ts`).
-  validateSearch: (search) => timelineSearchSchema.parse(search),
-  loaderDeps: ({ search }) => search,
+  validateSearch: (search) => searchSchema.parse(search),
+  // Without `account`: taking it out of the URL must not load the list again.
+  loaderDeps: ({ search }) => compactSearch(search),
   // Not awaited, so that a slow or failed call waits and fails where the memos
   // stand: the header and the calendar are drawn from the URL alone.
   loader: ({ deps }) => {
@@ -60,13 +68,15 @@ export const Route = createFileRoute("/_app/")({
 
 function TimelinePage() {
   const { Timeline, RecentDocuments, loadId } = Route.useLoaderData();
+  const search = Route.useSearch();
   return (
     <TimelineFrame
+      notice={<AccountNotice account={search.account} />}
       // Another part of the timeline starts over; a refetch of this one
       // leaves it on the screen (`Deferred`).
       list={
         <CatchBoundary
-          key={JSON.stringify(Route.useSearch())}
+          key={JSON.stringify(compactSearch(search))}
           getResetKey={() => loadId}
           errorComponent={RouteError}
           onCatch={reportRouteError}
@@ -97,10 +107,16 @@ function TimelinePending() {
 function TimelineFrame({
   list,
   recentDocuments,
-}: Readonly<{ list: ReactNode; recentDocuments?: ReactNode }>) {
-  const search = Route.useSearch();
+  notice,
+}: Readonly<{
+  list: ReactNode;
+  recentDocuments?: ReactNode;
+  notice?: ReactNode;
+}>) {
+  const search = compactSearch(Route.useSearch());
   return (
     <>
+      {notice}
       <TimelineHeader search={search} />
       {list}
       <Rail>
