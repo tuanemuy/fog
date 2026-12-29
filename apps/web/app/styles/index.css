@@ -27,6 +27,13 @@
     color: var(--color-ink);
   }
 
+  /* 画面を移ったあとに焦点を受ける（`useLandingFocus`）。操作ではないので
+     リングは描かない */
+  h1:focus,
+  main:focus {
+    outline: none;
+  }
+
   /* タップで既定のハイライトの四角が出ると、操作面の形がプリミティブの
      定義から外れる */
   button,

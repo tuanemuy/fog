@@ -23,6 +23,7 @@ import manropeCss from "@fontsource-variable/manrope/index.css?url";
 import notoSansJpCss from "@fontsource-variable/noto-sans-jp/index.css?url";
 import { type ReactNode, useEffect } from "react";
 import { AuthFrame, AuthFrameRouteError } from "@/components/layout/AuthFrame";
+import { useLandingFocus } from "@/components/layout/useLandingFocus";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { buildHead } from "@/presentation/head";
 import appCss from "../styles/index.css?url";
@@ -88,6 +89,7 @@ function RootComponent() {
   useEffect(() => {
     appContext = { config };
   }, [config]);
+  useLandingFocus();
   const unknownUrl = Route.useMatch({
     select: (match) => match.globalNotFound === true,
   });
