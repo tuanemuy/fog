@@ -61,6 +61,17 @@ describe("Dialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  // The finger that opened a menu by a long press lifts over its backdrop: the
+  // click arrives here, the press did not.
+  it("stays open on the click that ends the press which opened it", () => {
+    const { onClose, dialog } = draw();
+    fireEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.pointerDown(dialog);
+    fireEvent.click(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("does not close a writing surface on a stray press beside it", () => {
     const { onClose, dialog } = draw({ layout: "editor" });
     fireEvent.pointerDown(dialog);
@@ -228,6 +239,7 @@ describe("ConfirmDialog", () => {
       true,
     );
     const dialog = screen.getByRole("dialog");
+    fireEvent.pointerDown(dialog);
     fireEvent.click(dialog);
     pressEscape(dialog);
     expect(onCancel).not.toHaveBeenCalled();

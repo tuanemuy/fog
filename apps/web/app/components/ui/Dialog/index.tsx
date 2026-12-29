@@ -72,9 +72,10 @@ export function Dialog({
   children,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
-  // A selection dragged out of a field ends in a click on the element around
-  // both ends, which is the `<dialog>`; only a press that began there counts.
-  const pressedInside = useRef(false);
+  // A click on the `<dialog>` is a press on the backdrop only if it also began
+  // there. A selection dragged out of a field ends in a click on the element
+  // around both ends, and a long press that opened the dialog lifts over it.
+  const pressedBackdrop = useRef(false);
   // Kept from the first run: `StrictMode` runs the effect again, and by then
   // the focus is inside the dialog.
   const opener = useRef<Element | null>(null);
@@ -117,13 +118,13 @@ export function Dialog({
         if (!locked) onClose();
       }}
       onPointerDown={(event) => {
-        pressedInside.current = event.target !== event.currentTarget;
+        pressedBackdrop.current = event.target === event.currentTarget;
       }}
       onClick={(event) => {
-        const inside =
-          pressedInside.current || event.target !== event.currentTarget;
-        pressedInside.current = false;
-        if (!inside && !locked && layout !== "editor") onClose();
+        const onBackdrop =
+          pressedBackdrop.current && event.target === event.currentTarget;
+        pressedBackdrop.current = false;
+        if (onBackdrop && !locked && layout !== "editor") onClose();
       }}
     >
       <div className={LAYOUT[layout].box}>{children}</div>
