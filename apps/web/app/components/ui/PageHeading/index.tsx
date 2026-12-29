@@ -12,12 +12,33 @@ import { createContext, type ReactNode, useContext } from "react";
 export type PageHeadingOwner = "frame" | "screen";
 
 const Owner = createContext<PageHeadingOwner>("frame");
+const StandInHeader = createContext<ReactNode>(null);
 
 export function PageHeadingOwnerProvider({
   owner,
+  standInHeader = null,
   children,
-}: Readonly<{ owner: PageHeadingOwner; children: ReactNode }>) {
-  return <Owner.Provider value={owner}>{children}</Owner.Provider>;
+}: Readonly<{
+  owner: PageHeadingOwner;
+  /**
+   * The header row over what is drawn in place of a screen that draws its own
+   * (a route error, the 404, the pending skeleton): it has the way back, which
+   * the missing screen would have had.
+   */
+  standInHeader?: ReactNode;
+  children: ReactNode;
+}>) {
+  return (
+    <Owner.Provider value={owner}>
+      <StandInHeader.Provider value={standInHeader}>
+        {children}
+      </StandInHeader.Provider>
+    </Owner.Provider>
+  );
+}
+
+export function useStandInHeader(): ReactNode {
+  return useContext(StandInHeader);
 }
 
 export function usePageHeadingOwner(): PageHeadingOwner {

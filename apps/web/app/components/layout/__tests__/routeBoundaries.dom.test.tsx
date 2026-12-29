@@ -127,6 +127,7 @@ function drawAt(
     },
     loader: ({ params }) => {
       if (params.documentId === "gone") throw notFound();
+      if (params.documentId === "slow") return new Promise<void>(() => {});
       return failWhen(steps.screen)();
     },
     component: () => <p>ドキュメントの中身</p>,
@@ -185,6 +186,11 @@ function drawAt(
       options.defaultNotFoundComponent,
       "defaultNotFoundComponent",
     ),
+    defaultPendingComponent: declared(
+      options.defaultPendingComponent,
+      "defaultPendingComponent",
+    ),
+    defaultPendingMs: 10,
     notFoundMode: declared(options.notFoundMode, "notFoundMode"),
   });
   render(<RouterProvider router={router} />);
@@ -198,6 +204,12 @@ function appScreen() {
   ).toBeTruthy();
   return screen.getByRole("main");
 }
+
+/** The narrow screen's way back in the header row, which a failed screen had. */
+const wayBack = () =>
+  within(screen.getByRole("banner"))
+    .getByRole("link", { name: "戻る" })
+    .getAttribute("href");
 
 /** The auth frame is up: one column with the lockup, and no navigation. */
 function authColumn() {
@@ -341,6 +353,7 @@ describe("in the app shell", () => {
     );
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(document.body.textContent).not.toContain(LEAK);
+    expect(wayBack()).toBe("/");
   });
 
   it("makes the not-found of such a screen that heading too", async () => {
@@ -350,6 +363,16 @@ describe("in the app shell", () => {
     expect(sentence.tagName).toBe("H1");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.queryByText("ドキュメントの中身")).toBeNull();
+    expect(wayBack()).toBe("/");
+  });
+
+  it("gives the skeleton of such a screen the heading and the way back too", async () => {
+    drawAt("/documents/slow", {});
+    await waitFor(() =>
+      expect(screen.getByRole("status", { busy: true })).toBeTruthy(),
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(wayBack()).toBe("/");
   });
 
   it("draws a screen's not-found in its place with the way back to the timeline", async () => {

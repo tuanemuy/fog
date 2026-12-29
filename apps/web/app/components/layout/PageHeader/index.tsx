@@ -80,6 +80,20 @@ export function ScreenHeader({ title, back, actions }: ScreenHeaderProps) {
   );
 }
 
+/**
+ * The row of a `screen` route while something stands in for the screen
+ * (`PageHeadingOwnerProvider`). The heading is the stand-in's own sentence.
+ */
+export function StandInHeader() {
+  return (
+    <HeaderBar>
+      <span className="flex lg:hidden">
+        <BackButton to="/" />
+      </span>
+    </HeaderBar>
+  );
+}
+
 export type PageHeaderProps = Readonly<{
   declaration: PageHeaderDeclaration;
   /** A screen has put something else in the title's place (`HeaderTakeover`). */

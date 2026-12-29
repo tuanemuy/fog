@@ -2,7 +2,10 @@
 
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { usePageHeadingOwner } from "@/components/ui/PageHeading";
+import {
+  usePageHeadingOwner,
+  useStandInHeader,
+} from "@/components/ui/PageHeading";
 
 /**
  * The 404: 「ページが見つかりません」 and the way back to the timeline. The
@@ -11,15 +14,19 @@ import { usePageHeadingOwner } from "@/components/ui/PageHeading";
  */
 export function NotFound() {
   const owner = usePageHeadingOwner();
+  const header = useStandInHeader();
   return (
-    <EmptyState
-      title="ページが見つかりません"
-      asPageHeading={owner === "screen"}
-      action={
-        <ButtonLink variant="quiet" to="/">
-          タイムラインへ
-        </ButtonLink>
-      }
-    />
+    <>
+      {header}
+      <EmptyState
+        title="ページが見つかりません"
+        asPageHeading={owner === "screen"}
+        action={
+          <ButtonLink variant="quiet" to="/">
+            タイムラインへ
+          </ButtonLink>
+        }
+      />
+    </>
   );
 }

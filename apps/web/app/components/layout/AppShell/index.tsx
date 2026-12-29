@@ -7,6 +7,7 @@ import { isDockScreen } from "@/components/layout/navigation";
 import {
   PageHeader,
   type PageHeaderDeclaration,
+  StandInHeader,
   UNDECLARED_HEADER,
 } from "@/components/layout/PageHeader";
 import { ShellSlotsProvider } from "@/components/layout/ShellSlots";
@@ -152,6 +153,9 @@ function Frame({
                 />
                 <PageHeadingOwnerProvider
                   owner={declaration.kind === "screen" ? "screen" : "frame"}
+                  standInHeader={
+                    declaration.kind === "screen" ? <StandInHeader /> : null
+                  }
                 >
                   {children}
                 </PageHeadingOwnerProvider>

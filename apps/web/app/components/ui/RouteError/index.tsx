@@ -3,7 +3,10 @@
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { usePageHeadingOwner } from "@/components/ui/PageHeading";
+import {
+  usePageHeadingOwner,
+  useStandInHeader,
+} from "@/components/ui/PageHeading";
 import { ResultCard } from "@/components/ui/ResultCard";
 
 /**
@@ -24,6 +27,7 @@ import { ResultCard } from "@/components/ui/ResultCard";
 export function RouteError() {
   const router = useRouter();
   const owner = usePageHeadingOwner();
+  const header = useStandInHeader();
   // Plain state rather than `useTransition`: in the browser, a transition
   // around `router.invalidate()` kept its pending flag up after a retry that
   // failed again had settled, leaving the button disabled for good.
@@ -37,22 +41,25 @@ export function RouteError() {
     }
   };
   return (
-    <div role="alert">
-      <ResultCard
-        title="読み込めませんでした"
-        description="通信環境を確認してください。"
-        asPageHeading={owner === "screen"}
-        action={
-          <Button
-            variant="primary-lg"
-            disabled={retrying}
-            busy={retrying}
-            onClick={() => void retry()}
-          >
-            再試行
-          </Button>
-        }
-      />
-    </div>
+    <>
+      {header}
+      <div role="alert">
+        <ResultCard
+          title="読み込めませんでした"
+          description="通信環境を確認してください。"
+          asPageHeading={owner === "screen"}
+          action={
+            <Button
+              variant="primary-lg"
+              disabled={retrying}
+              busy={retrying}
+              onClick={() => void retry()}
+            >
+              再試行
+            </Button>
+          }
+        />
+      </div>
+    </>
   );
 }
