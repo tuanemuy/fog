@@ -31,6 +31,28 @@ const trigger = () => screen.getByRole("button", { name: "メモの操作" });
 const open = () => fireEvent.click(trigger());
 
 describe("ActionMenu", () => {
+  it("draws the lighter `…` of a narrow detail header in one, and the usual one from there up", () => {
+    render(
+      <ActionMenu label="トピックの操作" placement="round">
+        <ActionMenuItem icon="edit" onSelect={() => {}}>
+          編集
+        </ActionMenuItem>
+      </ActionMenu>,
+    );
+    const glyphs = screen
+      .getByRole("button", { name: "トピックの操作" })
+      .querySelectorAll("svg");
+    expect(
+      [...glyphs].map((svg) => [
+        svg.dataset.icon,
+        svg.parentElement?.className,
+      ]),
+    ).toEqual([
+      ["more-detail", "contents lg:hidden"],
+      ["more", "hidden lg:contents"],
+    ]);
+  });
+
   it("opens a sheet named by the trigger, with the actions in order", () => {
     render(<MemoMenu />);
     expect(trigger().getAttribute("aria-haspopup")).toBe("dialog");

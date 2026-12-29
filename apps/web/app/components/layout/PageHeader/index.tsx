@@ -50,6 +50,13 @@ export type ScreenHeaderProps = Readonly<{
   actions?: ReactNode;
 }>;
 
+// The row of a page under a destination stands higher than a destination's on
+// a narrow screen, by a different step for the discs and for the title: half of
+// a negative margin, because the row centres them.
+const DETAIL_DISC_CLASS = "max-lg:-mt-2xs";
+const DETAIL_TITLE_CLASS =
+  "max-lg:-mt-xs max-lg:font-semibold max-lg:tracking-title";
+
 const TITLE_ROW_CLASS = "flex min-w-[0] items-center gap-back";
 
 function HeaderTitle({
@@ -59,12 +66,12 @@ function HeaderTitle({
   return (
     <>
       {back === undefined ? null : (
-        <span className="flex lg:hidden">
-          <BackButton to={back} />
+        <span className={`flex lg:hidden ${DETAIL_DISC_CLASS}`}>
+          <BackButton to={back} icon="back-detail" />
         </span>
       )}
       <h1
-        className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${back === undefined ? "" : "max-lg:font-semibold max-lg:tracking-title"}`}
+        className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${back === undefined ? "" : DETAIL_TITLE_CLASS}`}
       >
         {title}
       </h1>
@@ -80,7 +87,11 @@ export function ScreenHeader({ title, back, actions }: ScreenHeaderProps) {
         <HeaderTitle title={title} back={back} />
       </div>
       {actions === undefined ? null : (
-        <div className="flex shrink-0 items-center gap-sm">{actions}</div>
+        <div
+          className={`flex shrink-0 items-center gap-sm ${back === undefined ? "" : DETAIL_DISC_CLASS}`}
+        >
+          {actions}
+        </div>
       )}
     </HeaderBar>
   );
@@ -93,8 +104,8 @@ export function ScreenHeader({ title, back, actions }: ScreenHeaderProps) {
 export function StandInHeader() {
   return (
     <HeaderBar>
-      <span className="flex lg:hidden">
-        <BackButton to="/" />
+      <span className={`flex lg:hidden ${DETAIL_DISC_CLASS}`}>
+        <BackButton to="/" icon="back-detail" />
       </span>
     </HeaderBar>
   );
@@ -139,7 +150,7 @@ export function PageHeader({
       />
       <div
         ref={actionsRef}
-        className="flex shrink-0 items-center gap-sm empty:hidden"
+        className={`flex shrink-0 items-center gap-sm empty:hidden ${declaration.kind === "back" ? DETAIL_DISC_CLASS : ""}`}
       />
     </HeaderBar>
   );
@@ -157,12 +168,18 @@ const isPlainClick = (event: MouseEvent) =>
  * a page opened from a direct link — to the declared place. It is a link to
  * that place, so it works before hydration and in a new tab too.
  */
-export function BackButton({ to }: Readonly<{ to: FileRouteTypes["to"] }>) {
+export function BackButton({
+  to,
+  icon = "back",
+}: Readonly<{
+  to: FileRouteTypes["to"];
+  icon?: "back" | "back-detail";
+}>) {
   const router = useRouter();
   return (
     <IconButtonLink
       to={to}
-      icon="back"
+      icon={icon}
       label="戻る"
       placement="round"
       onClick={(event) => {

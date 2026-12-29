@@ -72,7 +72,9 @@ export function ActionMenu({
       {hideTrigger ? null : (
         <IconButton
           ref={trigger}
-          icon="more"
+          {...(placement === "round"
+            ? { icon: "more-detail", wideIcon: "more" }
+            : { icon: "more" })}
           label={label}
           placement={placement}
           aria-haspopup="dialog"

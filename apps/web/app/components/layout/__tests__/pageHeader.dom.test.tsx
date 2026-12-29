@@ -73,6 +73,21 @@ describe("ScreenHeader", () => {
 });
 
 describe("PageHeader — back", () => {
+  it("raises the discs and the title on a narrow screen, which a destination's header does not", async () => {
+    const raised = () =>
+      [...document.querySelectorAll("header *")]
+        .map((element) => element.getAttribute("class") ?? "")
+        .filter((name) => name.includes("max-lg:-mt-")).length;
+    const { unmount } = await renderWithRouter(header(TRASH), {
+      path: "/trash",
+    });
+    // The way back, the title and the slot of the controls.
+    expect(raised()).toBe(3);
+    unmount();
+    await renderWithRouter(header({ kind: "top", title: "設定" }));
+    expect(raised()).toBe(0);
+  });
+
   // The sidebar is the way back of a wide screen.
   it("shows the way back beside the title, on a narrow screen", async () => {
     await renderWithRouter(header(TRASH), { path: "/trash" });
@@ -80,7 +95,7 @@ describe("PageHeader — back", () => {
       "ゴミ箱",
     );
     const back = screen.getByRole("link", { name: "戻る" });
-    expect(back.querySelector("svg")?.dataset.icon).toBe("back");
+    expect(back.querySelector("svg")?.dataset.icon).toBe("back-detail");
     expect(back.parentElement?.classList.contains("lg:hidden")).toBe(true);
   });
 

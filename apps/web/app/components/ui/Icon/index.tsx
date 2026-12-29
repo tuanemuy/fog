@@ -15,6 +15,18 @@ const ICONS = {
     viewBox: "0 0 20 20",
     body: <path d="M12.5 4L6.5 10L12.5 16" strokeWidth="1.8" {...stroke} />,
   },
+  // The way back of a detail screen's header on a narrow screen: taller and
+  // lighter than the one of a row or a calendar.
+  "back-detail": {
+    viewBox: "1.04 1.04 20 20",
+    body: (
+      <path
+        d="M13.8 3.68L6.44 11.04L13.8 18.4"
+        strokeWidth="1.38"
+        {...stroke}
+      />
+    ),
+  },
   edit: {
     viewBox: "0 0 20 20",
     body: (
@@ -68,6 +80,17 @@ const ICONS = {
         <circle cx="10" cy="10" r="1.75" fill="currentColor" />
         <circle cx="16.25" cy="10" r="1.75" fill="currentColor" />
       </>
+    ),
+  },
+  // The `…` of the same header.
+  "more-detail": {
+    viewBox: "1.04 1.04 20 20",
+    body: (
+      <path
+        d="M3.68 11.04H4.6M10.12 11.04H11.04M16.56 11.04H17.48"
+        strokeWidth="1.38"
+        {...stroke}
+      />
     ),
   },
   jump: {
