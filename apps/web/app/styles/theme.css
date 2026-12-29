@@ -90,7 +90,7 @@
   --spacing-3xl: var(--space-3xl);
   --spacing-result: var(--space-result);
   --spacing-gutter: var(--space-gutter);
-  --spacing-frame: var(--space-frame);
+  --spacing-edge: var(--space-edge);
   --spacing-column: var(--space-column);
   --spacing-header-top-lg: var(--space-header-top-lg);
   --spacing-screen-end: var(--space-screen-end);

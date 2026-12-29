@@ -119,8 +119,8 @@ function Frame({
           本文へ移動
         </a>
       </div>
-      <div className="mx-auto flex max-w-frame lg:gap-column lg:px-frame">
-        <aside className="sticky top-[0] hidden h-dvh w-sidebar shrink-0 py-frame lg:block">
+      <div className="mx-auto flex max-w-frame lg:gap-column lg:px-edge">
+        <aside className="sticky top-[0] hidden h-dvh w-sidebar shrink-0 py-edge lg:block">
           <Sidebar
             pathname={pathname}
             account={account}
@@ -167,7 +167,7 @@ function Frame({
             <aside
               ref={setRailSlot}
               aria-label="関連情報"
-              className="sticky top-[0] hidden max-h-dvh w-rail shrink-0 flex-col gap-lg self-start overflow-y-auto pt-rail-top pb-frame xl:flex"
+              className="sticky top-[0] hidden max-h-dvh w-rail shrink-0 flex-col gap-lg self-start overflow-y-auto pt-rail-top pb-edge xl:flex"
             />
           ) : null}
         </div>

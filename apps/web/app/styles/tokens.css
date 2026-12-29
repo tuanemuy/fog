@@ -83,7 +83,7 @@
 
   /* 画面の枠 — 左右の余白は狭い画面の値。広い画面の余白は枠の側で決まる */
   --space-gutter: 0.9375rem;
-  --space-frame: 1.5rem;
+  --space-edge: 1.5rem;
   --space-column: 2.25rem;
   --space-header-top: 1rem;
   --space-header-top-lg: 3rem;

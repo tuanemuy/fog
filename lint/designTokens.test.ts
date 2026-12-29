@@ -650,6 +650,22 @@ describe("design tokens — references", () => {
     ).toHaveLength(1);
   });
 
+  // `max-w-frame` reads the spacing scale before the container one, and
+  // `text-*` serves a size as well as a color: with one name on both, a class
+  // silently takes the wrong value.
+  it.each([
+    ["--spacing-", "--container-"],
+    ["--text-", "--color-"],
+  ])("gives no name to both %s* and %s*", (one, other) => {
+    const namesOn = (scale: string) =>
+      themeDecls
+        .filter((d) => d.prop.startsWith(scale) && d.value !== "initial")
+        .map((d) => d.prop.slice(scale.length));
+    const names = namesOn(one);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((name) => namesOn(other).includes(name))).toEqual([]);
+  });
+
   it("uses tokens.css's breakpoints in the theme", () => {
     const themeBreakpoints = themeDecls
       .filter((d) => d.prop.startsWith("--breakpoint-"))
