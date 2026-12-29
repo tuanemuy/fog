@@ -23,7 +23,8 @@ export type MemoEditorProps = Readonly<{
 
 /**
  * The memo's writing surface, for a new memo and for an edit: one body and
- * nothing else. A blank body cannot be submitted.
+ * nothing else. A blank body cannot be submitted. The body takes the height
+ * that is left, unless something stands under it.
  */
 export function MemoEditor({
   title,
@@ -56,19 +57,23 @@ export function MemoEditor({
       onSubmit={onSubmit}
       onClose={onClose}
     >
-      {meta === undefined ? null : (
-        <p className="text-meta font-regular text-muted">{meta}</p>
-      )}
-      <textarea
-        ref={input}
-        aria-label="メモの本文"
-        value={body}
-        onChange={(event) => onBodyChange(event.target.value)}
-        disabled={pending}
-        maxLength={10_000}
-        placeholder="メモを入力"
-        className="min-h-editor-body w-full flex-1 resize-none bg-transparent font-base text-lead font-medium text-ink outline-none placeholder:text-ink field-sizing-content"
-      />
+      <div
+        className={`flex min-h-editor-body flex-col gap-md ${error === null && !notice ? "flex-1" : ""}`}
+      >
+        {meta === undefined ? null : (
+          <p className="text-meta font-regular text-muted">{meta}</p>
+        )}
+        <textarea
+          ref={input}
+          aria-label="メモの本文"
+          value={body}
+          onChange={(event) => onBodyChange(event.target.value)}
+          disabled={pending}
+          maxLength={10_000}
+          placeholder="メモを入力"
+          className="w-full flex-1 resize-none bg-transparent font-base text-lead font-medium text-ink outline-none placeholder:text-ink field-sizing-content"
+        />
+      </div>
       {notice}
       {error === null ? null : (
         <p

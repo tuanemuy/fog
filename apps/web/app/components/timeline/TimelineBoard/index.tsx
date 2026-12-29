@@ -319,6 +319,17 @@ export function TimelineBoard({
       ? `${formatCalendarDate(mode.date, today)}にメモがないため、${nearestDayLabel(mode.date, pivotDay)}の投稿を表示中です。`
       : null;
 
+  // Focus returns to the memo's `…` when the confirmation closes, but a memo
+  // that went away took it along: the list takes the focus then.
+  const asking = deleteTarget !== null;
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current && !asking && document.activeElement === document.body) {
+      list.current?.focus({ preventScroll: true });
+    }
+    asked.current = asking;
+  }, [asking]);
+
   const runDelete = (memo: TimelineItemView) => {
     setDeleteFailure(null);
     startDelete(async () => {
@@ -357,7 +368,8 @@ export function TimelineBoard({
     <section
       ref={list}
       aria-label="メモ一覧"
-      className={STACK_CLASS}
+      tabIndex={-1}
+      className={`${STACK_CLASS} outline-none`}
       aria-busy={loadingOlder || loadingNewer || deleting}
     >
       {mode.kind === "list" && keyword === null ? <DraftCard /> : null}

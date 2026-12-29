@@ -98,7 +98,7 @@ export function ActionMenu({
 export type ActionMenuItemTone = "neutral" | "danger";
 
 const ITEM_CLASS =
-  "flex w-full cursor-pointer items-center gap-lg rounded-md px-md py-md text-left font-base text-body font-medium transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus";
+  "flex min-h-option w-full cursor-pointer items-center gap-lg rounded-md px-md text-left font-base text-body font-medium transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus";
 
 export type ActionMenuItemProps = Readonly<{
   icon: IconName;

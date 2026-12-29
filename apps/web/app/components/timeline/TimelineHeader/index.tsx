@@ -70,7 +70,7 @@ export function TimelineHeader({
         />
       </HeaderActions>
       {keyword === null ? null : (
-        <div className="flex items-center min-h-step justify-between gap-md pb-md font-base lg:pb-xl">
+        <div className="mb-md flex min-h-step items-center justify-between gap-md font-base lg:mb-xl">
           <p className="text-body font-medium">タイムライン内のメモ</p>
           <Button variant="text-sm-muted" onClick={leave}>
             絞り込みを解除

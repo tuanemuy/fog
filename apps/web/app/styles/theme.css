@@ -118,6 +118,7 @@
   --spacing-mark: var(--size-mark);
   --spacing-brand: var(--size-brand);
   --spacing-item: var(--size-item);
+  --spacing-option: var(--size-option);
   --spacing-line-sm: var(--size-line-sm);
   --spacing-line: var(--size-line);
   --spacing-dock-item-w: var(--size-dock-item-w);

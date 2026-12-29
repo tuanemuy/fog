@@ -115,9 +115,7 @@ export function PageHeader({
       </div>
       <div
         ref={takeoverRef}
-        className={
-          takenOver ? "flex min-w-[0] flex-1 items-center gap-sm" : "hidden"
-        }
+        className="flex min-w-[0] flex-1 items-center gap-sm empty:hidden lg:h-action"
       />
       <div
         ref={actionsRef}

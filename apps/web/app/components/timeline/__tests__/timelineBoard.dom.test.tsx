@@ -766,6 +766,9 @@ describe("TimelineBoard: delete is owned by the board", () => {
     const dialog = await openDeleteDialog();
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "メモの操作" }),
+    );
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(mocks.softDeleteMemoFn).not.toHaveBeenCalled();
   });
@@ -803,6 +806,10 @@ describe("TimelineBoard: delete is owned by the board", () => {
     ]);
     expect(toastRegion().textContent).toBe("メモをゴミ箱に移動しました");
     expect(screen.queryByRole("alert")).toBeNull();
+    // The memo took its `…` along, so the list has the focus.
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "メモ一覧" }),
+    );
   });
 
   it("brings the memo back with the failure under it and a retry", async () => {

@@ -42,7 +42,7 @@ export function OptionList<T extends string>({
         return (
           <label
             key={option.value}
-            className={`relative flex items-center gap-lg rounded-md px-md py-md text-body font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus ${disabled ? "" : "cursor-pointer"} ${chosen ? "bg-canvas" : "hover:bg-hover"}`}
+            className={`relative flex min-h-option items-center gap-lg rounded-md px-md py-sm text-body font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus ${disabled ? "" : "cursor-pointer"} ${chosen ? "bg-canvas" : "hover:bg-hover"}`}
           >
             <input
               type="radio"

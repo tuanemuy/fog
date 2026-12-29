@@ -55,8 +55,16 @@ describe("TimelineHeader: filter", () => {
     expect(field()).toBeNull();
     expect(screen.queryByText("タイムライン内のメモ")).toBeNull();
 
+    // A browser gives no focus to an element that is not displayed.
+    let displayed = false;
+    const onFocus = (event: FocusEvent) => {
+      displayed = (event.target as Element).closest(".hidden") === null;
+    };
+    document.addEventListener("focusin", onFocus);
     press("タイムラインを絞り込む");
+    document.removeEventListener("focusin", onFocus);
     expect(document.activeElement).toBe(field());
+    expect(displayed).toBe(true);
     expect(button("タイムラインを絞り込む")).toBeNull();
     expect(button("日付を指定")).not.toBeNull();
     // Still the page's heading, for a screen reader.
