@@ -176,7 +176,7 @@ describe("DocumentComposer: the form", () => {
     title.blur();
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("作成できませんでした。再試行");
-    expect(document.activeElement).toBe(form);
+    await waitFor(() => expect(document.activeElement).toBe(form));
     expect(
       alert.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -371,8 +371,10 @@ describe("DocumentComposer: the memo picker", () => {
     letGo.focus();
     fireEvent.click(letGo);
     expect(screen.queryByText("一つ目")).toBeNull();
-    expect(document.activeElement).toBe(
-      screen.getByRole("region", { name: "元になるメモ（任意）" }),
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("region", { name: "元になるメモ（任意）" }),
+      ),
     );
   });
 

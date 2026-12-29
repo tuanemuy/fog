@@ -454,9 +454,9 @@ describe("TopicList: delete", () => {
     await waitFor(() => expect(cardNames()).toEqual(["隣"]));
     expect(screen.queryByRole("alert")).toBeNull();
     // Both the retry and its card are gone: the keyboard goes on from the list.
-    await waitFor(() =>
-      expect(document.activeElement?.contains(other ?? null)).toBe(true),
-    );
-    expect(document.activeElement).not.toBe(document.body);
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement?.contains(other ?? null)).toBe(true);
+    });
   });
 });

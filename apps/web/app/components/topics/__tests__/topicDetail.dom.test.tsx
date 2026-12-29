@@ -258,7 +258,7 @@ describe("TopicDetail: edit", () => {
     update.resolve(topicView("t1", "後", { version: 1 }));
     await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
     expect(title()).toBe("後");
-    expect(document.activeElement).toBe(editButton());
+    await waitFor(() => expect(document.activeElement).toBe(editButton()));
     expect(toastsShown()).toEqual(["変更を保存しました"]);
     expect(invalidate).toHaveBeenCalledTimes(1);
   });
@@ -276,7 +276,7 @@ describe("TopicDetail: edit", () => {
     const alert = await within(form).findByRole("alert");
     expect(alert.textContent).toBe("保存できませんでした。再試行");
     expect(form.firstElementChild).toBe(alert);
-    expect(document.activeElement).toBe(form);
+    await waitFor(() => expect(document.activeElement).toBe(form));
     expect(name.value).toBe("後");
     expect(title()).toBe("読書メモ");
   });

@@ -70,7 +70,7 @@ export function BodyField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         readOnly={readOnly}
-        className="mt-lg block min-h-document-body w-full resize-none bg-transparent text-body font-medium text-ink outline-none placeholder:text-muted read-only:text-muted field-sizing-content"
+        className="mt-lg block min-h-document-body w-full resize-none bg-transparent text-body font-medium text-ink outline-none placeholder:text-muted field-sizing-content"
       />
     </div>
   );
