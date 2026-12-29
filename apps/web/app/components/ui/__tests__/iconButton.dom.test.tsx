@@ -87,11 +87,12 @@ describe("IconButton", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("stands on a white disc in a header and bare beside text", () => {
+  it("stands on a white disc in a header and bare beside text, in grey over a field", () => {
     render(
       <>
         <IconButton icon="search" label="検索" placement="round" />
         <IconButton icon="more" label="操作" placement="bare" />
+        <IconButton icon="eye" label="表示" placement="field" />
       </>,
     );
     const round = screen.getByRole("button", { name: "検索" });
@@ -102,6 +103,11 @@ describe("IconButton", () => {
     // The press reaches past the glyph without moving the line it is in.
     expect(bare.classList.contains("p-sm")).toBe(true);
     expect(bare.classList.contains("-m-sm")).toBe(true);
+    const field = screen.getByRole("button", { name: "表示" });
+    expect(field.classList.contains("text-muted")).toBe(true);
+    for (const inInk of [round, bare]) {
+      expect(inInk.classList.contains("text-ink")).toBe(true);
+    }
   });
 
   it("passes aria state and disabled through", () => {

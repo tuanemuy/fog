@@ -46,7 +46,7 @@ export function PasswordField({
             <IconButton
               icon={shown ? "eye-off" : "eye"}
               label={shown ? "パスワードを隠す" : "パスワードを表示"}
-              placement="bare"
+              placement="field"
               aria-pressed={shown}
               onClick={() => setShown(!shown)}
             />

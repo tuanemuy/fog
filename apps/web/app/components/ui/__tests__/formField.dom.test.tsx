@@ -81,11 +81,27 @@ describe("TextField", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "8文字以上で入力してください",
     );
-    // The words are red and the field is not: its one line is the focus's.
-    expect(input.className).not.toMatch(/aria-invalid:|urgent/);
-    expect(input.classList.contains("focus-visible:inset-ring-dock")).toBe(
-      true,
+  });
+
+  // What applies, by the state each class waits for; the colours themselves are
+  // a browser check.
+  it("has a red line while it is refused on a page, and none for it in a sheet", () => {
+    const { rerender } = render(
+      <TextField label="名前" error="名前を入力してください" />,
     );
+    const input = screen.getByRole("textbox", { name: "名前" });
+    const has = (name: string) => input.classList.contains(name);
+    expect(has("aria-invalid:inset-ring-urgent")).toBe(true);
+    // In focus the red line stays, and the ring outside it tells the focus.
+    expect(has("not-aria-invalid:focus-visible:inset-ring-dock")).toBe(true);
+    expect(has("aria-invalid:focus-visible:outline-focus")).toBe(true);
+    rerender(<TextField label="名前" error="名前を入力してください" inSheet />);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "名前を入力してください",
+    );
+    expect(input.className).not.toMatch(/aria-invalid:|urgent/);
+    expect(has("focus-visible:inset-ring-dock")).toBe(true);
   });
 
   it("puts the error under the control and the helper under the label", () => {
@@ -211,6 +227,7 @@ describe("PasswordField", () => {
     expect(show.getAttribute("aria-pressed")).toBe("false");
     // The eye never submits the form it stands in.
     expect(show.getAttribute("type")).toBe("button");
+    expect(show.classList.contains("text-muted")).toBe(true);
     fireEvent.click(show);
     expect(input().getAttribute("type")).toBe("text");
     expect((input() as HTMLInputElement).value).toBe("あさのさんぽ");
