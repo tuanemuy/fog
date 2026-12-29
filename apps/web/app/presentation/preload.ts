@@ -3,14 +3,11 @@ import type { AnyRouter } from "@tanstack/react-router";
 /**
  * Lets no link preload while a navigation is loading.
  *
- * `@tanstack/router-core` 1.169.2 breaks the screen being loaded if its own
- * link preloads it as well, which a quick click or a tap does: `Link` starts
- * the preload 50ms after the pointer came, and by then the navigation is on its
- * way. The two share the match's promises. A preload that reaches the loader
- * first keeps its result to itself (`preloadRoute`'s `updateMatch`), yet clears
- * `loadPromise` for both (`loadRouteMatch`), so the match on the screen stays
- * `pending` with nothing to wait for and `MatchInner` throws `undefined`: past
- * every error boundary, to an empty page.
+ * `Link` starts its preload 50ms after the pointer came, and a quick click has
+ * begun the navigation by then. A preload of a match that is already loading
+ * keeps its result to itself (`preloadRoute`, `@tanstack/router-core` 1.169.2):
+ * it asks for the session once more, and if it reaches the loader first the
+ * navigation waits for it and then loads the screen again.
  */
 export function withoutPreloadWhileLoading<TRouter extends AnyRouter>(
   router: TRouter,

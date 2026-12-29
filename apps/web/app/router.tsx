@@ -5,6 +5,7 @@ import { NotFound } from "./components/ui/NotFound";
 import { RouteError } from "./components/ui/RouteError";
 import { RoutePendingFallback } from "./components/ui/RoutePendingFallback";
 import { reportRouteError } from "./presentation/errorDisplay";
+import { withPendingScreensWaiting } from "./presentation/pendingScreen";
 import { withoutPreloadWhileLoading } from "./presentation/preload";
 import { routeTree } from "./routeTree.gen";
 
@@ -34,7 +35,7 @@ export function getRouter() {
     // ...and once shown, keep it up for at least 300ms to avoid a flicker.
     defaultPendingMinMs: 300,
   });
-  return withoutPreloadWhileLoading(router);
+  return withoutPreloadWhileLoading(withPendingScreensWaiting(router));
 }
 
 declare module "@tanstack/react-router" {
