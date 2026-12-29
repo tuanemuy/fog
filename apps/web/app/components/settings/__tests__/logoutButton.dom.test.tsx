@@ -100,14 +100,54 @@ describe("LogoutButton", () => {
     fail();
     render(<LogoutButton />);
     const dialog = await confirm();
-    expect((await within(dialog).findByRole("alert")).textContent).toBe(
-      "ログアウトできませんでした。",
-    );
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toBe("ログアウトできませんでした。再試行");
     expect(assign).not.toHaveBeenCalled();
+    // The button that held the focus was disabled while it ran.
+    await waitFor(() =>
+      expect(document.activeElement?.contains(alert)).toBe(true),
+    );
+    expect(dialog.contains(document.activeElement)).toBe(true);
     // Asked again, it starts over.
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await ask();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("sends the logout again on 「再試行」, without the last failure while it runs", async () => {
+    let settle!: (value: unknown) => void;
+    mocks.logoutFn.mockRejectedValueOnce(new Error("offline"));
+    mocks.logoutFn.mockReturnValueOnce(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    render(<LogoutButton />);
+    const dialog = await confirm();
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "再試行" }),
+    );
+    expect(mocks.logoutFn).toHaveBeenCalledTimes(2);
+    await within(dialog).findByRole("button", { name: "ログアウト中" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(assign).not.toHaveBeenCalled();
+    settle({ ok: true });
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
+  });
+
+  it("offers no second try for a failure that names its reason", async () => {
+    mocks.logoutFn.mockRejectedValue(
+      new AppServerError({
+        kind: "unauthorized",
+        code: "UNAUTHORIZED",
+        message: "x",
+      }),
+    );
+    render(<LogoutButton />);
+    const dialog = await confirm();
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).not.toContain("ログアウトできませんでした。");
+    expect(within(alert).queryByRole("button")).toBeNull();
   });
 });

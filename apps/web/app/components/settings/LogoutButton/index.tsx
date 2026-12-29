@@ -3,11 +3,12 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { logoutFn } from "@/components/auth/actions";
+import { type FormFailure, formFailure } from "@/components/auth/failure";
 import { isSessionEndedResult } from "@/components/auth/schema";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { displayFailure } from "@/presentation/errorDisplay";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 
 /**
@@ -19,14 +20,15 @@ export function LogoutButton() {
   const logout = useServerFn(logoutFn);
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<FormFailure | null>(null);
+  const notice = useFocusKept<HTMLDivElement>(pending);
   const run = async () => {
     setPending(true);
-    setError(null);
+    setFailure(null);
     try {
       readServerFnResult(await logout({}), isSessionEndedResult, "logoutFn");
-    } catch (failure) {
-      setError(displayFailure(failure, "ログアウトできませんでした。"));
+    } catch (error) {
+      setFailure(formFailure(error, "ログアウトできませんでした。"));
       setPending(false);
       return;
     }
@@ -37,7 +39,7 @@ export function LogoutButton() {
       <Button
         variant="secondary"
         onClick={() => {
-          setError(null);
+          setFailure(null);
           setAsking(true);
         }}
       >
@@ -53,7 +55,19 @@ export function LogoutButton() {
         onConfirm={() => void run()}
         onCancel={() => setAsking(false)}
       >
-        {error === null ? undefined : <InlineAlert>{error}</InlineAlert>}
+        {failure === null ? undefined : (
+          <div ref={notice} tabIndex={-1} className="outline-none">
+            <InlineAlert
+              retry={
+                failure.retryable
+                  ? { label: "再試行", onRetry: () => void run() }
+                  : undefined
+              }
+            >
+              {failure.message}
+            </InlineAlert>
+          </div>
+        )}
       </ConfirmDialog>
     </div>
   );
