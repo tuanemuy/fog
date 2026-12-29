@@ -101,18 +101,6 @@ describe("TimelineHeader: filter", () => {
     );
   });
 
-  it("keeps the focus in the field when the keyword changes, and follows the browser's back", async () => {
-    const { router } = await draw();
-    press("タイムラインを絞り込む");
-    const input = field() as HTMLInputElement;
-    submit("喫茶");
-    await waitFor(() =>
-      expect(router.state.location.search).toEqual({ q: "喫茶" }),
-    );
-    expect(field()).toBe(input);
-    expect(document.activeElement).toBe(input);
-  });
-
   it("goes back to the whole list on a blank keyword", async () => {
     const { router } = await draw({ q: "喫茶" });
     submit("   ");

@@ -196,6 +196,7 @@ describe("MemoComposerProvider: a failed post", () => {
     await draw();
     click("書く");
     write("朝の散歩");
+    submit().focus();
     fireEvent.click(submit());
     expect((await screen.findByRole("alert")).textContent).toBe(FAILED);
     expect(field().value).toBe("朝の散歩");

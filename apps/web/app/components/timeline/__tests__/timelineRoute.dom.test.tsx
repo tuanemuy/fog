@@ -160,4 +160,20 @@ describe("the timeline's route", () => {
     expect(keyword().value).toBe("喫茶");
     expect(calendar()).toBeTruthy();
   });
+
+  it("keeps the focus in the field from one keyword to the next, and follows the browser's back", async () => {
+    const router = await draw("/?q=喫茶", { load: () => answered("一覧") });
+    const input = keyword();
+    input.focus();
+    fireEvent.change(input, { target: { value: "散歩" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ q: "散歩" }),
+    );
+    expect(keyword()).toBe(input);
+    expect(document.activeElement).toBe(input);
+
+    act(() => router.history.back());
+    await waitFor(() => expect(input.value).toBe("喫茶"));
+  });
 });
