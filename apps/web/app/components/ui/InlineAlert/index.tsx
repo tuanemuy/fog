@@ -8,17 +8,19 @@ export type InlineAlertProps = Readonly<{
   /** A sentence, possibly with the one link that resolves it (「ログイン」). */
   children: ReactNode;
   retry?: RetryAction | undefined;
+  /** In place of the retry: the link that resolves it, at the same end. */
+  action?: ReactNode;
 }>;
 
 /**
  * A failure, or something to weigh before going on, drawn where it happened:
  * at the head of a form, under the memo that could not be deleted, in place
- * of the next page. At most one retry stands at its end.
+ * of the next page. At most one retry, or one link, stands at its end.
  *
  * What does not stay — a success, a one-off notice with nothing on the screen
  * to attach to — is a toast (`useToast`), never this.
  */
-export function InlineAlert({ children, retry }: InlineAlertProps) {
+export function InlineAlert({ children, retry, action }: InlineAlertProps) {
   return (
     <div
       role="alert"
@@ -38,6 +40,9 @@ export function InlineAlert({ children, retry }: InlineAlertProps) {
         >
           {retry.label}
         </button>
+      )}
+      {action === undefined ? null : (
+        <span className="shrink-0 whitespace-nowrap text-ink">{action}</span>
       )}
     </div>
   );
