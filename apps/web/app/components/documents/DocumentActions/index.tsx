@@ -3,6 +3,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, useTransition } from "react";
+import { useLeaveTrashed } from "@/components/knowledge/useLeaveTrashed";
 import { HeaderActions } from "@/components/layout/ShellSlots";
 import {
   ActionMenu,
@@ -31,6 +32,7 @@ export function DocumentActions({
   const router = useRouter();
   const toast = useToast();
   const trash = useServerFn(trashDocumentFn);
+  const leave = useLeaveTrashed();
   const [confirming, setConfirming] = useState(false);
   const [deleting, startDelete] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -40,37 +42,22 @@ export function DocumentActions({
   const runDelete = () => {
     setError(null);
     startDelete(async () => {
-      let trashed = false;
       try {
         readServerFnResult(
           await trash({ data: { documentId } }),
           isTrashDocumentResult,
           "trashDocumentFn",
         );
-        trashed = true;
-        toast("ドキュメントを削除しました");
-        // Everything the router holds was read before this delete, the topic
-        // screen ahead included. Dropping the cache is what makes that screen
-        // load fresh, and it is the only reconciliation that leaves this
-        // screen's own loader alone: `router.invalidate()` ends in `load()`,
-        // which re-runs the loaders of the matches still mounted whenever
-        // they are stale (`staleTime: 0` under `pnpm dev`) — this one would
-        // answer not found and draw it over the page before the navigation
-        // lands.
-        router.clearCache();
-        await router.navigate({ to: "/topics/$topicId", params: { topicId } });
-        // The page just left is in the cache now, holding the document that
-        // is no longer there.
-        router.clearCache();
       } catch (failure) {
-        // Either way the dialog has had its answer; leaving it open would let
-        // a second confirm send an id that is already in the trash.
         setConfirming(false);
-        // Past the server's confirmation a failure is the navigation's:
-        // reporting it here would offer a retry of a finished delete.
-        if (trashed) return;
         setError(displayFailure(failure, "削除できませんでした。"));
+        return;
       }
+      toast("ドキュメントを削除しました");
+      leave(
+        () => setConfirming(false),
+        () => router.navigate({ to: "/topics/$topicId", params: { topicId } }),
+      );
     });
   };
 

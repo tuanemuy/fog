@@ -7,10 +7,7 @@ import type {
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useOptimistic, useState, useTransition } from "react";
-import { HeaderActions } from "@/components/layout/ShellSlots";
 import { Button } from "@/components/ui/Button";
-import { IconButton } from "@/components/ui/IconButton";
-import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { ResultCard } from "@/components/ui/ResultCard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -18,16 +15,13 @@ import { useToast } from "@/components/ui/Toast";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
-import { createTopicFn, trashTopicFn, updateTopicFn } from "../actions";
+import { trashTopicFn, updateTopicFn } from "../actions";
 import { isTopicResult, isTrashTopicResult } from "../schema";
 import { TopicCard } from "../TopicCard";
+import { useHiddenCreateButton, useTopicCreation } from "../TopicCreation";
 import type { TopicDraft } from "../TopicForm";
 import { TopicSheet } from "../TopicSheet";
 import { TOPIC_TRASHED_MESSAGE, TrashTopicDialog } from "../TrashTopicDialog";
-
-type Sheet =
-  | Readonly<{ kind: "create" }>
-  | Readonly<{ kind: "edit"; topic: TopicWithDocumentsView }>;
 
 type DeleteFailure = Readonly<{ topicId: string; message: string }>;
 
@@ -40,44 +34,39 @@ type DeleteFailure = Readonly<{ topicId: string; message: string }>;
 function withSaved(
   listed: readonly TopicWithDocumentsView[],
   saved: readonly TopicWithDocumentsView[],
-  createdIds: readonly string[],
+  created: readonly TopicWithDocumentsView[],
 ): readonly TopicWithDocumentsView[] {
-  const byId = new Map(listed.map((topic) => [topic.id, topic]));
-  for (const topic of saved) {
+  const createdIds = created.map((topic) => topic.id);
+  const byId = new Map(
+    [...created, ...listed].map((topic) => [topic.id, topic]),
+  );
+  for (const topic of [...created, ...saved]) {
     const known = byId.get(topic.id);
-    if (
-      known === undefined
-        ? createdIds.includes(topic.id)
-        : known.version < topic.version
-    ) {
+    if (known !== undefined && known.version < topic.version) {
       byId.set(topic.id, topic);
     }
   }
-  const created = createdIds.flatMap((id) => byId.get(id) ?? []);
   return [
-    ...created,
+    ...createdIds.flatMap((id) => byId.get(id) ?? []),
     ...[...byId.values()].filter((topic) => !createdIds.includes(topic.id)),
   ];
 }
 
 /**
- * The list owner of P-06. Creating and deleting change the list's membership,
- * so both run here: a new topic joins once the server has it, and a deleted
- * one leaves at once and comes back with the failure under it when it was
- * refused.
+ * The list owner of P-06. A topic created around it (`TopicCreation`) joins
+ * once the server has it; deleting runs here, because the card leaves at once
+ * and comes back with the failure under it when it was refused.
  */
 export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
   const router = useRouter();
   const toast = useToast();
-  const create = useServerFn(createTopicFn);
   const update = useServerFn(updateTopicFn);
   const trash = useServerFn(trashTopicFn);
   const activeId = useId();
   const doneId = useId();
   const doneListId = useId();
-  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [editing, setEditing] = useState<TopicWithDocumentsView | null>(null);
   const [saved, setSaved] = useState<readonly TopicWithDocumentsView[]>([]);
-  const [createdIds, setCreatedIds] = useState<readonly string[]>([]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [doneOpen, setDoneOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] =
@@ -87,31 +76,20 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
   );
   const [deleting, startDelete] = useTransition();
 
-  const base = withSaved(initial.topics, saved, createdIds).filter(
+  const { created, openCreate } = useTopicCreation();
+  const base = withSaved(initial.topics, saved, created).filter(
     (topic) => !removed.has(topic.id),
   );
   const [shown, removeShown] = useOptimistic(base, (current, id: string) =>
     current.filter((topic) => topic.id !== id),
   );
+  useHiddenCreateButton(shown.length === 0);
   const active = shown.filter((topic) => topic.status === "active");
   const done = shown.filter((topic) => topic.status === "archived");
 
   // A deleted card takes the focus with it, and so does the alert its own
   // retry dismissed.
   const list = useFocusKept<HTMLDivElement>(deleting, deleteFailure);
-
-  const createTopic = async (draft: TopicDraft) => {
-    const topic = readServerFnResult(
-      await create({ data: draft }),
-      isTopicResult,
-      "createTopicFn",
-    );
-    setSaved((current) => [...current, { ...topic, documents: [] }]);
-    setCreatedIds((current) => [topic.id, ...current]);
-    setSheet(null);
-    toast("トピックを作成しました");
-    void router.invalidate();
-  };
 
   const updateTopic = async (
     { id: topicId, documents }: TopicWithDocumentsView,
@@ -123,7 +101,7 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
       "updateTopicFn",
     );
     setSaved((current) => [...current, { ...topic, documents }]);
-    setSheet(null);
+    setEditing(null);
     toast("変更を保存しました");
     void router.invalidate();
   };
@@ -141,7 +119,9 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
         setRemoved((current) => new Set(current).add(topic.id));
         setDeleteTarget(null);
         toast(TOPIC_TRASHED_MESSAGE);
-        await router.invalidate();
+        // Not waited for: the list is right without it, and a transition that
+        // waits for the router holds the router's own updates back.
+        void router.invalidate();
       } catch (failure) {
         setDeleteTarget(null);
         setDeleteFailure({
@@ -157,7 +137,7 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
       <li key={topic.id}>
         <TopicCard
           topic={topic}
-          onEdit={(target) => setSheet({ kind: "edit", topic: target })}
+          onEdit={setEditing}
           onDelete={setDeleteTarget}
           error={
             deleteFailure?.topicId === topic.id ? (
@@ -172,7 +152,6 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
       </li>
     ));
 
-  const openCreate = () => setSheet({ kind: "create" });
   return (
     <div
       ref={list}
@@ -180,33 +159,6 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
       className="flex flex-col gap-2xl pt-md font-base outline-none lg:pt-xs"
       aria-busy={deleting}
     >
-      <HeaderActions>
-        <span className="flex lg:hidden">
-          <IconButtonLink
-            to="/search"
-            icon="search"
-            label="検索"
-            placement="round"
-          />
-        </span>
-        {shown.length === 0 ? null : (
-          <>
-            <span className="flex h-action lg:hidden">
-              <Button variant="chip" onClick={openCreate}>
-                新規トピック
-              </Button>
-            </span>
-            <span className="hidden lg:flex">
-              <IconButton
-                icon="plus"
-                label="新規トピック"
-                placement="round"
-                onClick={openCreate}
-              />
-            </span>
-          </>
-        )}
-      </HeaderActions>
       {shown.length === 0 ? (
         <ResultCard
           wide
@@ -253,24 +205,15 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
           ) : null}
         </section>
       )}
-      {sheet === null ? null : sheet.kind === "create" ? (
-        <TopicSheet
-          title="トピックを作成"
-          submitLabel="作成する"
-          pendingLabel="作成中…"
-          whatFailed="作成できませんでした。"
-          onSubmit={createTopic}
-          onClose={() => setSheet(null)}
-        />
-      ) : (
+      {editing === null ? null : (
         <TopicSheet
           title="トピックを編集"
-          initial={sheet.topic}
+          initial={editing}
           submitLabel="保存"
           pendingLabel="保存中…"
           whatFailed="保存できませんでした。"
-          onSubmit={(draft) => updateTopic(sheet.topic, draft)}
-          onClose={() => setSheet(null)}
+          onSubmit={(draft) => updateTopic(editing, draft)}
+          onClose={() => setEditing(null)}
         />
       )}
       <TrashTopicDialog

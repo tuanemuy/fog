@@ -1,5 +1,5 @@
-import { act, render, screen } from "@testing-library/react";
-import { type ReactNode, useState } from "react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type ComponentType, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { AppShell } from "@/components/layout/AppShell";
@@ -56,6 +56,24 @@ describe("the frame around the knowledge screens", () => {
       const href = link?.getAttribute("href") ?? null;
       expect(href && decodeURIComponent(href)).toBe(back);
       expect(rail() !== null).toBe(hasRail);
+    },
+  );
+
+  it.each([
+    ["/topics/$topicId", "トピックの操作"],
+    ["/documents/$documentId", "ドキュメントの操作"],
+  ] as const)(
+    "%s: keeps the … in the header while it loads",
+    async (path, name) => {
+      const Pending = ROUTES[path].options.pendingComponent as ComponentType;
+      await drawIn(path, <Pending />);
+      const header = screen
+        .getByRole("heading", { level: 1 })
+        .closest("header");
+      const menu = within(header as HTMLElement).getByRole("button", { name });
+      expect(menu.getAttribute("aria-disabled")).toBe("true");
+      fireEvent.click(menu);
+      expect(screen.queryByRole("dialog")).toBeNull();
     },
   );
 

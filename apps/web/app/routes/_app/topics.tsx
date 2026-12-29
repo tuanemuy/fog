@@ -1,9 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { CatchBoundary, createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
+import { TopicCreation, TopicsHeader } from "@/components/topics/TopicCreation";
 import { Deferred } from "@/components/ui/Deferred";
+import { RouteError } from "@/components/ui/RouteError";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
+import { reportRouteError } from "@/presentation/errorDisplay";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -20,9 +23,14 @@ export const Route = createFileRoute("/_app/topics")({
   staticData: { header: { kind: "top", title: "トピック" } },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
-  loader: async () => {
-    const { Topics } = await renderTopics();
-    return { Topics };
+  // Not awaited, so that a slow or failed call waits and fails where the cards
+  // stand, under a header that already works.
+  loader: () => {
+    const Topics = renderTopics().then(({ Topics }) => Topics);
+    // Its reader is the screen; one that has left by then reads it no more.
+    Topics.catch(() => {});
+    // Tells one load from the next: a new one clears the last one's failure.
+    return { Topics, loadId: Date.now() };
   },
   head: ({ match }) =>
     routeHead(match, { title: "トピック — fog", path: "/topics" }),
@@ -31,15 +39,33 @@ export const Route = createFileRoute("/_app/topics")({
 });
 
 function TopicsPage() {
-  const { Topics } = Route.useLoaderData();
+  const { Topics, loadId } = Route.useLoaderData();
   return (
-    <Suspense fallback={<TopicsPending />}>
-      <Deferred promise={Topics} />
-    </Suspense>
+    <TopicCreation>
+      <CatchBoundary
+        getResetKey={() => loadId}
+        errorComponent={RouteError}
+        onCatch={reportRouteError}
+      >
+        <Suspense fallback={<TopicsSkeleton />}>
+          <Deferred promise={Topics} />
+        </Suspense>
+      </CatchBoundary>
+    </TopicCreation>
   );
 }
 
+/** The layouts' checks run before the loader: a slow one waits here. */
 function TopicsPending() {
+  return (
+    <>
+      <TopicsHeader create="waiting" />
+      <TopicsSkeleton />
+    </>
+  );
+}
+
+function TopicsSkeleton() {
   return (
     <div className="mt-md lg:mt-xs">
       <SkeletonCards close />

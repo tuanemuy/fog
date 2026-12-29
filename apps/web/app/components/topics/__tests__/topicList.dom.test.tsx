@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
+import { TopicCreation } from "@/components/topics/TopicCreation";
 import { TopicList } from "@/components/topics/TopicList";
 import { AppServerError } from "@/presentation/errorResponse";
 import { deferred, SYSTEM_ERROR, topic, topicView } from "./fixtures";
@@ -37,7 +38,11 @@ async function draw(topics: readonly TopicWithDocumentsView[]) {
   function Loaded() {
     const [listed, setListed] = useState(topics);
     handOver = setListed;
-    return <TopicList initial={{ topics: listed }} />;
+    return (
+      <TopicCreation>
+        <TopicList initial={{ topics: listed }} />
+      </TopicCreation>
+    );
   }
   const rendered = await renderWithRouter(withShell(<Loaded />), {
     path: "/topics",
@@ -123,9 +128,11 @@ describe("TopicList: sections", () => {
     expect(screen.queryByRole("region", { name: /完了済み/ })).toBeNull();
     await renderWithRouter(
       withShell(
-        <TopicList
-          initial={{ topics: [topic("b", "済み", { status: "archived" })] }}
-        />,
+        <TopicCreation>
+          <TopicList
+            initial={{ topics: [topic("b", "済み", { status: "archived" })] }}
+          />
+        </TopicCreation>,
       ),
       { path: "/topics" },
     );
@@ -427,6 +434,24 @@ describe("TopicList: delete", () => {
     // A refetch from before the delete must not bring it back.
     refetch([topic("a", "消える"), topic("b", "残る")]);
     expect(cardNames()).toEqual(["残る"]);
+  });
+
+  it("deletes the next one while the reload after the last has not settled", async () => {
+    mocks.trashTopicFn.mockResolvedValue({
+      topicId: "a",
+      trashedDocumentIds: [],
+    });
+    const { invalidate } = await draw([topic("a", "先"), topic("b", "次")]);
+    invalidate.mockReturnValue(new Promise(() => {}));
+    choose("先", "トピックを削除");
+    fireEvent.click(screen.getByRole("button", { name: "ゴミ箱に移動" }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
+    expect(cardNames()).toEqual(["次"]);
+    choose("次", "トピックを削除");
+    const confirm = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "ゴミ箱に移動",
+    });
+    expect(confirm.disabled).toBe(false);
   });
 
   it("puts the card back with the failure under it, and 再試行 deletes without asking again", async () => {

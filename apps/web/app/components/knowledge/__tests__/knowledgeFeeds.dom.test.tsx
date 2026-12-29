@@ -19,6 +19,7 @@ import {
   revisionMeta,
   topicDetail,
 } from "@/components/topics/__tests__/fixtures";
+import { TopicCreation } from "@/components/topics/TopicCreation";
 import { TopicDetailFeed } from "@/components/topics/TopicDetailFeed";
 import { TopicsFeed } from "@/components/topics/TopicsFeed";
 
@@ -196,7 +197,10 @@ describe("the leaves with their subject", () => {
     loader("listTopics").mockResolvedValue({
       topics: [{ ...topicDetail().topic, documents: [] }],
     });
-    await renderWithRouter(withShell(await TopicsFeed()), { path: "/topics" });
+    await renderWithRouter(
+      withShell(<TopicCreation>{await TopicsFeed()}</TopicCreation>),
+      { path: "/topics" },
+    );
     expect(loader("listTopics")).toHaveBeenCalledWith("u1");
     expect(screen.getByRole("link", { name: "読書メモ" })).toBeTruthy();
   });

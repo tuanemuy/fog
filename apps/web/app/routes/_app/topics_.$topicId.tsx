@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { KnowledgeSkeleton } from "@/components/knowledge/KnowledgeBody";
 import { ScreenHeader } from "@/components/layout/PageHeader";
+import { ActionMenuPending } from "@/components/ui/ActionMenu";
 import { Deferred } from "@/components/ui/Deferred";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
@@ -57,7 +58,11 @@ function TopicPage() {
 function TopicPending() {
   return (
     <>
-      <ScreenHeader title="トピック" back="/topics" />
+      <ScreenHeader
+        title="トピック"
+        back="/topics"
+        actions={<ActionMenuPending label="トピックの操作" />}
+      />
       <KnowledgeSkeleton />
     </>
   );

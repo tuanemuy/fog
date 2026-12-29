@@ -26,6 +26,13 @@ const useCloseMenu = (): (() => void) => {
   return close;
 };
 
+const triggerIcon = (
+  placement: IconButtonPlacement,
+): Readonly<{ icon: IconName; wideIcon?: IconName }> =>
+  placement === "round"
+    ? { icon: "more-detail", wideIcon: "more" }
+    : { icon: "more" };
+
 export type ActionMenuProps = Readonly<{
   /** The trigger's accessible name and the sheet's title (「メモの操作」). */
   label: string;
@@ -72,9 +79,7 @@ export function ActionMenu({
       {hideTrigger ? null : (
         <IconButton
           ref={trigger}
-          {...(placement === "round"
-            ? { icon: "more-detail", wideIcon: "more" }
-            : { icon: "more" })}
+          {...triggerIcon(placement)}
           label={label}
           placement={placement}
           aria-haspopup="dialog"
@@ -90,6 +95,22 @@ export function ActionMenu({
         </CloseMenu.Provider>
       ) : null}
     </>
+  );
+}
+
+/**
+ * The `…` of a page's header while what its menu is about loads: it stands in
+ * its place from the start and does not answer yet.
+ */
+export function ActionMenuPending({ label }: Readonly<{ label: string }>) {
+  return (
+    <IconButton
+      {...triggerIcon("round")}
+      label={label}
+      placement="round"
+      aria-haspopup="dialog"
+      aria-disabled
+    />
   );
 }
 

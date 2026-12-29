@@ -15,6 +15,7 @@ import {
 } from "react";
 import { KnowledgeBody } from "@/components/knowledge/KnowledgeBody";
 import { TopicRail } from "@/components/knowledge/TopicRail";
+import { useLeaveTrashed } from "@/components/knowledge/useLeaveTrashed";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { useHiddenRail } from "@/components/layout/ShellSlots";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
@@ -44,6 +45,7 @@ export function TopicDetail({ detail }: Readonly<{ detail: TopicDetailView }>) {
   const toast = useToast();
   const update = useServerFn(updateTopicFn);
   const trash = useServerFn(trashTopicFn);
+  const leave = useLeaveTrashed();
   const nameField = useRef<HTMLInputElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
@@ -113,40 +115,25 @@ export function TopicDetail({ detail }: Readonly<{ detail: TopicDetailView }>) {
   const runDelete = () => {
     setFailure(null);
     startDelete(async () => {
-      let trashed = false;
       try {
         readServerFnResult(
           await trash({ data: { topicId: topic.id } }),
           isTrashTopicResult,
           "trashTopicFn",
         );
-        trashed = true;
-        toast(TOPIC_TRASHED_MESSAGE);
-        // Everything the router holds was read before this delete, the topic
-        // list ahead included. Dropping the cache is what makes that list
-        // load fresh, and it is the only reconciliation that leaves this
-        // screen's own loader alone: `router.invalidate()` ends in `load()`,
-        // which re-runs the loaders of the matches still mounted whenever
-        // they are stale (`staleTime: 0` under `pnpm dev`) — this one would
-        // answer not found and draw it over the page before the navigation
-        // lands.
-        router.clearCache();
-        await router.navigate({ to: "/topics" });
-        // The screen just left is in the cache now, holding the topic that
-        // is no longer there.
-        router.clearCache();
       } catch (error) {
-        // Either way the dialog has had its answer; leaving it open would let
-        // a second confirm send an id that is already in the trash.
         setConfirming(false);
-        // Past the server's confirmation a failure is the navigation's, and
-        // reporting it here would call a finished delete failed.
-        if (trashed) return;
         setFailure({
           message: displayFailure(error, "削除できませんでした。"),
           retry: runDelete,
         });
+        return;
       }
+      toast(TOPIC_TRASHED_MESSAGE);
+      leave(
+        () => setConfirming(false),
+        () => router.navigate({ to: "/topics" }),
+      );
     });
   };
 

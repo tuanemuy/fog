@@ -4,6 +4,8 @@ import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
 import { KnowledgeSkeleton } from "@/components/knowledge/KnowledgeBody";
+import { HeaderActions } from "@/components/layout/ShellSlots";
+import { ActionMenuPending } from "@/components/ui/ActionMenu";
 import { Deferred } from "@/components/ui/Deferred";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
@@ -62,5 +64,12 @@ function DocumentPage() {
 }
 
 function DocumentPending() {
-  return <KnowledgeSkeleton />;
+  return (
+    <>
+      <HeaderActions>
+        <ActionMenuPending label="ドキュメントの操作" />
+      </HeaderActions>
+      <KnowledgeSkeleton />
+    </>
+  );
 }
