@@ -1,6 +1,7 @@
 import { runDurableObjectAlarm } from "cloudflare:test";
 import {
   inUserDataStorage,
+  nextUserId,
   userDataStubOf,
 } from "@repo/core/adapters/cloudflare/__tests__/helpers";
 import {
@@ -11,6 +12,7 @@ import { createUserDataUnitOfWorkProvider } from "@repo/core/adapters/cloudflare
 import {
   isConflictError,
   isNotFoundError,
+  isSystemError,
   isValidationError,
 } from "@repo/core/application/errors";
 import { changeTrashRetentionDays } from "@repo/core/application/identity/changeTrashRetentionDays";
@@ -939,4 +941,39 @@ describe("changeTrashRetentionDays", () => {
     ).toBe(3);
     expect(await jobRow(userId)).toBeNull();
   });
+});
+
+describe("an uninitialised Durable Object", () => {
+  it.each([
+    [
+      "listTrash",
+      (container: Ctx["container"], userId: string) =>
+        listTrash({ container, input: { userId, page: 1, limit: 100 } }),
+    ],
+    [
+      "emptyTrash",
+      (container: Ctx["container"], userId: string) =>
+        emptyTrash({ container, input: { userId } }),
+    ],
+  ] as const)(
+    "(s) refuses %s at the gate and is left uninitialised",
+    async (_name, run) => {
+      const container = createTestContainer();
+      const userId = nextUserId();
+      await expectCode(
+        run(container, userId),
+        isSystemError,
+        "NOT_INITIALIZED",
+      );
+      expect(
+        await inUserDataStorage(userId, (sql) =>
+          sql
+            .exec<{ name: string }>(
+              "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('_meta', 'user_settings', 'memos')",
+            )
+            .toArray(),
+        ),
+      ).toEqual([]);
+    },
+  );
 });
