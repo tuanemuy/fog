@@ -12,19 +12,23 @@ export function FirstMemoCard({
   return (
     <Card>
       <p className="text-label font-medium">最初のメモを書いてみよう</p>
-      <p className="mt-sm text-body font-medium text-muted">
+      <p className="mt-md text-body font-medium text-muted">
         気になることを、ひとことだけ。
       </p>
-      <p className="mt-xl text-control font-medium text-muted">たとえば</p>
-      <p className="mt-xs text-body font-medium">{EXAMPLE}</p>
+      <div className="mt-md flex flex-col gap-xs py-sm">
+        <p className="text-control font-medium text-muted">たとえば</p>
+        <p className="text-body font-medium">{EXAMPLE}</p>
+      </div>
       <button
         type="button"
         onClick={() => onTry(EXAMPLE)}
-        className="mt-lg flex w-full cursor-pointer items-center gap-md rounded-lg bg-canvas p-(--pad-btn) text-body font-semibold transition-colors hover:bg-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="mt-md flex w-full cursor-pointer items-center gap-sm rounded-lg bg-canvas p-lg text-body font-medium transition-colors hover:bg-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <Icon name="edit" size="lg" />
         <span className="flex-1 text-left">この例文で試す</span>
-        <Icon name="arrow" size="lg" />
+        <span className="flex shrink-0 text-muted">
+          <Icon name="arrow" size="lg" />
+        </span>
       </button>
     </Card>
   );

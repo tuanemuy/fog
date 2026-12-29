@@ -17,9 +17,16 @@ import {
 import { Markdown } from "@/components/ui/Markdown";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
-import { displayFailure, isOptimisticLockFailure } from "@/presentation/errorDisplay";
+import {
+  displayFailure,
+  isOptimisticLockFailure,
+} from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
-import { formatDateTime, formatTime } from "@/presentation/time";
+import {
+  formatDateTime,
+  formatPostedAt,
+  formatTime,
+} from "@/presentation/time";
 import { editMemoFn } from "../actions";
 import { MemoEditor } from "../MemoEditor";
 import { SourceDocumentLinks } from "../SourceDocumentLinks";
@@ -56,11 +63,11 @@ export function MemoEntry({
   return (
     <article
       id={`memo-${memo.id}`}
-      className={`border-b py-xl font-base ${highlighted ? "border-b-2 border-ink" : "border-line"}`}
+      className={`flex flex-col gap-sm border-b pt-xs pb-lg font-base ${highlighted ? "border-b-(length:--border-mark) border-ink" : "border-line"}`}
       aria-current={highlighted ? "true" : undefined}
     >
       <div className="flex items-center justify-between gap-md">
-        <p className="text-label font-semibold tracking-latin">
+        <p className="whitespace-pre text-label font-semibold tracking-latin">
           <time dateTime={memo.postedAt.toISOString()}>
             {formatTime(memo.postedAt)}
           </time>
@@ -86,10 +93,8 @@ export function MemoEntry({
           </ActionMenuItem>
         </ActionMenu>
       </div>
-      <div className="mt-sm">
-        <Markdown body={memo.body} variant="memo" />
-        <SourceDocumentLinks documents={memo.sourceDocuments} />
-      </div>
+      <Markdown body={memo.body} variant="memo" />
+      <SourceDocumentLinks documents={memo.sourceDocuments} />
       {editing ? (
         <MemoEditDialog
           memo={memo}
@@ -171,7 +176,7 @@ function MemoEditDialog({ memo, onSaved, onClose }: MemoEditDialogProps) {
       title="メモを編集"
       submitLabel={conflict === null ? "保存" : "上書き保存"}
       pendingLabel="保存中"
-      meta={formatDateTime(memo.postedAt, today)}
+      meta={formatPostedAt(memo.postedAt, today)}
       body={body}
       onBodyChange={setBody}
       pending={pending}

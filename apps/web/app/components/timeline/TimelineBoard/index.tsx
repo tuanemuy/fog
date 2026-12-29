@@ -6,7 +6,7 @@ import type {
   TimelineItemView,
   TimelineWindowView,
 } from "@repo/core/application/memo/view";
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Fragment,
@@ -18,7 +18,6 @@ import {
   useTransition,
 } from "react";
 import { useScreenScrollContainer } from "@/components/layout/ShellSlots";
-import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -42,7 +41,7 @@ import {
   isTimelinePageResult,
   TIMELINE_PAGE_LIMIT,
 } from "../schema";
-import { compactSearch, type TimelineSearch, timelineModeOf } from "../search";
+import { type TimelineSearch, timelineModeOf } from "../search";
 
 export type TimelineTarget = Readonly<{
   memoId: string;
@@ -63,6 +62,9 @@ const MISSING_TARGET_TOAST: Readonly<
   trashed: "指定されたメモはゴミ箱にあります",
 };
 
+/** The rhythm of the column: the same between headings, memos and notices. */
+const STACK_CLASS = "flex flex-col gap-md lg:gap-xl";
+
 /** Newest first, ties broken by id — the order the repository promises. */
 function byTimeline(a: TimelineItemView, b: TimelineItemView): number {
   return (
@@ -75,14 +77,26 @@ function byTimeline(a: TimelineItemView, b: TimelineItemView): number {
  * in-item saves reported by the leaves. For a memo present twice the
  * higher `version` wins — `version` only ever grows, so that is the
  * re-base rule for both a refetched loader page and an edit that landed
- * before the refetch — and the loader page wins a tie.
+ * before the refetch — and the loader page wins a tie. The window is
+ * contiguous, so what `loaded` holds between its two ends and the window does
+ * not is gone from the timeline.
  */
 export function mergeTimeline(
   initial: readonly TimelineItemView[],
   loaded: readonly TimelineItemView[],
 ): TimelineItemView[] {
   const byId = new Map<string, TimelineItemView>();
-  for (const memo of loaded) byId.set(memo.id, memo);
+  const newest = initial.at(0);
+  const oldest = initial.at(-1);
+  const inWindow = (memo: TimelineItemView) =>
+    newest !== undefined &&
+    oldest !== undefined &&
+    byTimeline(newest, memo) < 0 &&
+    byTimeline(memo, oldest) < 0;
+  const windowIds = new Set(initial.map((memo) => memo.id));
+  for (const memo of loaded) {
+    if (windowIds.has(memo.id) || !inWindow(memo)) byId.set(memo.id, memo);
+  }
   for (const memo of initial) {
     const known = byId.get(memo.id);
     if (known === undefined || known.version <= memo.version) {
@@ -125,7 +139,6 @@ export function TimelineBoard({
   search: TimelineSearch;
 }) {
   const router = useRouter();
-  const navigate = useNavigate();
   const toast = useToast();
   const today = useToday();
   const composer = useMemoComposer();
@@ -168,6 +181,17 @@ export function TimelineBoard({
     cursors.older === undefined ? initial.olderCursor : cursors.older;
   const newerCursor =
     cursors.newer === undefined ? initial.newerCursor : cursors.newer;
+
+  // A refetched window starts at the newest memo again, so a new memo pushes
+  // its last one out — to before the first page already scrolled in, which
+  // would leave a hole. Once a page is in, the window it replaces joins them.
+  const [lastWindow, setLastWindow] = useState(initial.items);
+  if (lastWindow !== initial.items) {
+    setLastWindow(initial.items);
+    if (cursors.older !== undefined || cursors.newer !== undefined) {
+      setLoaded((current) => mergeTimeline(lastWindow, current));
+    }
+  }
 
   const base = mergeTimeline(initial.items, loaded).filter(
     (memo) => !removed.has(memo.id),
@@ -333,6 +357,7 @@ export function TimelineBoard({
     <section
       ref={list}
       aria-label="メモ一覧"
+      className={STACK_CLASS}
       aria-busy={loadingOlder || loadingNewer || deleting}
     >
       {mode.kind === "list" && keyword === null ? <DraftCard /> : null}
@@ -348,38 +373,27 @@ export function TimelineBoard({
         keyword === null ? (
           <FirstMemoCard onTry={composer.open} />
         ) : (
-          <div className="font-base">
+          <div className="flex flex-col gap-sm px-sm py-2xl font-base">
             <p className="text-section font-medium wrap-anywhere">
               「{keyword}」は見つかりませんでした
             </p>
-            <p className="mt-sm mb-md text-body font-medium text-muted">
+            <p className="text-body font-medium text-muted">
               別のキーワードで検索してみてください。
             </p>
-            <Button
-              variant="text-sm"
-              onClick={() =>
-                void navigate({
-                  to: "/",
-                  search: compactSearch({ date: search.date }),
-                })
-              }
-            >
-              絞り込みを解除
-            </Button>
           </div>
         )
       ) : (
-        groupByDay(shown).map(([day, entries]) => (
+        groupByDay(shown).map(([day, entries], index) => (
           <section
             key={day}
-            className="not-first:pt-2xl scroll-mt-md"
+            className={`scroll-mt-md ${STACK_CLASS} ${index === 0 ? "" : "pt-sm"}`}
             data-day-group=""
           >
             <SectionHeading {...(day === today ? { mark: "new" } : {})}>
               {formatDayHeading(day, today)}
             </SectionHeading>
             {missingDayNote !== null && day === pivotDay ? (
-              <p className="mt-sm text-control font-medium text-muted">
+              <p className="text-meta font-regular text-muted">
                 {missingDayNote}
               </p>
             ) : null}
@@ -394,16 +408,14 @@ export function TimelineBoard({
                   onSaved={onSaved}
                 />
                 {deleteFailure?.id === memo.id && (
-                  <div className="pt-md">
-                    <InlineAlert
-                      retry={{
-                        label: "再試行",
-                        onRetry: () => runDelete(memo),
-                      }}
-                    >
-                      削除できませんでした。
-                    </InlineAlert>
-                  </div>
+                  <InlineAlert
+                    retry={{
+                      label: "再試行",
+                      onRetry: () => runDelete(memo),
+                    }}
+                  >
+                    削除できませんでした。
+                  </InlineAlert>
                 )}
               </Fragment>
             ))}

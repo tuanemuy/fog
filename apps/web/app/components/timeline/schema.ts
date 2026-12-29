@@ -12,7 +12,7 @@ export const postMemoSchema = z.object({
   body: z.string().max(100_000),
 });
 
-/** `spec/pages/index.md` P-01: 50 memos per page. */
+/** 50 memos per page (`spec/usecases/memo.md`). */
 export const TIMELINE_PAGE_LIMIT = 50;
 
 export const timelinePageSchema = z.object({

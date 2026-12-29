@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
 import { SheetDialog } from "@/components/ui/SheetDialog";
 import { useToday } from "@/components/ui/Today";
@@ -31,10 +30,10 @@ export function DateJump({ date, onJump }: DateJumpProps) {
       />
       {picked === null ? null : (
         <SheetDialog title="日付を指定" onClose={() => setPicked(null)}>
-          <Card>
+          <div className="w-rail max-w-full rounded-xl bg-surface p-xl">
             <MonthCalendar selected={picked} onSelect={setPicked} />
-          </Card>
-          <div className="mt-lg flex flex-col">
+          </div>
+          <div className="mt-md flex flex-col">
             <Button
               variant="primary"
               onClick={() => {

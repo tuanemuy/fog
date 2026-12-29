@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { SearchField } from "@/components/ui/SearchField";
 import { DateJump } from "../DateJump";
-import { compactSearch, type TimelineSearch } from "../search";
+import { compactSearch, type TimelineSearch, timelineModeOf } from "../search";
 
 /**
  * The timeline's header controls: the filter and the calendar. Opening the
@@ -24,14 +24,16 @@ export function TimelineHeader({
 }: Readonly<{ search: TimelineSearch }>) {
   const navigate = useNavigate();
   const [opened, setOpened] = useState(false);
-  const filtering = opened || search.q !== undefined;
+  const mode = timelineModeOf(search);
+  const keyword = mode.kind === "memo" ? null : mode.keyword;
+  const filtering = opened || keyword !== null;
   useHiddenWriteEntry(filtering);
 
   const goto = (next: TimelineSearch) =>
     void navigate({ to: "/", search: compactSearch(next) });
   const leave = () => {
     setOpened(false);
-    if (search.q !== undefined) goto({ date: search.date });
+    if (keyword !== null) goto({ date: search.date });
   };
 
   return (
@@ -45,8 +47,8 @@ export function TimelineHeader({
             onClick={leave}
           />
           <FilterField
-            key={search.q ?? ""}
-            keyword={search.q ?? ""}
+            key={keyword ?? ""}
+            keyword={keyword ?? ""}
             onFilter={(q) =>
               goto({ q: q === "" ? undefined : q, date: search.date })
             }
@@ -64,11 +66,11 @@ export function TimelineHeader({
         )}
         <DateJump
           date={search.date}
-          onJump={(date) => goto({ date, q: search.q })}
+          onJump={(date) => goto({ date, q: keyword ?? undefined })}
         />
       </HeaderActions>
-      {search.q === undefined ? null : (
-        <div className="flex items-center justify-between gap-md pb-xl font-base">
+      {keyword === null ? null : (
+        <div className="flex items-center min-h-step justify-between gap-md pb-md font-base lg:pb-xl">
           <p className="text-body font-medium">タイムライン内のメモ</p>
           <Button variant="text-sm-muted" onClick={leave}>
             絞り込みを解除

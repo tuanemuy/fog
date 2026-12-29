@@ -3,7 +3,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useToday } from "@/components/ui/Today";
 import { MonthCalendar } from "../MonthCalendar";
-import { compactSearch, type TimelineSearch } from "../search";
+import { compactSearch, type TimelineSearch, timelineModeOf } from "../search";
 
 /** The rail's calendar: pressing a day moves the timeline to it. */
 export function TimelineCalendar({
@@ -11,6 +11,7 @@ export function TimelineCalendar({
 }: Readonly<{ search: TimelineSearch }>) {
   const navigate = useNavigate();
   const today = useToday();
+  const mode = timelineModeOf(search);
   return (
     <div className="rounded-xl bg-surface p-xl">
       <MonthCalendar
@@ -18,7 +19,10 @@ export function TimelineCalendar({
         onSelect={(date) =>
           void navigate({
             to: "/",
-            search: compactSearch({ date, q: search.q }),
+            search: compactSearch({
+              date,
+              q: mode.kind === "memo" ? undefined : search.q,
+            }),
           })
         }
       />

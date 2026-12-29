@@ -66,7 +66,7 @@ export function MonthCalendar({ selected, onSelect }: MonthCalendarProps) {
               <th
                 key={weekday}
                 scope="col"
-                className="pb-md text-caption font-medium text-muted"
+                className="h-day text-caption font-medium text-muted"
               >
                 {weekday}
               </th>
@@ -81,16 +81,16 @@ export function MonthCalendar({ selected, onSelect }: MonthCalendarProps) {
                 const look =
                   day === selected
                     ? "bg-dock text-surface"
-                    : `hover:bg-canvas ${outside ? "text-muted font-medium" : "text-ink font-semibold"}`;
+                    : `hover:bg-canvas ${outside ? "text-muted" : "text-ink"}`;
                 return (
-                  <td key={day} className="py-xs">
+                  <td key={day} className="pt-md">
                     <button
                       type="button"
                       aria-label={formatCalendarDate(day, today)}
                       aria-pressed={day === selected}
                       aria-current={day === today ? "date" : undefined}
                       onClick={() => onSelect(day)}
-                      className={`mx-auto flex size-day cursor-pointer items-center justify-center rounded-full text-body transition-colors focus-visible:outline-2 focus-visible:outline-focus ${look}`}
+                      className={`mx-auto flex size-day cursor-pointer items-center justify-center rounded-full text-body font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-focus ${look}`}
                     >
                       {Number(day.slice(8))}
                     </button>

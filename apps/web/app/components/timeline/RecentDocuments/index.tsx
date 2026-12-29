@@ -19,8 +19,7 @@ export function recentDocumentsOf(
       topic.documents.map((document) => ({ document, topicName: topic.name })),
     )
     .sort(
-      (a, b) =>
-        b.document.updatedAt.getTime() - a.document.updatedAt.getTime(),
+      (a, b) => b.document.updatedAt.getTime() - a.document.updatedAt.getTime(),
     )
     .slice(0, SHOWN)
     .map(({ document: { id, title }, topicName }) => ({
@@ -49,7 +48,7 @@ export function RecentDocuments({
               <span className="block text-body font-medium">
                 {document.title}
               </span>
-              <span className="block text-meta text-muted">
+              <span className="mt-xs block text-meta font-regular text-muted">
                 {document.topicName}
               </span>
             </Link>

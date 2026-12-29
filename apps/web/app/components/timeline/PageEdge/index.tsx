@@ -23,11 +23,9 @@ export function PageEdge({
 }: PageEdgeProps) {
   if (failed) {
     return (
-      <div className="py-lg">
-        <InlineAlert retry={{ label: "再試行", onRetry }}>
-          続きを読み込めませんでした。
-        </InlineAlert>
-      </div>
+      <InlineAlert retry={{ label: "再試行", onRetry }}>
+        続きを読み込めませんでした。
+      </InlineAlert>
     );
   }
   return (

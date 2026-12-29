@@ -57,7 +57,7 @@ export function MemoEditor({
       onClose={onClose}
     >
       {meta === undefined ? null : (
-        <p className="text-meta font-medium text-muted">{meta}</p>
+        <p className="text-meta font-regular text-muted">{meta}</p>
       )}
       <textarea
         ref={input}
@@ -66,13 +66,14 @@ export function MemoEditor({
         onChange={(event) => onBodyChange(event.target.value)}
         disabled={pending}
         maxLength={10_000}
-        className="min-h-editor-body w-full flex-1 resize-none bg-transparent font-base text-lead font-medium text-ink outline-none field-sizing-content"
+        placeholder="メモを入力"
+        className="min-h-editor-body w-full flex-1 resize-none bg-transparent font-base text-lead font-medium text-ink outline-none placeholder:text-ink field-sizing-content"
       />
       {notice}
       {error === null ? null : (
         <p
           role="alert"
-          className="text-control font-medium text-urgent wrap-anywhere"
+          className="text-meta font-regular text-urgent wrap-anywhere"
         >
           {error}
         </p>

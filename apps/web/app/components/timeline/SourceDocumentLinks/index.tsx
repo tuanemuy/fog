@@ -2,12 +2,10 @@ import type { SourceDocumentView } from "@repo/core/application/memo/view";
 import { Link } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/Icon";
 
-const ENTRY_CLASS =
-  "inline-flex items-center gap-xs rounded-sm font-base text-control font-medium text-muted";
-
 /**
  * The documents made from a memo (S-TL-07, P-04). A document in the trash is
- * shown but not navigable; a hard-deleted one never reaches here (ADR-003).
+ * named beside 「削除済みのドキュメント」 and is not a link; a hard-deleted one
+ * never reaches here (ADR-003).
  * Renders nothing for an empty trail.
  */
 export function SourceDocumentLinks({
@@ -18,27 +16,30 @@ export function SourceDocumentLinks({
   if (documents.length === 0) return null;
   return (
     <nav
-      className="mt-sm flex flex-wrap items-center gap-x-lg gap-y-xs"
+      className="flex flex-wrap items-center gap-x-lg gap-y-xs font-base text-control font-medium text-muted"
       aria-label="このメモを元にしたドキュメント"
     >
       {documents.map((document) =>
         document.isTrashed ? (
           <span
             key={document.documentId}
-            className={ENTRY_CLASS}
-            aria-disabled="true"
+            className="flex w-full items-center gap-sm"
           >
-            削除済みのドキュメント
+            <span className="flex min-w-[0] flex-1 items-center gap-xs text-body text-ink">
+              <Icon name="jump" size="sm" />
+              <span className="min-w-[0] wrap-anywhere">{document.title}</span>
+            </span>
+            <span className="shrink-0">削除済みのドキュメント</span>
           </span>
         ) : (
           <Link
             key={document.documentId}
-            className={`${ENTRY_CLASS} transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
+            className="inline-flex max-w-full items-center gap-xs rounded-md py-xs transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             to="/documents/$documentId"
             params={{ documentId: document.documentId }}
           >
             <Icon name="jump" size="sm" />
-            {document.title}
+            <span className="min-w-[0] wrap-anywhere">{document.title}</span>
           </Link>
         ),
       )}
