@@ -66,7 +66,8 @@ describe("TopicCard", () => {
   });
 
   it("opens the menu on a long press, whose lift does not follow the link", async () => {
-    const { card } = await draw();
+    const { card, router } = await draw();
+    const navigate = vi.spyOn(router, "navigate");
     vi.useFakeTimers();
     fireEvent.pointerDown(card, { pointerType: "touch" });
     act(() => vi.advanceTimersByTime(LONG_PRESS_MS - 1));
@@ -74,7 +75,11 @@ describe("TopicCard", () => {
     act(() => vi.advanceTimersByTime(1));
     expect(menu()).not.toBeNull();
     fireEvent.pointerUp(card);
-    expect(fireEvent.click(card)).toBe(false);
+    fireEvent.click(card);
+    expect(navigate).not.toHaveBeenCalled();
+    // The next tap is an ordinary one.
+    fireEvent.click(card);
+    expect(navigate).toHaveBeenCalledTimes(1);
   });
 
   it.each(["pointerUp", "pointerLeave", "pointerCancel"] as const)(

@@ -222,6 +222,27 @@ describe("DocumentEditor", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("brings what the save turned up into view, each time", async () => {
+    // jsdom has no layout and so no `scrollIntoView`.
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      scrolled(this.textContent);
+    };
+    try {
+      mocks.editDocumentFn.mockResolvedValue(CONFLICT);
+      const { form } = await draw();
+      expect(scrolled).not.toHaveBeenCalled();
+      fireEvent.submit(form);
+      await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+      expect(scrolled.mock.calls[0]?.[0]).toContain("上書きしますか？");
+      // A second writer in between: the same notice again, off the screen.
+      fireEvent.submit(form);
+      await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   it("leaves for the document on キャンセル when there is nothing to go back to", async () => {
     const { navigate } = await draw();
     fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
