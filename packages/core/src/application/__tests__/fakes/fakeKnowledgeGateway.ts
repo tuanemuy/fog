@@ -5,7 +5,6 @@ const KNOWLEDGE_GATEWAY_METHODS = [
   "updateTopic",
   "listTopics",
   "getTopic",
-  "getTopicName",
   "trashTopic",
   "createDocument",
   "editDocument",

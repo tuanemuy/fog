@@ -11,7 +11,6 @@ import type {
   SourceMemosView,
   TopicDetailView,
   TopicListView,
-  TopicNameView,
   TopicView,
   TrashTopicView,
 } from "./view";
@@ -86,7 +85,6 @@ export interface KnowledgeGateway {
   updateTopic(userId: string, input: UpdateTopicDto): Promise<TopicView>;
   listTopics(userId: string, input: ListTopicsDto): Promise<TopicListView>;
   getTopic(userId: string, topicId: string): Promise<TopicDetailView>;
-  getTopicName(userId: string, topicId: string): Promise<TopicNameView>;
   trashTopic(userId: string, topicId: string): Promise<TrashTopicView>;
   createDocument(
     userId: string,

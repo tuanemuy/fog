@@ -28,9 +28,6 @@ export function createKnowledgeGateway(
     getTopic(userId, topicId) {
       return callDurableObject(() => userData(userId).getTopic(topicId));
     },
-    getTopicName(userId, topicId) {
-      return callDurableObject(() => userData(userId).getTopicName(topicId));
-    },
     trashTopic(userId, topicId) {
       return callDurableObject(() => userData(userId).trashTopic(topicId));
     },

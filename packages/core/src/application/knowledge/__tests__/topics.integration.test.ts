@@ -3,18 +3,20 @@ import {
   createTestContainer,
   registerTestUser,
 } from "@repo/core/adapters/cloudflare/__tests__/testContainer";
+import { createTopicRepository } from "@repo/core/adapters/cloudflare/stores/topicRepository";
 import {
   isConflictError,
   isNotFoundError,
   isValidationError,
 } from "@repo/core/application/errors";
 import { getTopic } from "@repo/core/application/knowledge/getTopic";
-import { getTopicName } from "@repo/core/application/knowledge/getTopicName";
 import { listTopics } from "@repo/core/application/knowledge/listTopics";
 import { trashTopic } from "@repo/core/application/knowledge/trashTopic";
 import { updateTopic } from "@repo/core/application/knowledge/updateTopic";
 import { softDeleteMemo } from "@repo/core/application/memo/softDeleteMemo";
+import { hardDeleteTrashItem } from "@repo/core/application/trash/hardDeleteTrashItem";
 import { isBusinessRuleError } from "@repo/core/domain/error";
+import { TopicId } from "@repo/core/domain/knowledge/valueObject";
 import { describe, expect, it } from "vitest";
 import {
   document,
@@ -154,7 +156,7 @@ describe("createTopic / updateTopic", () => {
   });
 });
 
-describe("listTopics / getTopic / getTopicName", () => {
+describe("listTopics / getTopic", () => {
   it("(d) lists live topics by name with their active documents grouped, archived on request only", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
@@ -278,18 +280,10 @@ describe("listTopics / getTopic / getTopicName", () => {
       (await getTopic({ container, input: { userId, topicId: t.id } })).topic
         .status,
     ).toBe(archived.status);
-    expect(
-      await getTopicName({ container, input: { userId, topicId: t.id } }),
-    ).toEqual({ topicId: t.id, name: "読書メモ" });
 
     await trashTopic({ container, input: { userId, topicId: t.id } });
     await expectCode(
       getTopic({ container, input: { userId, topicId: t.id } }),
-      isNotFoundError,
-      "TOPIC_NOT_FOUND",
-    );
-    await expectCode(
-      getTopicName({ container, input: { userId, topicId: t.id } }),
       isNotFoundError,
       "TOPIC_NOT_FOUND",
     );
@@ -348,5 +342,62 @@ describe("listTopics / getTopic / getTopicName", () => {
     expect(listed.topics[0]?.documents).toEqual([
       { id: doc.id, title: "doc", updatedAt: doc.updatedAt },
     ]);
+  });
+
+  it("(h) counts a trashed source, and stops counting one that is hard deleted", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const t = await topic(container, userId);
+    const m1 = await post(container, userId, "one");
+    const m2 = await post(container, userId, "two");
+    await document(container, userId, t.id, { sourceMemoIds: [m1.id, m2.id] });
+    const read = async () => {
+      const { documents, relatedMemos } = await getTopic({
+        container,
+        input: { userId, topicId: t.id },
+      });
+      return {
+        count: documents[0]?.sourceMemoCount,
+        related: relatedMemos.map((memo) => [memo.memoId, memo.deleted]),
+      };
+    };
+
+    await softDeleteMemo({ container, input: { userId, memoId: m1.id } });
+    const trashed = await read();
+    expect(trashed.count).toBe(2);
+    expect(trashed.related).toHaveLength(2);
+
+    await softDeleteMemo({ container, input: { userId, memoId: m2.id } });
+    await hardDeleteTrashItem({
+      container,
+      input: { userId, kind: "memo", id: m2.id },
+    });
+    expect(await read()).toEqual({ count: 1, related: [[m1.id, true]] });
+  });
+
+  it("(i) summarizes the live topics among the ids asked, archived ones included", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const active = await topic(container, userId, "進行中");
+    const archived = await topic(container, userId, "完了済み");
+    await updateTopic({
+      container,
+      input: { userId, topicId: archived.id, archived: true },
+    });
+    const trashed = await topic(container, userId, "ゴミ箱");
+    await trashTopic({ container, input: { userId, topicId: trashed.id } });
+    const summaries = await inUserDataStorage(userId, (sql) =>
+      createTopicRepository(sql, userId)
+        .listSummariesByIds(
+          [active.id, archived.id, trashed.id, "nope"].map(TopicId.create),
+        )
+        .map(({ id, name, status }) => [id as string, name as string, status]),
+    );
+    expect(new Map(summaries.map(([id, ...rest]) => [id, rest]))).toEqual(
+      new Map([
+        [active.id, ["進行中", "active"]],
+        [archived.id, ["完了済み", "archived"]],
+      ]),
+    );
   });
 });

@@ -69,7 +69,6 @@ import type {
 } from "@repo/core/application/knowledge/gateway";
 import { getDocumentProcedure } from "@repo/core/application/knowledge/getDocument";
 import { getTopicProcedure } from "@repo/core/application/knowledge/getTopic";
-import { getTopicNameProcedure } from "@repo/core/application/knowledge/getTopicName";
 import { listDocumentRevisionsProcedure } from "@repo/core/application/knowledge/listDocumentRevisions";
 import { listDocumentSourceMemosProcedure } from "@repo/core/application/knowledge/listDocumentSourceMemos";
 import { listDocumentsReferencingMemoProcedure } from "@repo/core/application/knowledge/listDocumentsReferencingMemo";
@@ -90,7 +89,6 @@ import type {
   SourceMemosView,
   TopicDetailView,
   TopicListView,
-  TopicNameView,
   TopicView,
   TrashTopicView,
 } from "@repo/core/application/knowledge/view";
@@ -771,12 +769,6 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
   async getTopic(topicId: string): Promise<RpcEnvelope<TopicDetailView>> {
     return this.envelope(() =>
       this.runUnitOfWork((ctx) => getTopicProcedure(ctx, topicId)),
-    );
-  }
-
-  async getTopicName(topicId: string): Promise<RpcEnvelope<TopicNameView>> {
-    return this.envelope(() =>
-      this.runUnitOfWork((ctx) => getTopicNameProcedure(ctx, topicId)),
     );
   }
 

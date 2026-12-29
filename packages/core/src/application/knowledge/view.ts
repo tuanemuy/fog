@@ -82,8 +82,6 @@ export type TopicDetailView = Readonly<{
   lastUpdate: TopicLastUpdateView | null;
 }>;
 
-export type TopicNameView = Readonly<{ topicId: string; name: string }>;
-
 export type TrashTopicView = Readonly<{
   topicId: string;
   trashedDocumentIds: readonly string[];
