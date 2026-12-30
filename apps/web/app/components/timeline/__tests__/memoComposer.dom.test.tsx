@@ -356,19 +356,24 @@ describe("MemoComposerProvider: the draft", () => {
     },
   );
 
-  it("does not leave a form that is being written behind the editor", async () => {
-    const { router, scrollTo } = await draw({
-      path: "/documents/$documentId/edit",
-    });
-    const before = router.state.location.pathname;
-    click("書く");
-    write("書きかけ");
-    click("キャンセル");
-    click("下書きに保存");
-    await waitFor(() => expect(readMemoDraft(OWNER)).toBe("書きかけ"));
-    expect(router.state.location.pathname).toBe(before);
-    expect(scrollTo).not.toHaveBeenCalled();
-  });
+  it.each([
+    "/documents/$documentId/edit",
+    "/bot/new",
+    "/bot/$conversationId",
+  ] as const)(
+    "does not leave what is being written behind the editor on %s",
+    async (path) => {
+      const { router, scrollTo } = await draw({ path });
+      const before = router.state.location.pathname;
+      click("書く");
+      write("書きかけ");
+      click("キャンセル");
+      click("下書きに保存");
+      await waitFor(() => expect(readMemoDraft(OWNER)).toBe("書きかけ"));
+      expect(router.state.location.pathname).toBe(before);
+      expect(scrollTo).not.toHaveBeenCalled();
+    },
+  );
 
   it("stays where it is when the writing is thrown away", async () => {
     const { router } = await draw({ path: "/topics" });

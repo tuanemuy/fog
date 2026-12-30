@@ -99,6 +99,26 @@ describe("the conversations", () => {
     ).toBe("/bot/new");
     expect(screen.queryByRole("link", { name: "新規チャット" })).toBeNull();
   });
+
+  it("are read a page at a time, again after a failure, none of them twice", async () => {
+    await keepKey();
+    backend.conversations = [listItem("a"), listItem("b")];
+    backend.nextPage = [listItem("b"), listItem("c")];
+    backend.fail("listConversations", systemFailure());
+    await open("cursor-1");
+    press("さらに表示");
+    expect(
+      await screen.findByText("続きを読み込めませんでした。"),
+    ).toBeDefined();
+    press("再試行");
+    expect(await screen.findByRole("link", { name: /会話 c/ })).toBeDefined();
+    expect(screen.getAllByRole("link", { name: /会話 b/ })).toHaveLength(1);
+    expect(backend.inputsOf("listConversations")).toEqual([
+      { cursor: "cursor-1" },
+      { cursor: "cursor-1" },
+    ]);
+    expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+  });
 });
 
 describe("beginning the bot", () => {
