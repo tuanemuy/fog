@@ -100,7 +100,7 @@ describe("AiConnectionsPanel", () => {
       "AIとの接続をすべて解除しますか？",
     );
     expect(dialog.textContent).toContain(
-      "外部のAIアプリからのアクセスを停止します。",
+      "外部のAIアプリとfogのbotからのアクセスを停止します。",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

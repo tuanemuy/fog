@@ -99,7 +99,7 @@ describe("AiConnectionsList", () => {
     expect(screen.queryByText("接続中のAIアプリはありません")).toBeNull();
   });
 
-  it("draws the bot's connection as a row of its own kind", async () => {
+  it("draws the bot's connection as a row of its own kind, and it alone is no connected app", async () => {
     await drawList(
       connections.slice(1, 2).map((connection) => ({
         ...connection,
@@ -110,7 +110,7 @@ describe("AiConnectionsList", () => {
     expect(rows().map((item) => item.textContent)).toEqual([
       "fog botbot接続日時2025年12月31日 18:00最終利用日時未使用接続を解除",
     ]);
-    expect(screen.queryByText("接続中のAIアプリはありません")).toBeNull();
+    expect(screen.getByText("接続中のAIアプリはありません")).toBeTruthy();
   });
 
   it("with no active connection, says how to connect one and where", async () => {
