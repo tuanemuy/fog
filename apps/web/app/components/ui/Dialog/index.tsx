@@ -32,15 +32,16 @@ const DIALOG_BASE =
   "max-h-none overflow-visible bg-transparent font-base text-ink backdrop:bg-scrim";
 
 // The preflight's blanket `margin: 0` would pin a modal to the top left; each
-// layout says where it stands instead.
+// layout says where it stands instead. On a phone a card and a sheet keep the
+// screen's own gutter on both sides, so nothing caps them there — and `none` is
+// said out loud, because the browser caps a modal below that width itself.
 const LAYOUT = {
   card: {
-    dialog: "m-auto w-floating max-w-confirm",
+    dialog: "m-auto w-floating max-w-none sm:max-w-confirm",
     box: "max-h-dvh overflow-y-auto rounded-xl bg-surface p-2xl",
   },
   sheet: {
-    dialog:
-      "m-auto w-floating max-w-menu max-lg:mb-safe-inset max-lg:max-w-menu",
+    dialog: "m-auto w-floating max-w-none max-lg:mb-safe-inset sm:max-w-menu",
     box: "max-h-[85dvh] overflow-y-auto rounded-xl bg-sheet p-xl",
   },
   editor: {
@@ -52,6 +53,21 @@ const LAYOUT = {
   DialogLayout,
   Readonly<{ dialog: string; box: string }>
 >;
+
+/**
+ * Opens the dialog with the focus on the control `opensDialogOn` marked or,
+ * with none, on the box around everything. Left to itself `showModal()` takes
+ * the first control instead — a sheet's × — and draws its focus ring on a
+ * press that never asked for one. From the box, Tab goes to that control.
+ */
+function show(dialog: HTMLDialogElement, box: HTMLElement | null): void {
+  // jsdom has no `showModal`; the attribute keeps the element visible there.
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+  if (dialog.querySelector("[autofocus]") === null) {
+    box?.focus({ preventScroll: true });
+  }
+}
 
 /**
  * The native modal `<dialog>` every dialog of the app is built on:
@@ -72,6 +88,7 @@ export function Dialog({
   children,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   // A click on the `<dialog>` is a press on the backdrop only if it also began
   // there. A selection dragged out of a field ends in a click on the element
   // around both ends, and a long press that opened the dialog lifts over it.
@@ -85,9 +102,7 @@ export function Dialog({
     if (!dialog) return;
     // An unmounted dialog does not hand focus back the way `close()` does.
     opener.current ??= document.activeElement;
-    // jsdom has no `showModal`; the attribute keeps the element visible there.
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
+    show(dialog, box.current);
     return () => {
       const element = opener.current;
       if (element instanceof HTMLElement && element.isConnected) {
@@ -112,9 +127,7 @@ export function Dialog({
       }}
       onClose={(event) => {
         if (event.target !== event.currentTarget) return;
-        if (typeof event.currentTarget.showModal === "function") {
-          event.currentTarget.showModal();
-        }
+        show(event.currentTarget, box.current);
         if (!locked) onClose();
       }}
       onPointerDown={(event) => {
@@ -127,7 +140,13 @@ export function Dialog({
         if (onBackdrop && !locked && layout !== "editor") onClose();
       }}
     >
-      <div className={LAYOUT[layout].box}>{children}</div>
+      <div
+        ref={box}
+        tabIndex={-1}
+        className={`outline-none ${LAYOUT[layout].box}`}
+      >
+        {children}
+      </div>
     </dialog>
   );
 }
