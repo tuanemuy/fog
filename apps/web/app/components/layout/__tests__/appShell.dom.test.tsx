@@ -164,6 +164,24 @@ describe("AppShell: the dock", () => {
     ).toEqual(["タイムライン", "トピック", "メモを書く", "設定"]);
   });
 
+  it("lights 「メモを書く」 under the pointer as it does a tab that is not current", async () => {
+    await draw("x", { path: "/" });
+    const nav = dock();
+    if (nav === null) throw new Error("no dock");
+    expect(
+      [...nav.children]
+        .filter((item) => item.getAttribute("aria-current") === null)
+        .map((item) => [
+          item.getAttribute("aria-label"),
+          [...item.classList].filter((name) => name.startsWith("hover:text-")),
+        ]),
+    ).toEqual([
+      ["トピック", ["hover:text-surface"]],
+      ["メモを書く", ["hover:text-surface"]],
+      ["設定", ["hover:text-surface"]],
+    ]);
+  });
+
   it.each([
     "/search",
     "/trash",
