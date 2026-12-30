@@ -137,8 +137,9 @@ function hasSelectionIn(element: Element): boolean {
 /**
  * The body, which opens the edit where it is pressed. A press that belongs to
  * something else does not: one on a link, one that selects text or lets a
- * selection go, one with a modifier key. The first press of a double click
- * opens it, so a word is selected by a drag or a long press.
+ * selection go, one with a modifier key, the rest of a double click that began
+ * over it. The first press of a double click opens it, so a word is selected by
+ * a drag or a long press.
  */
 function MemoBody({ body, onEdit }: MemoBodyProps) {
   // The browser drops the selection between the press and its click, so the
@@ -152,6 +153,9 @@ function MemoBody({ body, onEdit }: MemoBodyProps) {
       selectionReleasedAt.current !== null &&
       event.timeStamp - selectionReleasedAt.current < CLICK_AFTER_RELEASE_MS;
     if (letsSelectionGo || hasSelectionIn(event.currentTarget)) return;
+    // The rest of a double click whose first closed a menu or a dialog over
+    // the body.
+    if (event.detail > 1) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
     }

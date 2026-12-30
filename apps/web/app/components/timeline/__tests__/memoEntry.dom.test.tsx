@@ -603,6 +603,15 @@ describe("MemoEntry body", () => {
     },
   );
 
+  // The first click closed what was drawn over the body, such as the menu.
+  it("does not open on the rest of a double click that began over it", async () => {
+    await draw({ memo: item });
+    fireEvent.click(text(), { detail: 2 });
+    expect(dialog()).toBeNull();
+    fireEvent.click(text(), { detail: 1 });
+    expect(dialog()).not.toBeNull();
+  });
+
   it("stays open through the rest of the double click that opened it", async () => {
     await draw({ memo: item });
     press(text());
