@@ -18,7 +18,7 @@ import type { LoadedBot } from "./ConversationList";
 import { DefaultPromptNotice } from "./DefaultPromptNotice";
 import { ModelLine } from "./ModelLine";
 import { NoticeCard } from "./NoticeCard";
-import { pendingStarts } from "./pendingStarts";
+import { conversationScreen, followStart, screenAt } from "./pendingStarts";
 import type { AttachedMemo } from "./schema";
 import { useBot } from "./useBot";
 import { useBotOverlays } from "./useBotOverlays";
@@ -61,14 +61,26 @@ export function NewConversation({
    */
   const unsettled = useRef(new Map<string, readonly string[]>());
   const { choice } = bot;
-  const here = useRouterState({ select: ({ location }) => location.href });
+  const here = useRouterState({ select: ({ location }) => screenAt(location) });
   /** Opened from where it was sent, not over where the user has moved to since. */
   const [made, setMade] = useState<Readonly<{
     conversationId: string;
     sentFrom: string;
   }> | null>(null);
+  const opened = useRef(false);
   useEffect(() => {
-    if (made === null || made.sentFrom !== here) return;
+    if (made === null) opened.current = false;
+    if (made === null || made.sentFrom !== here || opened.current) return;
+    opened.current = true;
+    const screen = conversationScreen(made.conversationId);
+    const stop = router.subscribe("onBeforeLoad", ({ toLocation }) => {
+      if (screenAt(toLocation) === screen) return;
+      stop();
+      // Who comes back before it was shown has a new one to write.
+      setMade(null);
+      setText("");
+      setSending(false);
+    });
     void router.navigate({
       to: "/bot/$conversationId",
       params: { conversationId: made.conversationId },
@@ -76,20 +88,10 @@ export function NewConversation({
     });
   }, [made, here, router]);
 
-  /** Whether the user moved on after sending: the bot then waits to be asked. */
-  const left = useRef(false);
-  useEffect(
-    () =>
-      router.subscribe("onBeforeLoad", ({ hrefChanged }) => {
-        left.current ||= hrefChanged;
-      }),
-    [router],
-  );
-
   const send = async () => {
     if (!choice) return;
-    const sentFrom = router.latestLocation.href;
-    left.current = false;
+    const sentFrom = screenAt(router.latestLocation);
+    const begin = followStart(router);
     setSending(true);
     setError(null);
     const before = unsettled.current.get(text);
@@ -105,7 +107,7 @@ export function NewConversation({
     );
     switch (start.kind) {
       case "started":
-        if (!left.current) pendingStarts.add(start.conversationId);
+        begin(start.conversationId);
         break;
       case "found":
         break;
@@ -128,7 +130,10 @@ export function NewConversation({
         void bot.refreshStatus().catch(() => {});
         return;
     }
-    setMade({ conversationId: start.conversationId, sentFrom });
+    setMade({
+      conversationId: start.conversationId,
+      sentFrom,
+    });
   };
 
   const missing = attachment.kind === "missing";

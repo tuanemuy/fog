@@ -1608,6 +1608,58 @@ describe("renaming", () => {
     await screen.session.rename("新しい名前");
     await screen.session.rename(" 新しい名前 ");
     expect(server.count("renameConversation")).toBe(1);
+    expect(server.version).toBe(screen.state().conversation.version);
+  });
+
+  it.each([
+    [
+      "the name",
+      (server: FakeConversationServer) => {
+        server.title = "別の画面の名前";
+      },
+    ],
+    [
+      "the messages",
+      (server: FakeConversationServer) => {
+        server.messages.push(userMessage(3, "別の画面から"));
+      },
+    ],
+  ])(
+    "fails for the name it had once another screen changed %s, and shows that",
+    async (_, change) => {
+      const { server, open } = setUp(answered);
+      const screen = open();
+      await screen.session.rename("新しい名前");
+      server.changeElsewhere(() => change(server));
+      await expect(screen.session.rename("新しい名前")).rejects.toThrow();
+      expect(screen.state().conversation.title).toBe(server.title);
+      expect(screen.state().messages).toHaveLength(server.messages.length);
+      await screen.session.rename(server.title ?? "");
+      expect(server.count("renameConversation")).toBe(1);
+    },
+  );
+
+  it("finds the conversation gone for the name it had", async () => {
+    const { server, open } = setUp(answered);
+    const screen = open();
+    await screen.session.rename("新しい名前");
+    server.deleted = true;
+    await expect(screen.session.rename("新しい名前")).rejects.toThrow();
+    expect(screen.state().missing).toBe(true);
+  });
+
+  it("keeps a running reply when it is given the name it had", async () => {
+    const { server, providers, open } = setUp(answered);
+    const screen = open();
+    await screen.session.rename("新しい名前");
+    providers.replies = [{ open: [{ type: "textDelta", text: "途中" }] }];
+    await screen.session.send("次");
+    await screen.until(() => providers.replyTurns.length === 1);
+    await screen.session.rename("新しい名前");
+    screen.session.stop();
+    await screen.idle();
+    expect(screen.state().messages.at(-1)?.text).toBe("途中");
+    expect(server.messages).toHaveLength(4);
   });
 
   it("leaves what another screen added to the loop's own write while the bot runs", async () => {

@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   open,
   type Router,
@@ -282,16 +282,17 @@ describe("back in a conversation before the next screen has loaded,", () => {
 });
 
 describe("a conversation whose making is answered after the user has moved on", () => {
-  const sendAndHold = async () => {
-    const router = await open("/bot/new");
+  const sendAndHold = async (from = "/bot/new") => {
+    const router = await open(from);
     await browserRead();
+    const listeners = router.subscribers.size;
     const answer = backend.delay("startConversation");
     write("整理して");
     press("送信");
     await waitFor(() =>
       expect(backend.inputsOf("startConversation")).toHaveLength(1),
     );
-    return { router, answer };
+    return { router, answer, listeners };
   };
   const answered = async (answer: () => void) => {
     answer();
@@ -377,6 +378,97 @@ describe("a conversation whose making is answered after the user has moved on", 
       expect(backend.providers.replyTurns).toHaveLength(0);
     },
   );
+
+  it("waits for them when they went on to a new one without the memo", async () => {
+    attachment.memo = { id: "m1", body: "本文", postedAt: new Date(0) };
+    const { router, answer } = await sendAndHold("/bot/new?memo=m1");
+    await go(router, "/bot/new");
+    await answered(answer);
+    expect(router.latestLocation.href).toBe("/bot/new");
+    expect(composer().value).toBe("");
+    await go(router, "/bot/c1");
+    expect(await screen.findByRole("button", { name: "続ける" })).toBeDefined();
+    expect(backend.providers.replyTurns).toHaveLength(0);
+  });
+
+  it("is in the list they moved to", async () => {
+    const { router, answer } = await sendAndHold();
+    await go(router, "/bot");
+    expect(await screen.findByText("まだ会話はありません")).toBeDefined();
+    backend.conversations = [listItem("c1", { title: "作った会話" })];
+    await answered(answer);
+    expect((await screen.findAllByText("作った会話")).length).toBeGreaterThan(
+      0,
+    );
+    expect(router.latestLocation.pathname).toBe("/bot");
+  });
+
+  it("is opened and answered when they only went to a place in the screen", async () => {
+    const { router, answer } = await sendAndHold();
+    // jsdom has none, and the router scrolls to the place.
+    Element.prototype.scrollIntoView = () => {};
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+    act(() => void router.navigate({ to: "/bot/new", hash: "main" }));
+    await browserRead();
+    await answered(answer);
+    expect(await screen.findByText("返事")).toBeDefined();
+    expect(router.latestLocation.pathname).toBe("/bot/c1");
+  });
+
+  describe("left while it was being opened", () => {
+    const startToOpen = async () => {
+      const { router, answer, listeners } = await sendAndHold();
+      const opens = backend.hold("getConversation");
+      await answered(answer);
+      await waitFor(() =>
+        expect(router.latestLocation.pathname).toBe("/bot/c1"),
+      );
+      const sent = document.querySelector("textarea");
+      expect(sent?.value).toBe("整理して");
+      expect(sent?.readOnly).toBe(true);
+      return { router, opens, listeners };
+    };
+
+    it("waits for them when it is opened later", async () => {
+      const { router, opens } = await startToOpen();
+      await go(router, "/trash");
+      expect(await screen.findByText(/^Trash/)).toBeDefined();
+      opens();
+      await go(router, "/bot/c1");
+      expect(
+        await screen.findByRole("button", { name: "続ける" }),
+      ).toBeDefined();
+      expect(backend.providers.replyTurns).toHaveLength(0);
+    });
+
+    it.each([
+      ["at once", false],
+      ["once what says that it loads is shown", true],
+    ])("leaves a new one to write to who comes back %s", async (_, hidden) => {
+      const { router, opens, listeners } = await startToOpen();
+      const shown = document.querySelector("textarea");
+      if (hidden) {
+        await waitFor(() =>
+          expect(shown?.closest("[style*=none]") ?? null).not.toBeNull(),
+        );
+      }
+      act(() => void router.navigate({ to: "/bot/new" }));
+      await browserRead();
+      opens();
+      await browserRead();
+      expect(router.latestLocation.pathname).toBe("/bot/new");
+      expect(router.subscribers.size).toBe(listeners);
+      expect(router.subscribers.size).toBe(listeners);
+      expect(composer().value).toBe("");
+      write("次の相談");
+      press("送信");
+      expect(await screen.findByText("返事")).toBeDefined();
+      expect(router.latestLocation.pathname).toBe("/bot/c1");
+      expect(backend.providers.replyTurns).toHaveLength(1);
+    });
+  });
 });
 
 describe("the screens the router holds", () => {

@@ -144,16 +144,19 @@ export function useConversationServer(): ConversationServer {
 }
 
 export function useConversationStartServer(): ConversationStartServer {
+  const changeElsewhere = useChangeElsewhere();
   const startConversation = useServerFn(startConversationFn);
   const listConversations = useServerFn(listConversationsFn);
 
   return useMemo(
     () => ({
-      startConversation: async (data) =>
-        readServerFnResult(
-          await startConversation({ data }),
-          isConversationMessageResult,
-          "startConversationFn",
+      startConversation: (data) =>
+        changeElsewhere(async () =>
+          readServerFnResult(
+            await startConversation({ data }),
+            isConversationMessageResult,
+            "startConversationFn",
+          ),
         ),
       listLatest: async () =>
         readServerFnResult(
@@ -162,6 +165,6 @@ export function useConversationStartServer(): ConversationStartServer {
           "listConversationsFn",
         ),
     }),
-    [startConversation, listConversations],
+    [changeElsewhere, startConversation, listConversations],
   );
 }

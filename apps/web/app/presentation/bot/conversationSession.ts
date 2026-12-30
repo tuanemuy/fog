@@ -13,7 +13,10 @@ import {
   ConversationTitle,
   type Provider,
 } from "@repo/core/domain/bot/valueObject";
-import { extractSerializedError } from "@/presentation/errorResponse";
+import {
+  AppServerError,
+  extractSerializedError,
+} from "@/presentation/errorResponse";
 import type { ApiKey } from "./apiKey";
 import {
   compactionMaterial,
@@ -961,7 +964,7 @@ export class ConversationSession {
    * A name that failed may have been recorded, and the next write would then
    * go out with an old version: the conversation is read again in the same
    * turn of the queue. The name it has is not written again: that change could
-   * not be told from another screen's.
+   * not be told from another screen's. It is read instead, and fails the same.
    */
   #nameConversation(
     screen: AbortSignal | null,
@@ -973,7 +976,7 @@ export class ConversationSession {
     return this.#enqueue(async () => {
       screen?.throwIfAborted();
       const { conversationId, version, title: had } = this.#state.conversation;
-      if (title.trim() === had) return;
+      if (title.trim() === had) return this.#checkUnchanged(version);
       try {
         const { conversation } = await send({
           conversationId,
@@ -988,9 +991,27 @@ export class ConversationSession {
     });
   }
 
+  async #checkUnchanged(version: number): Promise<void> {
+    let page: ConversationPageView;
+    try {
+      page = await this.#readLatest();
+    } catch (error) {
+      if (codeOf(error) === BotErrorCode.ConversationNotFound) {
+        this.#update({ missing: true });
+      }
+      throw error;
+    }
+    if (page.conversation.version === version) return;
+    this.#showChanged(page);
+    throw new AppServerError({
+      kind: "conflict",
+      code: "OPTIMISTIC_LOCK_FAILURE",
+      message: "The conversation was changed on another screen",
+    });
+  }
+
   /**
-   * Whether the conversation is gone. What another screen changed is shown
-   * at once while nothing runs; a loop finds it at its next write.
+   * Whether the conversation is gone.
    */
   async #rereadAfterNaming(error: unknown, title: string): Promise<boolean> {
     if (codeOf(error) === BotErrorCode.ConversationNotFound) return true;
@@ -1008,10 +1029,16 @@ export class ConversationSession {
       conversation.title === title.trim()
     ) {
       this.#update({ conversation });
-    } else if (this.#state.activity.kind === "idle") {
-      this.#update({ ...contentOf(page), halt: null });
+    } else {
+      this.#showChanged(page);
     }
     return false;
+  }
+
+  /** At once while nothing runs; a loop finds the change at its next write. */
+  #showChanged(page: ConversationPageView): void {
+    if (this.#state.activity.kind !== "idle") return;
+    this.#update({ ...contentOf(page), halt: null });
   }
 }
 
