@@ -11,7 +11,7 @@ AI 操作の名前から本体への対応を定める。AI 側の入口（MCP /
 - **名前の型**: ディスパッチャの名前の型は目録の `AiOperationName` である。名前と種別は目録が定め、本ファイルは名前の集合を独自に持たない
 - **AI 操作の入力**: `AiOperationInput<N>` は、入力スキーマの原本が定める名前 `N` のツールの入力の型である。bot が会話に記録するのもこの形である。`get` / `delete` の `type` を含み、入口が解決する値（`userId` と、書き込みの `actor`）と、本体へ固定で渡す入力を含まない
 - **ディスパッチャの呼び出し**: 3つの入口は、UoW コンテキスト・名前・`AiOperationInput<N>`・入口が解決した値（`userId`、`AiClientActor`、`now`、ID の採番元）を渡してディスパッチャを呼ぶ。ディスパッチャは下の表で本体を選び、入力を本体の入力 DTO に写して（`type` による振り分け、固定で渡す入力、入口が解決した値の付与）本体を呼び、本体の出力を AI 操作の出力に写して返す
-- **AI 操作の出力**: 本体の出力 DTO から、人間 UI の表示のためだけの項目を除いたものである。除く項目は本体のファイルが出力 DTO に「人間 UI の表示用」と示し（`search` の `topicName`）、ディスパッチャが写さない。`get` の出力には入力の `type` を添える。`delete` の出力は `{ type, id, trashed: true }` で、トピックでは一緒にゴミ箱へ移したドキュメントの `trashedDocumentIds` を加える。3つの入口はこの出力を受け、MCP / REST は transport の形に直し、bot は直列化して記録する
+- **AI 操作の出力**: 本体の出力 DTO から、人間 UI のためだけの項目を除いたものである。除くのは、本体のファイルが「人間 UI の表示用」と示す項目（`search` の `topicName` など）と、人間 UI が `expectedVersion` に使う `version` で、ディスパッチャが写さない。`get` の出力は、入力の `type` と本体の出力の項目を1つの階層に並べる（メモは `{ type, id, body, postedAt, updatedAt, latestRevisionNumber }`）。`delete` の出力は `{ type, id, trashed: true }` で、トピックでは一緒にゴミ箱へ移したドキュメントの `trashedDocumentIds` を加える。3つの入口はこの出力を受け、MCP / REST は transport の形に直し、bot は直列化して記録する
 - **`type` による振り分け**: `get` の入力は `{ type: "memo" | "document"; id }`、`delete` の入力は `{ type: "memo" | "document" | "topic"; id }` である。`type` は必須で、語彙は search の結果の `type` と同じである。ID は不透明な文字列なので、`type` なしでは振り分けない
 - **`list_topics` の `includeArchived`**: ディスパッチャは `listTopics` に `includeArchived: true` を固定で渡し、ツールの入力としては公開しない。アーカイブは一覧の主要領域から退くだけの状態であり、AI から見えなくする要件は無い。S-AI-06 のアーカイブ解除（`update_topic` の `archived: false`）の前提として、アーカイブ済みのトピックの ID を `list_topics` で見つけられる必要がある
 
