@@ -475,6 +475,7 @@ describe("MemoEntry body", () => {
   const text = () => screen.getByText(/を見ながら歩く/);
   const press = (element: Element) => {
     fireEvent.pointerDown(element);
+    fireEvent.pointerUp(element);
     return fireEvent.click(element);
   };
   const textIn = (element: Element) => element.firstChild as Text;
@@ -503,12 +504,14 @@ describe("MemoEntry body", () => {
     const selection = window.getSelection() as Selection;
     fireEvent.pointerDown(text());
     selection.selectAllChildren(text());
+    fireEvent.pointerUp(text());
     fireEvent.click(text());
     expect(dialog()).toBeNull();
     expect(selection.isCollapsed).toBe(false);
 
     fireEvent.pointerDown(text());
     selection.removeAllRanges();
+    fireEvent.pointerUp(text());
     fireEvent.click(text());
     expect(dialog()).toBeNull();
 
@@ -517,13 +520,27 @@ describe("MemoEntry body", () => {
     expect(dialog()).not.toBeNull();
   });
 
-  it("opens on the press after one that ended elsewhere", async () => {
+  // Selected text is dragged away, or a scroll starts on it: no click follows.
+  it("opens on a click with no press of its own after a press that ended elsewhere", async () => {
     await draw({ memo: item });
     const selection = window.getSelection() as Selection;
     selection.selectAllChildren(text());
     fireEvent.pointerDown(text());
+    fireEvent.pointerUp(document.body);
     selection.removeAllRanges();
+    fireEvent.click(text());
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("opens on a click with no press of its own after a press that began elsewhere", async () => {
+    await draw({ memo: item });
+    window.getSelection()?.selectAllChildren(text());
     press(text());
+    expect(dialog()).toBeNull();
+    window.getSelection()?.removeAllRanges();
+    fireEvent.pointerDown(screen.getByText("23:05"));
+    fireEvent.pointerUp(text());
+    fireEvent.click(text());
     expect(dialog()).not.toBeNull();
   });
 
@@ -574,6 +591,7 @@ describe("MemoEntry body", () => {
     const selection = window.getSelection() as Selection;
     selection.selectAllChildren(text());
     fireEvent.pointerDown(text(), { button: 2 });
+    fireEvent.pointerUp(text(), { button: 2 });
     selection.removeAllRanges();
     fireEvent.click(text());
     expect(dialog()).not.toBeNull();

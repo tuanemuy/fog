@@ -138,11 +138,13 @@ function hasSelectionIn(element: Element): boolean {
  * opens it, so a word is selected by a drag or a long press.
  */
 function MemoBody({ body, onEdit }: MemoBodyProps) {
-  // The browser drops the selection between the press and its click.
+  // The browser drops the selection between the press and its click. A press
+  // that is not let go on the body has no click here, so it counts only then.
   const pressedSelection = useRef(false);
+  const releasedSelection = useRef(false);
   const onClick = (event: MouseEvent<HTMLElement>) => {
-    const letsSelectionGo = pressedSelection.current;
-    pressedSelection.current = false;
+    const letsSelectionGo = releasedSelection.current;
+    releasedSelection.current = false;
     if (letsSelectionGo || hasSelectionIn(event.currentTarget)) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
@@ -159,9 +161,13 @@ function MemoBody({ body, onEdit }: MemoBodyProps) {
       data-pressable=""
       className="cursor-pointer"
       onPointerDown={(event) => {
-        // Only the primary button's press has a click to follow it.
+        // The other buttons' presses have no click to follow them.
         pressedSelection.current =
           event.button === 0 && hasSelectionIn(event.currentTarget);
+      }}
+      onPointerUp={() => {
+        releasedSelection.current = pressedSelection.current;
+        pressedSelection.current = false;
       }}
       onClick={onClick}
     >
