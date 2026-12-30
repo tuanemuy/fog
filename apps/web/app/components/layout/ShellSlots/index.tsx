@@ -18,7 +18,6 @@ const HeaderActionsSlot = createContext<HTMLElement | null | undefined>(
 const TakeoverSlot = createContext<HTMLElement | null | undefined>(undefined);
 const TakeOver = createContext<((taken: boolean) => void) | null>(null);
 const RailSlot = createContext<HTMLElement | null | undefined>(undefined);
-const HideWriteEntry = createContext<((hidden: boolean) => void) | null>(null);
 const HideRail = createContext<((hidden: boolean) => void) | null>(null);
 
 const NO_SCROLL_CONTAINER: RefObject<HTMLElement | null> = { current: null };
@@ -31,8 +30,6 @@ export type ShellSlotsProviderProps = Readonly<{
   onHeaderTakeover: (taken: boolean) => void;
   rail: HTMLElement | null;
   scroller: RefObject<HTMLElement | null>;
-  /** Takes the dock and 「メモを書く」 away while the screen is searching. */
-  onHideWriteEntry: (hidden: boolean) => void;
   /** Takes the right column away from a route that declares one. */
   onHideRail?: (hidden: boolean) => void;
   children: ReactNode;
@@ -45,7 +42,6 @@ export function ShellSlotsProvider({
   onHeaderTakeover,
   rail,
   scroller,
-  onHideWriteEntry,
   onHideRail,
   children,
 }: ShellSlotsProviderProps) {
@@ -54,13 +50,11 @@ export function ShellSlotsProvider({
       <TakeoverSlot.Provider value={headerTakeover}>
         <TakeOver.Provider value={onHeaderTakeover}>
           <RailSlot.Provider value={rail}>
-            <HideWriteEntry.Provider value={onHideWriteEntry}>
-              <HideRail.Provider value={onHideRail ?? null}>
-                <ScreenScrollContainer.Provider value={scroller}>
-                  {children}
-                </ScreenScrollContainer.Provider>
-              </HideRail.Provider>
-            </HideWriteEntry.Provider>
+            <HideRail.Provider value={onHideRail ?? null}>
+              <ScreenScrollContainer.Provider value={scroller}>
+                {children}
+              </ScreenScrollContainer.Provider>
+            </HideRail.Provider>
           </RailSlot.Provider>
         </TakeOver.Provider>
       </TakeoverSlot.Provider>
@@ -145,19 +139,6 @@ export function HeaderTakeover({
 export function Rail({ children }: Readonly<{ children: ReactNode }>) {
   const target = usePortalTarget(RailSlot, "Rail");
   return <SlotPortal target={target}>{children}</SlotPortal>;
-}
-
-/**
- * Hides the dock and 「メモを書く」 while `hidden` — the timeline while it is
- * being filtered.
- */
-export function useHiddenWriteEntry(hidden: boolean): void {
-  const hide = useContext(HideWriteEntry);
-  useLayoutEffect(() => {
-    if (!hidden || hide === null) return;
-    hide(true);
-    return () => hide(false);
-  }, [hidden, hide]);
 }
 
 /**
