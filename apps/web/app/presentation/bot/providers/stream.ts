@@ -24,9 +24,6 @@ export type ProviderRequest = Readonly<{
   body?: unknown;
 }>;
 
-/** Thrown between the reader and `streamTurn` below, never out of a client. */
-class UnreadableEvent extends Error {}
-
 function send(
   { url, headers, body }: ProviderRequest,
   signal: AbortSignal,
@@ -52,7 +49,15 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-/** Each `data:` payload of a server-sent event stream, parsed. */
+const parsed = (payload: string): unknown => {
+  try {
+    return JSON.parse(payload);
+  } catch {
+    return null;
+  }
+};
+
+/** Each `data:` payload of a server-sent event stream; `null` for no JSON. */
 async function* readEvents(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<unknown> {
@@ -72,11 +77,7 @@ async function* readEvents(
       const payload = data.join("\n");
       data = [];
       if (payload === "[DONE]") continue;
-      try {
-        yield JSON.parse(payload);
-      } catch {
-        throw new UnreadableEvent();
-      }
+      yield parsed(payload);
     }
   }
   try {
@@ -139,7 +140,10 @@ export async function* streamProviderTurn(
   try {
     for await (const event of readEvents(response.body)) {
       if (signal.aborted) return;
-      if (!isRecord(event)) throw new UnreadableEvent();
+      if (!isRecord(event)) {
+        yield failed("invalidResponse");
+        return;
+      }
       for (const read of provider.read(event)) {
         switch (read.type) {
           case "textDelta":
@@ -163,11 +167,8 @@ export async function* streamProviderTurn(
         if (signal.aborted) return;
       }
     }
-  } catch (error) {
-    if (signal.aborted) return;
-    yield failed(
-      error instanceof UnreadableEvent ? "invalidResponse" : "network",
-    );
+  } catch {
+    if (!signal.aborted) yield failed("network");
     return;
   }
   // The connection closed before the provider said the turn was over.
