@@ -556,6 +556,38 @@ describe("leaving the screen the editor was opened over", () => {
     );
   });
 
+  it("closes with a save that ends before the next screen is there, and leaves the focus to that screen", async () => {
+    const { answer, finishMove } = await leaveWhileSaving();
+    answer.resolve(SAVED);
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(toastsShown()).toEqual(["メモを保存しました"]);
+    await finishMove();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "タイムライン" }),
+      ),
+    );
+  });
+
+  it("keeps a failure that comes after a second move, back to where the memo was opened", async () => {
+    const { router, answer, finishMove } = await leaveWhileSaving();
+    await finishMove();
+    await act(() => router.navigate({ href: "/search" }));
+    await screen.findByRole("heading", { name: "検索" });
+    expect(submit("保存中").disabled).toBe(true);
+    answer.resolve({ status: 500 });
+    await screen.findByRole("alert");
+    expect((await editor()).value).toBe("書き直した");
+
+    cancel();
+    expect(dialog()).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "検索" }),
+      ),
+    );
+  });
+
   const CONFLICT = {
     result: "conflict",
     memo: { ...MEMO, body: "別の端末で書いた", version: 7 },

@@ -400,7 +400,7 @@ const [failure, action, pending] = useActionState<FormFailure | null, FormData>(
 
 Fold the display message into the state: `displayFailure(failure, whatFailed)` turns any thrown value into the sentence to show — the reason when the user can act on it, otherwise only what did not happen. Where a form has more than one field, branch on `extractSerializedError(failure)` — `kind` and `code` — and assign the message to the field it concerns (`AuthForm` maps `PASSWORD_TOO_WEAK` to the password field and a duplicate address to the head of the form, with the way to log in). The fields are controlled, because React resets an uncontrolled form once its action settles, failed or not.
 
-An editor that outlives one attempt — opened, closed with a question, reopened on its draft — holds plain state instead (`MemoComposerProvider`, `MemoEntry`'s edit). It has to stop a second submit by itself: two submits dispatched in the same frame (Enter and a click) both arrive before the pending state disables the controls.
+An editor that outlives one attempt — opened, closed with a question, reopened on its draft — holds plain state instead (`MemoComposerProvider`, `MemoEditDialog`). It has to stop a second submit by itself: two submits dispatched in the same frame (Enter and a click) both arrive before the pending state disables the controls.
 
 ```tsx
 // apps/web/app/components/timeline/MemoComposer/index.tsx (excerpt)
