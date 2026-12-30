@@ -362,7 +362,7 @@ export function classifyToolCallFailure(
 
 1. `BotActor.forToolCall(connection, issuedBy)` で Actor を組み立てる
 2. 再水和した入力・Actor・手順 1 で解決した `now`・ID の採番元（`container.idGenerator`）で、AI 操作のディスパッチャを同じ UoW コンテキストのまま呼ぶ（呼び出しの形は [ai-operations.md](./ai-operations.md)「共通事項」）
-3. ディスパッチャが返した出力（`delete` は `{ type, id, trashed: true }`）を JSON に直列化して `ToolCallOutput.fromSerialized` → `ToolCallTransition.complete` → `saveToolCallState`（出力を同じ呼び出しで書く）→ `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)`
+3. ディスパッチャが返した出力（`delete` は `{ type, id, trashed: true }`。トピックでは一緒にゴミ箱へ移したドキュメントの `trashedDocumentIds` も）を JSON に直列化して `ToolCallOutput.fromSerialized` → `ToolCallTransition.complete` → `saveToolCallState`（出力を同じ呼び出しで書く）→ `Conversation.recordToolCallProgress` → `ConversationRepository.save(conversation, token)`
 4. `AiClientConnectionRepository.recordUsage(connection.id, now)`（ベストエフォート）
 
 ディスパッチャが投げたエラーは捕まえない。コールバックの外へ出るので、スコープは AI 操作の途中の書き込みごと巻き戻る。

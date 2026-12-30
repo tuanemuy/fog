@@ -180,7 +180,9 @@ describe("an object v1 left connections in", () => {
       }),
     ).toMatchObject({ clientName: "client a" });
     const used = (await list()).find((c) => c.connectionId === "a");
-    expect(used?.lastUsedAt).not.toEqual(before?.lastUsedAt);
+    expect(used?.lastUsedAt?.getTime()).toBeGreaterThan(
+      before?.lastUsedAt?.getTime() ?? Number.NaN,
+    );
     expect(
       await authorizeAiClient({
         container,
