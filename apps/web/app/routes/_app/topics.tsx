@@ -2,17 +2,15 @@ import { CatchBoundary, createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import {
-  LoadedTopics,
-  TopicsBoard,
-  TopicsHeader,
-} from "@/components/topics/TopicsBoard";
+import { TopicsBoard, TopicsHeader } from "@/components/topics/TopicsBoard";
+import { Loaded } from "@/components/ui/Loaded";
 import { RouteError } from "@/components/ui/RouteError";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { reportRouteError } from "@/presentation/errorDisplay";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { markLoadFailed, unawaited } from "@/presentation/failedLoads";
 import { routeHead } from "@/presentation/head";
+import { begun } from "@/presentation/madeHere";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 
 const renderTopics = createServerFn({ method: "GET" })
@@ -30,10 +28,9 @@ export const Route = createFileRoute("/_app/topics")({
   // Not awaited, so that a slow or failed call waits and fails where the cards
   // stand, under a header that already works.
   loader: () => {
-    const Topics = renderTopics().then(({ Topics }) => Topics);
-    // `loadId` is when it began, which tells one load from the next: a new one
-    // clears the last one's failure, and carries what was changed before it
-    // (`TopicsBoard`).
+    const Topics = begun(renderTopics().then(({ Topics }) => Topics));
+    // `loadId` tells one load from the next: a new one clears the last one's
+    // failure.
     return unawaited({ Topics, loadId: Date.now() });
   },
   head: ({ match }) =>
@@ -46,7 +43,7 @@ function TopicsPage() {
   const load = Route.useLoaderData();
   const { Topics, loadId } = load;
   return (
-    <TopicsBoard loadId={loadId}>
+    <TopicsBoard>
       <CatchBoundary
         getResetKey={() => loadId}
         errorComponent={RouteError}
@@ -56,7 +53,7 @@ function TopicsPage() {
         }}
       >
         <Suspense fallback={<TopicsSkeleton />}>
-          <LoadedTopics promise={Topics} loadId={loadId} />
+          <Loaded promise={Topics} />
         </Suspense>
       </CatchBoundary>
     </TopicsBoard>

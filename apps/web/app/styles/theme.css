@@ -101,6 +101,7 @@
   --spacing-screen-end: var(--space-screen-end);
   --spacing-dock-end: var(--space-dock-end);
   --spacing-rail-top: var(--space-rail-top);
+  --spacing-notice: var(--space-notice);
   --spacing-landing: var(--space-landing);
   --spacing-landing-lg: var(--space-landing-lg);
   --spacing-safe-top: var(--space-safe-top);

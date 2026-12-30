@@ -8,7 +8,7 @@ Basic design principles:
 
 - **Choose RSC with an awareness of its "owner".** An RSC is nothing more than a React Flight payload returned from `createServerFn`. Decide first where you call it from = who holds that payload.
 - **Keep data fetching, authorization, and usecase invocation entirely inside server components.** Treat the loader as "a thin proxy for pulling a server component in as an RSC payload".
-- **`throw` errors.** There is no need to convert them to status codes and return them via `data()`. Throwing `redirect({ to })` lets the router pick it up, and any other exception falls back to the router's default error component, drawn in the screen's frame (see "Error / Not Found"). Absence that is a screen state (a deleted document) is rendered by the server component itself, not thrown.
+- **`throw` errors.** There is no need to convert them to status codes and return them via `data()`. Throwing `redirect({ to })` lets the router pick it up, and any other exception falls back to the router's default error component, drawn in the screen's frame (see "Error / Not Found"); if the screen was already there, it stays (see "When a reload fails"). Absence that is a screen state (a deleted document) is rendered by the server component itself, not thrown.
 - **Carve out only the parts that need client state with `"use client"`.** Make only the parts that hold forms or interactions into client components.
 - **When calling a server function from the client, wrap it with `useServerFn(fn)` and read what it resolves to through `readServerFnResult`.** The first makes `throw redirect({ to })` inside the usecase navigate automatically; the second turns a response of an unexpected shape into a system error instead of a phantom success.
 - **The primitives are React 19's own** — `useActionState` for forms, `useTransition` + `useOptimistic` for inline actions, plain `<form>` elements, `router.invalidate()` to reconcile. No query cache, no form library, no toast library: none of these is a dependency of `apps/web`.
@@ -67,7 +67,10 @@ export const Route = createFileRoute("/_app/_timeline/")({
   loaderDeps: ({ search }) => compactSearch(search),
   loader: ({ deps }) => {
     // Not awaited: a slow or failed call waits and fails where the list stands.
-    const Timeline = renderTimeline({ data: deps }).then((r) => r.Timeline);
+    // `begun` notes when, for what is changed on the screen after that.
+    const Timeline = begun(
+      renderTimeline({ data: deps }).then((r) => r.Timeline),
+    );
     return unawaited({ Timeline, loadId: Date.now() });
   },
   component: TimelinePage,
@@ -88,7 +91,7 @@ function TimelinePage() {
       }}
     >
       <Suspense fallback={<SkeletonCards />}>
-        <Deferred promise={Timeline} />
+        <Loaded promise={Timeline} />
       </Suspense>
     </CatchBoundary>
   );
@@ -127,11 +130,30 @@ The header itself is the shell's: it comes from `staticData.header`, `HeaderActi
 Two helpers carry the pattern:
 
 - `streamingRouteOptions` (`apps/web/app/presentation/streamingRoute.ts`) is spread into every streaming route. It sets `ssr: !import.meta.env.DEV`: under `vite dev` an SSR response carrying an RSC payload never emits the stream end, so the streamed leaf stays unhydrated; the production build (`pnpm build && pnpm preview`) streams and hydrates correctly. Limit: browser checks under `pnpm dev` therefore do not cover the SSR streaming path — verify that on the preview build.
-- `Deferred` (`apps/web/app/components/ui/Deferred/index.tsx`) resolves the promise on the client with `use(useDeferredValue(promise))`. The `useDeferredValue` is what keeps the already-resolved content on screen when `router.invalidate()` hands out a *replacement* promise after a mutation: router state arrives through an external store and cannot ride a transition, so without it the boundary would drop back to its fallback, and the list would be gone for as long as the refetch takes.
+- `Deferred` (`apps/web/app/components/ui/Deferred/index.tsx`) resolves the promise on the client with `use(useDeferredValue(promise))`. The `useDeferredValue` is what keeps the already-resolved content on screen when `router.invalidate()` hands out a *replacement* promise after a mutation: router state arrives through an external store and cannot ride a transition, so without it the boundary would drop back to its fallback before the list is drawn again. The replacement comes only once it has been read to its end (see "When a reload fails").
 
 The skeleton is one part for every screen: `SkeletonCards` (`apps/web/app/components/ui/SkeletonCards`), cards with a title's and a line's bar where the first items will stand. It does not animate and does not copy the screen it stands in for. It sits in a `LoadingRegion` (`apps/web/app/components/ui/LoadingRegion`) — the single `role="status"` with `aria-busy` and the loading label. On a route that declares its header as `screen`, `asPageHeading` makes that label the page's `h1` while the name it will carry has not arrived.
 
 **Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback stands in until the call answers and the fragment skeleton after it; both are the same cards in the same place. A screen whose header or controls must stay while its list is fetched again (the timeline, the search) does not await the call at all: its loader returns promises derived from it, and the wait falls on the screen's own boundary. The layouts' `beforeLoad` still runs first, and what the router draws for that wait is another element than the screen that replaces it: a sheet opened there closes and what was typed is lost. So a header or controls that hold state stand in a layout route around the list's (`_timeline.tsx`, `search.tsx`), which the router draws at once because it has nothing to load: no `loader`, no `beforeLoad`, and `codeSplitGroupings: []`, since a component the build puts in a chunk of its own counts as something to load. `presentation/screenFrames` holds this for the two (see the DOM section of `docs/test.md`). A header without state needs only a `pendingComponent` that draws it around a skeleton (`topics.tsx`). The router takes a load it did not wait for as a success, which at `staleTime: Infinity` it would show again for good; `presentation/failedLoads.ts` keeps the ones that failed apart. The loader returns through `unawaited`, the screen's boundary calls `markLoadFailed` for a failure that only drawing meets, and `withoutFailedLoads` (`router.tsx`) loads such a screen anew when it is opened again — after a preload that failed unseen, by the way back, by its link. Limit: a preload whose call was answered but whose stream failed is known to have failed only once it is drawn, so that visit shows the failure with 再試行. In the browser the root's config is not asked for again (`routes/__root.tsx`), and a session check that gets no answer lets the navigation through (`presentation/authGuard.ts`), so that a lost connection fails inside the shell.
+
+#### When a reload fails
+
+What is on the screen stays, with everything written on it, and the frame says so; no route does anything for it. `withKeptScreens` (`apps/web/app/presentation/keptScreens.ts`, composed in `router.tsx`) holds back what a loader brings for a match that is already shown until all of it can be read, and only then puts it on the screen: an error boundary unmounts what it held, so a failure must be known before it is drawn. A promise that `renderServerComponent` fulfilled can still fail while its content streams in; `readServerTree` (`presentation/serverTree.tsx`) reads it to its end. A promise whose piece of the answer did not come before the connection was lost would wait for good; `cutAnswerMiddleware` (`presentation/cutAnswerMiddleware.ts`), which `start.ts` puts before every server function, rejects it. A loader of several promises keeps the parts that failed and takes the ones that came. Reloads can meet: each part shows the latest load it came with, and the notice stays while a later one has failed.
+
+- `ReloadNotice` (`apps/web/app/components/layout/ReloadNotice`) says 「最新の内容を読み込めませんでした。」 with 再試行, in the row of the header (`HeaderBar`) and under the lockup of `AuthFrame`, until a reload succeeds. It is hidden while a failure stands in the screen's own place (`data-load-failed`), which has the same 再試行. The change that led to the reload has been made, so a screen reports only the failure of the change itself.
+- What stays, and what the router's cache shows on the way back to a screen, is from before the change. So the screen records what a confirmed change took away or rewrote, and lays it over what the loader brought without waiting for the reload. A new load does not end that either: reloads can meet, and one that began before the change may be the last to come. The record is kept with `useMadeHere` (`presentation/madeHere.ts`) and not in a `useState`: it is there again when the screen was left before the reload came, and takes the answer that came after it was left. It lasts until the page is loaded anew, so it must not hide what is changed back later; each record names either the version or the time that ends it, or an id that is never used again.
+  - By id: `UNLINKED` in `CredentialList`, `REVOKED` in `AiConnectionsList`.
+  - By version, for what was rewritten: `edited` in `TimelineBoard`, `SAVED` in `TopicDetail`. The later version is shown, whichever side it is on.
+  - By time, for what can come back, and for a change to all of a list or to its count, which reaches past what the screen has listed: `removed` in `TimelineBoard`, `MADE` in `TopicsBoard` and `TrashBoard`, `ALL_REVOKED_AT` in `AiConnectionsPanel`, `SAVED` in `RetentionForm`. It is laid only over the loads that began before it. The route's loader notes when it began with `begun`, before anything it awaits, and `Loaded` (`components/ui/Loaded`), in the place of `Deferred`, hands that down with the content (`useLoadedAt`). What the server drew into the page has no note and counts as older than any change.
+  - A list put together from several reads (the timeline's window with the pages and windows held beside it, the trash's pages) keeps the time of each, and the record is laid over each by its own before they are merged (`withChanges` in `timeline/changes.ts` and `trash/changes.ts`). The time of the latest read says nothing about what an earlier one holds.
+  - A page that is counted from the start (the trash's) does not follow on pages read before a change: 「さらに表示」 reads them all again while there is such a change. The timeline and the search go on from a cursor.
+- A screen opened again from the router's cache is kept as well. Where a change leads to the screen of what was changed, `useOpenChanged` (`presentation/useOpenChanged.ts`) drops the copy from before the change first: saved, a document never opens as it was.
+- Not kept: a first load, another target (other params or `loaderDeps`), and a call that answers with a redirect, not found, 401 or 403. These go to the router or the boundaries (see "Error / Not Found").
+- Limit: of what a server component throws while it streams, the browser learns only that the server failed. The session is then asked for again, and a user without one goes to the login. A 403 or a `notFound` thrown there is kept with the notice like any other failure, so render an absence instead of throwing it (`KnowledgeNotFound`).
+- `ReloadNotice` makes the header higher, and gives its height to `--space-landing` (`styles/tokens.css`), so that what is scrolled to stops under it. While it loads again it keeps that height: a retry that fails puts the same notice back over the same place.
+- What was kept is not taken for new: `withoutFailedLoads` loads it again on the next move.
+- `loadId` in a loader result only tells one load from the next, to reset a `CatchBoundary`. Where a part was kept, it stands beside the new `loadId`; when a part's own load began is noted on its promise (`begun`).
+- A screen that must look busy while the same content is asked for again reads `reloading` from its match (`presentation/reloadState.ts`), as the search does.
 
 ### 2. Call directly from an event handler
 
@@ -145,13 +167,14 @@ const [loadingOlder, startOlder] = useTransition();
 const loadMore = (direction: Direction) => {
   setFailed(false);
   startOlder(async () => {
+    const readAt = Date.now();
     try {
       const result = readServerFnResult(
         await fetchPage({ data: { cursor, direction, limit, keyword: null } }),
         isTimelinePageResult,
         "loadTimelinePageFn",
       );
-      setLoaded((current) => mergeTimeline(current, result.items));
+      setLoaded((current) => hold(current, readTogether(result.items, readAt)));
       setCursors((current) => ({ ...current, [direction]: result.nextCursor }));
     } catch {
       setFailed(true); // a fixed sentence and 再試行 where the page would stand
@@ -186,7 +209,7 @@ A loader-owned RSC list can reflect within-element state immediately via an item
 - In-item operations (an edit, a topic's 完了) have the leaf call the server function itself. Since the request itself doesn't change membership and the leaf survives it, its pending or optimistic state and its error display live there too (`MemoEditDialog`, which `MemoEntry` opens, and `editMemoFn`, `TopicDetail` and its `useOptimistic` 完了).
 - Operations that change membership (add / remove) have the owner (the island) call the server function. In particular, **delete must be called by the owner**: with optimistic deletion the leaf unmounts before the request settles, so the error UI placed in the leaf would be discarded. **Add is not optimistic**: the editor stays open and pending until the server has confirmed, so a failure leaves what was written in its place, and the new item joins the list with the refetch (`MemoComposerProvider`) or from the confirmed answer (`TopicsBoard`).
 
-Every operation calls `router.invalidate()` once it settles, and the optimistic list is re-based onto the refetched latest value (it reverts automatically on failure). The reference implementation is `apps/web/app/components/timeline/TimelineBoard`; the worked example below is its shape. Where the header or a draft stands outside the list's error boundary (`TopicsBoard`), the owner stands there too: the boundary drops the list when a reload fails, and what was added and what was removed must not part ways with it.
+Every operation calls `router.invalidate()` once it settles, and the optimistic list is re-based onto the refetched latest value (it reverts automatically on failure). The reference implementation is `apps/web/app/components/timeline/TimelineBoard`; the worked example below is its shape. Where the header or a draft stands outside the list's error boundary (`TopicsBoard`), the owner stands there too: the boundary drops the list when its first load fails, and what was added and what was removed must not part ways with it.
 
 **When to choose**: when a list on the page gains or loses elements there. Keeping it loader-owned forces a removal to wait on two server round trips, making it feel sluggish.
 
@@ -465,9 +488,10 @@ const runDelete = (memo: TimelineItemView) => {
         isSoftDeleteMemoResult,
         "softDeleteMemoFn",
       );
-      // Keep it out of the list across the optimistic revert and until
-      // the refetched window no longer carries it.
-      setRemoved((current) => new Set(current).add(memo.id));
+      // Keep it out of the list across the optimistic revert, and out of
+      // everything that was read before.
+      const removal = { memoId: memo.id, at: Date.now() };
+      setMade((known) => ({ ...known, removed: [...known.removed, removal] }));
       setDeleteTarget(null);
       toast("メモをゴミ箱に移動しました");
       await router.invalidate();
@@ -513,7 +537,7 @@ For any other kind-specific branch, use `extractSerializedError(failure)` in the
 
 ## Error / Not Found
 
-No screen defines an `errorComponent` or a `notFoundComponent`. `apps/web/app/router.tsx` sets the router's defaults — `RouteError` (`apps/web/app/components/ui/RouteError`) and `NotFound` (`apps/web/app/components/ui/NotFound`) — and the frame they are drawn in is decided by where the failure happens:
+No screen defines an `errorComponent` or a `notFoundComponent`. `apps/web/app/router.tsx` sets the router's defaults — `RouteError` (`apps/web/app/components/ui/RouteError`) and `NotFound` (`apps/web/app/components/ui/NotFound`) — and the frame they are drawn in is decided by where the failure happens. This is for a load with nothing on the screen yet; a reload that fails leaves the screen (see "When a reload fails").
 
 ```
 Exception source (loader / beforeLoad / a streamed fragment's promise / a render)

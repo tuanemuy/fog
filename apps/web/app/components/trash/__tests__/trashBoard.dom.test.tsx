@@ -2,9 +2,15 @@ import type {
   TrashItemView,
   TrashListView,
 } from "@repo/core/application/trash/view";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastRegion } from "@/components/__tests__/toastFrame";
@@ -89,9 +95,11 @@ const list = (
   ...overrides,
 });
 
+const drawBoard = (initial: TrashListView) => <TrashBoard initial={initial} />;
+
 async function draw(initial: TrashListView) {
   const rendered = await renderWithRouter(
-    withShell(<TrashBoard initial={initial} />),
+    withShell(arriving(initial, drawBoard).element),
     { path: "/trash" },
   );
   // The reload answers with the same list: what the test sees move, the
@@ -865,19 +873,15 @@ describe("a fresh list from the server", () => {
       deletedCount: 3,
       failedCount: 1,
     });
-    let refresh: (next: TrashListView) => void = () => {};
-    function Loaded() {
-      const [initial, setInitial] = useState(
-        list([MEMO, TOPIC], { totalCount: 4, limit: 2 }),
-      );
-      refresh = setInitial;
-      return <TrashBoard initial={initial} />;
-    }
-    const { router } = await renderWithRouter(withShell(<Loaded />), {
+    const { element, arrive } = arriving(
+      list([MEMO, TOPIC], { totalCount: 4, limit: 2 }),
+      drawBoard,
+    );
+    const { router } = await renderWithRouter(withShell(element), {
       path: "/trash",
     });
     vi.spyOn(router, "invalidate").mockImplementation(async () =>
-      refresh(list([HOMELESS], { limit: 2, retentionDays: 7 })),
+      arrive(list([HOMELESS], { limit: 2, retentionDays: 7 }), Date.now()),
     );
     press("さらに表示");
     await waitFor(() => expect(rows()).toHaveLength(4));
@@ -890,6 +894,306 @@ describe("a fresh list from the server", () => {
       "4件中3件を削除しました。残り1件は削除できませんでした。再試行",
     );
     expect(screen.getByRole("link", { name: "7日間" })).toBeTruthy();
+  });
+
+  // Reloads can meet: one that began before the change may be the last to come.
+  describe("that was read before what was done here", () => {
+    const drawLoaded = async (initial: TrashListView) => {
+      const { element, arrive } = arriving(initial, drawBoard);
+      const { router } = await renderWithRouter(withShell(element), {
+        path: "/trash",
+      });
+      vi.spyOn(router, "invalidate").mockResolvedValue();
+      return arrive;
+    };
+
+    const emptyAll = async (count: number) => {
+      press("空にする");
+      confirm(
+        await dialogOf(`ゴミ箱の${count}件を完全に削除しますか？`),
+        "完全に削除",
+      );
+      await screen.findByText("ゴミ箱は空です");
+    };
+
+    it("does not bring back what was erased or restored, nor count it", async () => {
+      mocks.hardDeleteTrashItemFn.mockResolvedValueOnce({ deleted: true });
+      mocks.restoreMemoFn.mockResolvedValueOnce({ memoId: "m1" });
+      const arrive = await drawLoaded(list(ALL));
+      press("春の展示 を完全に削除");
+      confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      press("三条の川辺で夕方の光を撮る。 を復元");
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      arrive(list(ALL));
+      expect(rows()).toHaveLength(1);
+      expect(rowOf(HOMELESS)).toBeTruthy();
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("keeps the trash empty once it was emptied", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 4,
+        failedCount: 0,
+      });
+      const arrive = await drawLoaded(list([TOPIC, IN_SET, HOMELESS]));
+      await emptyAll(3);
+      // The memo went into the trash too late for this screen to have shown it.
+      arrive(list(ALL));
+      expect(rows()).toHaveLength(0);
+      expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
+    });
+
+    it("counts nothing of a trash of several pages once it was emptied", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 6,
+        failedCount: 0,
+      });
+      const pages = () => list(ALL, { totalCount: 6, limit: 4 });
+      const arrive = await drawLoaded(pages());
+      await emptyAll(6);
+      arrive(pages());
+      expect(rows()).toHaveLength(0);
+      expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
+      expect(button("空にする").disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+    });
+
+    it("leaves out a next page that was asked for before the emptying", async () => {
+      const next = deferred();
+      mocks.listTrashFn.mockReturnValueOnce(next.promise);
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 4,
+        failedCount: 0,
+      });
+      await drawLoaded(list([MEMO, TOPIC], { totalCount: 4, limit: 2 }));
+      press("さらに表示");
+      // The clock has to move for the emptying to be the later of the two.
+      await new Promise((done) => setTimeout(done, 5));
+      await emptyAll(4);
+      await act(async () =>
+        next.resolve(
+          list([IN_SET, HOMELESS], { page: 2, totalCount: 4, limit: 2 }),
+        ),
+      );
+      expect(rows()).toHaveLength(0);
+      expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
+    });
+
+    it("lets in what a load that began after the emptying brings", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 3,
+        failedCount: 0,
+      });
+      const arrive = await drawLoaded(list([TOPIC, IN_SET, HOMELESS]));
+      await emptyAll(3);
+      arrive(list([{ ...MEMO, trashedAt: NOW }]), Date.now());
+      expect(rows()).toHaveLength(1);
+      expect(rowOf(MEMO)).toBeTruthy();
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("keeps the count of what an emptying left", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 3,
+        failedCount: 1,
+      });
+      const arrive = await drawLoaded(list(ALL));
+      press("空にする");
+      confirm(
+        await dialogOf("ゴミ箱の4件を完全に削除しますか？"),
+        "完全に削除",
+      );
+      await waitFor(() => expect(heading().textContent).toBe("残り 1件"));
+      arrive(list(ALL));
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("keeps that count when a row it had taken turns out to be gone", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 3,
+        failedCount: 1,
+      });
+      mocks.restoreMemoFn.mockRejectedValueOnce(notFound("MEMO_NOT_FOUND"));
+      await drawLoaded(list(ALL));
+      press("空にする");
+      confirm(
+        await dialogOf("ゴミ箱の4件を完全に削除しますか？"),
+        "完全に削除",
+      );
+      await waitFor(() => expect(heading().textContent).toBe("残り 1件"));
+      press("三条の川辺で夕方の光を撮る。 を復元");
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    /** Empties the trash as it was drawn, of `count`, for `answer`. */
+    const emptyPartly = async (
+      count: number,
+      answer: { deletedCount: number; failedCount: number },
+    ) => {
+      mocks.emptyTrashFn.mockResolvedValueOnce(answer);
+      press("空にする");
+      confirm(
+        await dialogOf(`ゴミ箱の${count}件を完全に削除しますか？`),
+        "完全に削除",
+      );
+      await waitFor(() =>
+        expect(heading().textContent).toBe(`残り ${answer.failedCount}件`),
+      );
+    };
+
+    it("is empty once the last row turns out to be gone, after an emptying that took nothing", async () => {
+      mocks.restoreMemoFn.mockRejectedValueOnce(notFound("MEMO_NOT_FOUND"));
+      await drawLoaded(list([MEMO]));
+      await emptyPartly(1, { deletedCount: 0, failedCount: 1 });
+      press("三条の川辺で夕方の光を撮る。 を復元");
+      expect(await screen.findByText("ゴミ箱は空です")).toBeTruthy();
+      expect(button("空にする").disabled).toBe(true);
+    });
+
+    // What is left may be one this list never had.
+    it("does not say it is empty when an emptying may have taken the last row, and reads on", async () => {
+      mocks.restoreMemoFn.mockRejectedValueOnce(notFound("MEMO_NOT_FOUND"));
+      await drawLoaded(list([MEMO]));
+      await emptyPartly(1, { deletedCount: 1, failedCount: 1 });
+      press("三条の川辺で夕方の光を撮る。 を復元");
+      await waitFor(() => expect(rows()).toHaveLength(0));
+      expect(screen.queryByText("ゴミ箱は空です")).toBeNull();
+      press("空にする");
+      confirm(
+        await dialogOf("ゴミ箱の1件を完全に削除しますか？"),
+        "キャンセル",
+      );
+      mocks.listTrashFn.mockImplementation(async () => list([HOMELESS]));
+      press("さらに表示");
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(rowOf(HOMELESS)).toBeTruthy();
+    });
+
+    it("counts out the topic that came back with a document", async () => {
+      mocks.restoreDocumentFn.mockResolvedValueOnce({
+        result: "restored",
+        documentId: "d1",
+        restoredTopicId: "t1",
+      });
+      await drawLoaded(list(ALL));
+      await emptyPartly(4, { deletedCount: 1, failedCount: 3 });
+      press("展示の記録 を復元");
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("offers no more of a trash that is all listed, before the reload has come", async () => {
+      mocks.restoreMemoFn.mockResolvedValueOnce({ memoId: "m1" });
+      await drawLoaded(list(ALL));
+      press("三条の川辺で夕方の光を撮る。 を復元");
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+    });
+
+    it("asks with as many as it says are left, though it lists fewer", async () => {
+      await drawLoaded(list([MEMO]));
+      await emptyPartly(1, { deletedCount: 1, failedCount: 2 });
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の2件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("does not say there is none while rows are left", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 3,
+        failedCount: 1,
+      });
+      mocks.hardDeleteTrashItemFn.mockResolvedValueOnce({ deleted: true });
+      await drawLoaded(list(ALL));
+      press("空にする");
+      confirm(
+        await dialogOf("ゴミ箱の4件を完全に削除しますか？"),
+        "完全に削除",
+      );
+      await waitFor(() => expect(heading().textContent).toBe("残り 1件"));
+      press("春の展示 を完全に削除");
+      confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("keeps the server's count where the pages have moved and one is missing", async () => {
+      mocks.listTrashFn.mockResolvedValueOnce(
+        list([TOPIC, HOMELESS], { page: 2, totalCount: 4, limit: 2 }),
+      );
+      await drawLoaded(list([MEMO, TOPIC], { totalCount: 4, limit: 2 }));
+      press("さらに表示");
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の4件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("does not add a next page of the list before to one read since", async () => {
+      const next = deferred();
+      mocks.listTrashFn.mockReturnValueOnce(next.promise);
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 3,
+        failedCount: 1,
+      });
+      const arrive = await drawLoaded(
+        list([MEMO, TOPIC], { totalCount: 4, limit: 2 }),
+      );
+      press("さらに表示");
+      press("空にする");
+      confirm(
+        await dialogOf("ゴミ箱の4件を完全に削除しますか？"),
+        "完全に削除",
+      );
+      await waitFor(() => expect(heading().textContent).toBe("残り 1件"));
+      arrive(list([MEMO], { limit: 2 }), Date.now());
+      await act(async () =>
+        next.resolve(
+          list([IN_SET, HOMELESS], { page: 2, totalCount: 4, limit: 2 }),
+        ),
+      );
+      expect(rows()).toHaveLength(1);
+      expect(screen.queryByText("読み込み中…")).toBeNull();
+    });
+
+    it("does not count what was erased on a page it does not bring", async () => {
+      mocks.listTrashFn.mockResolvedValueOnce(
+        list([IN_SET, HOMELESS], { page: 2, totalCount: 4, limit: 2 }),
+      );
+      mocks.hardDeleteTrashItemFn.mockResolvedValueOnce({ deleted: true });
+      const page = () => list([MEMO, TOPIC], { totalCount: 4, limit: 2 });
+      const arrive = await drawLoaded(page());
+      press("さらに表示");
+      await waitFor(() => expect(rows()).toHaveLength(4));
+      press("印刷の見積もり を完全に削除");
+      confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      arrive(page());
+      expect(rows()).toHaveLength(2);
+      press("空にする");
+      const dialog = await dialogOf("ゴミ箱の3件を完全に削除しますか？");
+      confirm(dialog, "キャンセル");
+      // One that began after it has not counted it either.
+      arrive(list([MEMO, TOPIC], { totalCount: 3, limit: 2 }), Date.now());
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の3件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("lets in what was deleted again after it was restored here", async () => {
+      mocks.restoreMemoFn.mockResolvedValueOnce({ memoId: "m1" });
+      const arrive = await drawLoaded(list(ALL));
+      press("三条の川辺で夕方の光を撮る。 を復元");
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      arrive(list([{ ...MEMO, trashedAt: NOW }, TOPIC, IN_SET, HOMELESS]));
+      expect(rows()).toHaveLength(4);
+      expect(rowOf(MEMO)).toBeTruthy();
+    });
   });
 });
 
@@ -911,6 +1215,64 @@ describe("さらに表示", () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
     expect(screen.queryByText("読み込み中…")).toBeNull();
     expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+  });
+
+  /** A server that pages through `trash` as it is when it is asked. */
+  const paging = (trash: () => TrashItemView[]) =>
+    mocks.listTrashFn.mockImplementation(async ({ data }) => {
+      const { page, limit } = data as { page: number; limit: number };
+      return list(trash().slice((page - 1) * limit, page * limit), {
+        page,
+        limit,
+        totalCount: trash().length,
+      });
+    });
+
+  // The reload after the change has not come: the rows are from before it.
+  it("leaves out none when rows of the first page have gone since", async () => {
+    let trash = ALL;
+    paging(() => trash);
+    mocks.restoreMemoFn.mockImplementationOnce(async () => {
+      trash = [TOPIC, IN_SET, HOMELESS];
+      return { memoId: "m1" };
+    });
+    await draw(first());
+    press("三条の川辺で夕方の光を撮る。 を復元");
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    press("さらに表示");
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    for (const item of trash) expect(rowOf(item)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+    press("空にする");
+    expect(await dialogOf("ゴミ箱の3件を完全に削除しますか？")).toBeTruthy();
+  });
+
+  it("leaves out none when a row goes while the next page is on its way", async () => {
+    let trash = ALL;
+    paging(() => trash);
+    const slow = deferred();
+    mocks.listTrashFn.mockReturnValueOnce(slow.promise);
+    mocks.restoreMemoFn.mockImplementationOnce(async () => {
+      trash = [TOPIC, IN_SET, HOMELESS];
+      return { memoId: "m1" };
+    });
+    await draw(first());
+    press("さらに表示");
+    await new Promise((done) => setTimeout(done, 5));
+    press("三条の川辺で夕方の光を撮る。 を復元");
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    // Counted from after the memo had gone: the third of four is not in it.
+    slow.resolve(list([HOMELESS], { page: 2, totalCount: 3, limit: 2 }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    for (const item of trash) expect(rowOf(item)).toBeTruthy();
+  });
+
+  it("still offers the rest once as many have gone as did not fit", async () => {
+    mocks.restoreMemoFn.mockResolvedValueOnce({ memoId: "m1" });
+    await draw(list([MEMO, TOPIC], { totalCount: 3, limit: 2 }));
+    press("三条の川辺で夕方の光を撮る。 を復元");
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(button("さらに表示")).toBeTruthy();
   });
 
   it("offers 再試行 in the button's place, with the rows kept", async () => {

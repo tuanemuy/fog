@@ -10,6 +10,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -152,15 +153,21 @@ export type SearchLoadProps = Readonly<{
   keyword: string | undefined;
   /** Tells one load from the next, so that every load starts from its skeleton. */
   loadId: string;
+  /** The same search is being made again: these results may come back. */
+  reloading?: boolean;
   onFail?: () => void;
   /** What the load streams in: `SearchFeed`. */
   children: ReactNode;
 }>;
 
-/** One load of the results: waiting, failed, or there. */
+/**
+ * One load of the results: waiting, failed, or there. While the same search is
+ * made again they are only hidden, and are shown again if it fails.
+ */
 export function SearchLoad({
   keyword,
   loadId,
+  reloading = false,
   onFail,
   children,
 }: SearchLoadProps) {
@@ -174,17 +181,28 @@ export function SearchLoad({
       place?.current?.focus({ preventScroll: true });
     }
   }, [loadId, place]);
+  const results = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (reloading && results.current?.contains(document.activeElement)) {
+      place?.current?.focus({ preventScroll: true });
+    }
+  }, [reloading, place]);
   return (
-    <CatchBoundary
-      key={loadId}
-      getResetKey={() => loadId}
-      errorComponent={SearchFailed}
-      onCatch={() => onFail?.()}
-    >
-      <Suspense fallback={<SearchWaiting keyword={keyword} />}>
-        {children}
-      </Suspense>
-    </CatchBoundary>
+    <>
+      {reloading ? <SearchWaiting keyword={keyword} /> : null}
+      <div ref={results} hidden={reloading}>
+        <CatchBoundary
+          key={loadId}
+          getResetKey={() => loadId}
+          errorComponent={SearchFailed}
+          onCatch={() => onFail?.()}
+        >
+          <Suspense fallback={<SearchWaiting keyword={keyword} />}>
+            {children}
+          </Suspense>
+        </CatchBoundary>
+      </div>
+    </>
   );
 }
 
@@ -334,7 +352,7 @@ export function SearchWaiting({
 function SearchFailed() {
   const router = useRouter();
   return (
-    <div role="alert">
+    <div role="alert" data-load-failed="">
       <ResultCard
         title="検索できませんでした"
         description="通信環境を確認してください。"

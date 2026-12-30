@@ -2,6 +2,7 @@
 
 import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode, Ref } from "react";
+import { ReloadNotice } from "@/components/layout/ReloadNotice";
 import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import type { FileRouteTypes } from "@/routeTree.gen";
@@ -29,7 +30,8 @@ export const UNDECLARED_HEADER: PageHeaderDeclaration = {
 };
 
 /**
- * The row itself, which stays at the top while the screen scrolls under it. Its
+ * The row itself, which stays at the top while the screen scrolls under it, and
+ * under it what the shell has to say of the whole screen (`ReloadNotice`). Its
  * last step on a wide screen is a margin, so that it does not paint over a
  * body that starts within it.
  */
@@ -39,6 +41,7 @@ export function HeaderBar({ children }: Readonly<{ children: ReactNode }>) {
       <div className="flex min-h-action items-center justify-between gap-sm">
         {children}
       </div>
+      <ReloadNotice />
     </header>
   );
 }

@@ -1,8 +1,8 @@
 import type { TopicWithDocumentsView } from "@repo/core/application/knowledge/view";
 
 /**
- * Something the server has confirmed on this visit to P-06. `at` is when the
- * answer arrived, by the browser's clock.
+ * Something the server has confirmed on P-06 since the page was loaded. `at` is
+ * when the answer arrived, by the browser's clock.
  */
 export type TopicChange =
   | Readonly<{
@@ -19,7 +19,8 @@ export type TopicChange =
  * here. For a topic in both, the higher `version` wins.
  *
  * Only the order outlives the load: a topic created here stays at the top,
- * where its author is looking for it, until the screen is left.
+ * where its author is looking for it, for as long as the record of it is given
+ * (`TopicsBoard` lets it go once the screen was left and the list has read it).
  */
 export function withChanges(
   listed: readonly TopicWithDocumentsView[],

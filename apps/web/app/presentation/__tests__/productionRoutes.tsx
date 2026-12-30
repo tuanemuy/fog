@@ -5,19 +5,30 @@ import { vi } from "vitest";
 import { getRouter } from "@/router";
 
 // The mocks below reach only what is imported after this file: a test takes
-// the app's modules through it and imports none of its own.
+// the app's modules through it, or with an `await import` of its own.
 
-/** The screens whose server function is told from the others. */
-export type Feed = "Timeline" | "Topics" | "Search" | "Trash";
+/** What a screen's server function streams, by the name it answers with. */
+export type Feed = string;
 
 const server = vi.hoisted(() => {
   // The screens' freshness and the router's logging are production's.
   vi.stubEnv("DEV", false);
   return {
     checkSession: (): Promise<unknown> => Promise.resolve(),
+    loadShell: (): Promise<unknown> => Promise.resolve(),
+    /** What `/ai-clients/authorize` is asked to allow. */
+    readRequest: (): Promise<unknown> => Promise.resolve(),
+    /** 「メモを編集」 over another screen: what it opens on, and its save. */
+    loadMemo: (): Promise<unknown> => Promise.resolve(),
+    saveMemo: (): Promise<unknown> => Promise.resolve(),
+    /** The change a test makes on a screen, with whatever it was given. */
+    change: (_input: { data?: unknown }): Promise<unknown> => Promise.resolve(),
     answer: (_feed: Feed): Promise<unknown> => Promise.resolve(),
   };
 });
+
+/** How the server answers, until the next `serve`. */
+export const answers = server;
 
 const config: AppConfig = {
   appUrl: "https://fog.test",
@@ -35,11 +46,13 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
     const builder = {
       middleware: () => builder,
       inputValidator: () => builder,
-      // A screen's function is known by the feed it renders; the one without
+      // A screen's function is known by what it streams first; the one without
       // any that these screens call is the root's, for the config.
       handler: (run: unknown) => async () => {
-        const feed = /(Timeline|Topics|Search|Trash)Feed/.exec(`${run}`)?.[1];
-        return feed === undefined ? { config } : server.answer(feed as Feed);
+        const feed = /(\w+): (?:\(0, *)?\w*\.?renderServerComponent/.exec(
+          `${run}`,
+        )?.[1];
+        return feed === undefined ? { config } : server.answer(feed);
       },
     };
     return builder;
@@ -51,7 +64,19 @@ vi.mock("@/presentation/authState", () => ({
 }));
 
 vi.mock("@/components/layout/shellData", () => ({
-  loadShellFn: async () => ({ account: null, today: "2026-06-18" }),
+  loadShellFn: () => server.loadShell(),
+}));
+
+vi.mock("@/components/timeline/actions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/timeline/actions")>()),
+  loadMemoToEditFn: () => server.loadMemo(),
+  editMemoFn: () => server.saveMemo(),
+  softDeleteMemoFn: (input: { data?: unknown }) => server.change(input),
+}));
+
+vi.mock("@/components/aiClients/actions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/aiClients/actions")>()),
+  readAuthorizationRequestFn: () => server.readRequest(),
 }));
 
 const signedIn = async () => ({ authenticated: true });
@@ -59,6 +84,12 @@ const signedIn = async () => ({ authenticated: true });
 /** Starts a test signed in, with `answer` for what the screens load. */
 export function serve(answer: (feed: Feed) => Promise<unknown>) {
   server.checkSession = signedIn;
+  server.loadShell = async () => ({ account: null, today: "2026-06-18" });
+  server.readRequest = async () => ({
+    ok: true,
+    clientName: "Claude",
+    email: "a@example.com",
+  });
   server.answer = answer;
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   // jsdom has none, and the router scrolls the shell's frame.

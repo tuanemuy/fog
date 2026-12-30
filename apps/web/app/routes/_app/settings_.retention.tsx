@@ -6,10 +6,11 @@ import {
   SettingsPending,
   SettingsScreen,
 } from "@/components/settings/SettingsScreen";
-import { Deferred } from "@/components/ui/Deferred";
+import { Loaded } from "@/components/ui/Loaded";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
+import { begun } from "@/presentation/madeHere";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 
 const renderRetention = createServerFn({ method: "GET" })
@@ -30,8 +31,9 @@ export const Route = createFileRoute("/_app/settings_/retention")({
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
   loader: async () => {
+    const at = Date.now();
     const { Retention } = await renderRetention();
-    return { Retention };
+    return { Retention: begun(Retention, at) };
   },
   head: ({ match }) =>
     routeHead(match, {
@@ -47,7 +49,7 @@ function RetentionPage() {
   return (
     <SettingsScreen>
       <Suspense fallback={<SkeletonCards even />}>
-        <Deferred promise={Retention} />
+        <Loaded promise={Retention} />
       </Suspense>
     </SettingsScreen>
   );

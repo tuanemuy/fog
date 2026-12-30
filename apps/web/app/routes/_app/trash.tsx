@@ -7,9 +7,10 @@ import {
   KnowledgeSkeleton,
 } from "@/components/knowledge/KnowledgeBody";
 import { RetentionRail } from "@/components/trash/RetentionRail";
-import { Deferred } from "@/components/ui/Deferred";
+import { Loaded } from "@/components/ui/Loaded";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
+import { begun } from "@/presentation/madeHere";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 
 const renderTrash = createServerFn({ method: "GET" })
@@ -28,8 +29,9 @@ export const Route = createFileRoute("/_app/trash")({
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
   loader: async () => {
+    const at = Date.now();
     const { Trash } = await renderTrash();
-    return { Trash };
+    return { Trash: begun(Trash, at) };
   },
   head: ({ match }) =>
     routeHead(match, { title: "ゴミ箱 — fog", path: "/trash" }),
@@ -42,7 +44,7 @@ function TrashPage() {
   return (
     <Suspense fallback={<TrashPending />}>
       <KnowledgeBody>
-        <Deferred promise={Trash} />
+        <Loaded promise={Trash} />
       </KnowledgeBody>
     </Suspense>
   );

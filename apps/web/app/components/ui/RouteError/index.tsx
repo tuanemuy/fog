@@ -13,7 +13,8 @@ import { ResultCard } from "@/components/ui/ResultCard";
  * The route error and the failed load of a streamed fragment:
  * 「読み込めませんでした」 and 「再試行」, drawn where the screen was. The
  * router's default error component; `AuthFrameRouteError` puts it in the auth
- * frame.
+ * frame. A screen that is there keeps its place when a reload of it fails, and
+ * the frame says so instead (`ReloadNotice`).
  *
  * The sentence is the screen's: nothing of the error — a message a layer wrote, a
  * value that came off the wire — reaches the page. Logging is the router's
@@ -45,7 +46,7 @@ export function RouteError({
   return (
     <>
       {header}
-      <div role="alert">
+      <div role="alert" data-load-failed="">
         <ResultCard
           title={title}
           description="通信環境を確認してください。"

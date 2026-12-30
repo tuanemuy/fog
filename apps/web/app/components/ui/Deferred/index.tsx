@@ -16,7 +16,7 @@ import { type ReactNode, type Usable, use, useDeferredValue } from "react";
  * instead of dropping the boundary back to its fallback. Router state
  * updates arrive through an external store and cannot ride a transition,
  * so this is what keeps the list on screen until the refetched one replaces
- * it.
+ * it. A replacement that cannot be read never gets here (`withKeptScreens`).
  *
  * This is the per-fragment streaming mechanism. For whole-route navigation
  * pending UI, use the router's `defaultPendingComponent` instead.

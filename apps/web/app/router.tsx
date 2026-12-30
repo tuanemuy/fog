@@ -6,6 +6,7 @@ import { RouteError } from "./components/ui/RouteError";
 import { RoutePendingFallback } from "./components/ui/RoutePendingFallback";
 import { reportRouteError } from "./presentation/errorDisplay";
 import { withoutFailedLoads } from "./presentation/failedLoads";
+import { withKeptScreens } from "./presentation/keptScreens";
 import { withPendingScreensWaiting } from "./presentation/pendingScreen";
 import { withoutPreloadWhileLoading } from "./presentation/preload";
 import { routeTree } from "./routeTree.gen";
@@ -37,7 +38,7 @@ export function getRouter() {
     defaultPendingMinMs: 300,
   });
   return withoutPreloadWhileLoading(
-    withoutFailedLoads(withPendingScreensWaiting(router)),
+    withoutFailedLoads(withKeptScreens(withPendingScreensWaiting(router))),
   );
 }
 

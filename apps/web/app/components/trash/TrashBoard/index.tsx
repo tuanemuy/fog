@@ -11,10 +11,12 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { useLoadedAt } from "@/components/ui/Loaded";
 import { LoadMore } from "@/components/ui/LoadMore";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
 import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
   emptyTrashFn,
@@ -24,6 +26,13 @@ import {
   restoreMemoFn,
   restoreTopicFn,
 } from "../actions";
+import {
+  currentTrash,
+  isBehind,
+  keyOf,
+  type TrashChange,
+  type TrashPage,
+} from "../changes";
 import {
   type RestoreDestination,
   RestoreDestinationSheet,
@@ -40,6 +49,10 @@ import {
 import { TrashRow, titleOf } from "../TrashRow";
 
 type DocumentItem = Extract<TrashItemView, { kind: "document" }>;
+
+const MADE: MadeHere<readonly TrashChange[]> = { initial: [] };
+
+type Pages = readonly [TrashPage, ...TrashPage[]];
 
 type Failure = Readonly<{ message: ReactNode; retry: () => void }>;
 
@@ -66,9 +79,6 @@ const WHAT_FAILED = {
 const RESTORED = "元の位置に復元しました";
 const COPIES_STAY = "botとの会話に残っている本文のコピーは削除されません。";
 const FOREVER = `履歴も含めて完全に削除します。元に戻せません。${COPIES_STAY}`;
-
-const keyOf = (item: Readonly<{ kind: string; id: string }>) =>
-  `${item.kind}:${item.id}`;
 
 /** The topic whose set the item is of: deleted together, brought back together. */
 function setOf(item: TrashItemView): string | null {
@@ -112,18 +122,23 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const empty = useServerFn(emptyTrashFn);
   const listMore = useServerFn(listTrashFn);
 
-  const [extra, setExtra] = useState<readonly TrashItemView[]>([]);
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const [page, setPage] = useState(initial.page);
-  const [totalCount, setTotalCount] = useState(initial.totalCount);
+  const loadedAt = useLoadedAt();
+  // Laid over every page that was asked for before the change.
+  const [changes, setChanges] = useMadeHere(MADE);
+  // Every page, once more than the loader's own was read here.
+  const [read, setRead] = useState<Pages | null>(null);
   // `router.invalidate()` hands in a fresh page: the local view re-bases on it.
   const [seed, setSeed] = useState(initial);
+  // The first page the next ones follow on.
+  const base = useRef(initial);
+  const latest = useRef(changes);
+  useEffect(() => {
+    base.current = initial;
+    latest.current = changes;
+  }, [initial, changes]);
   if (seed !== initial) {
     setSeed(initial);
-    setExtra([]);
-    setRemoved(new Set());
-    setPage(initial.page);
-    setTotalCount(initial.totalCount);
+    setRead(null);
   }
   // Row key → what is in flight on it, and what failed on it.
   const [busy, setBusy] = useState<ReadonlyMap<string, RowAction>>(new Map());
@@ -137,41 +152,61 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const section = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
-  const items = [
-    ...new Map(
-      [...initial.items, ...extra].map((item) => [keyOf(item), item] as const),
-    ).values(),
-  ].filter((item) => !removed.has(keyOf(item)));
+  const pages = read ?? ([{ list: initial, loadedAt }] as const);
+  const last = pages.at(-1) ?? pages[0];
+  const { page } = last.list;
+  const { items, totalCount } = currentTrash(pages, changes);
+  // The next page is counted from the start of the trash as it is now, so what
+  // has left since these were read would be missing between them.
+  const behind = pages.some((one) => isBehind(one, changes));
+  const hasMore =
+    items.length < totalCount &&
+    (behind || page * initial.limit < last.list.totalCount);
 
   // The control that was pressed goes away with its row; the focus it leaves
   // behind goes to the list rather than to the top of the page.
   const acted = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the row goes with `changes`.
   useEffect(() => {
     if (dialog !== null) acted.current = true;
-    else if (
-      (acted.current || removed.size > 0) &&
-      document.activeElement === document.body
-    ) {
+    else if (acted.current && document.activeElement === document.body) {
       section.current?.focus({ preventScroll: true });
     }
-  }, [dialog, removed]);
+  }, [dialog, changes]);
 
   const settle = () => router.invalidate();
 
   /** For the retries above the list, which leave with what they stood in. */
   const focusList = () => section.current?.focus({ preventScroll: true });
 
-  const drop = (keys: readonly string[]) => {
-    const gone = new Set(keys);
-    setRemoved((current) => new Set([...current, ...gone]));
-    setTotalCount((n) => Math.max(0, n - gone.size));
+  /** Takes out what left with `item`, which may have more than is listed. */
+  const drop = (
+    item: TrashItemView,
+    keys: readonly string[],
+    foundGone = false,
+  ) => {
+    const known = new Map(items.map((row) => [keyOf(row), row.trashedAt]));
+    const trashedAt = new Map(
+      keys.map((key) => [key, (known.get(key) ?? item.trashedAt).getTime()]),
+    );
+    // A topic that is brought back or erased is one the answer is about.
+    const confirmed = new Set(
+      foundGone
+        ? []
+        : keys.filter((key) => key === keyOf(item) || key.startsWith("topic:")),
+    );
+    acted.current = true;
+    setChanges((done) => [
+      ...done,
+      { kind: "removed", at: Date.now(), trashedAt, confirmed },
+    ]);
     // The counts it told are no longer the list's.
     setNotice(null);
   };
 
   // The answer is the same for a restored item and an erased one.
   const vanished = (item: TrashItemView) => {
-    drop([keyOf(item)]);
+    drop(item, [keyOf(item)], true);
     setNotice({
       message: "項目は別の画面で復元されたか、完全に削除されました。",
       retry: () => {
@@ -199,7 +234,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
     try {
       const gone = await run();
       if (gone.length === 0) return;
-      drop(gone);
+      drop(item, gone);
       toast(success);
       void settle();
     } catch (error) {
@@ -302,7 +337,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
       const gone = await requestDocument(item, { destination });
       if (gone.length === 0) return;
       setDialog(null);
-      drop(gone);
+      drop(item, gone);
       toast("復元しました");
       void settle();
     } catch (error) {
@@ -338,9 +373,16 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
         isEmptyTrashResult,
         "emptyTrashFn",
       );
-      setTotalCount(failedCount);
+      setChanges((done) => [
+        ...done,
+        {
+          kind: "emptied",
+          at: Date.now(),
+          deleted: deletedCount,
+          left: failedCount,
+        },
+      ]);
       if (failedCount === 0) {
-        setRemoved(new Set(items.map(keyOf)));
         toast("ゴミ箱を空にしました");
       } else {
         if (deletedCount > 0) toast(`${deletedCount}件を完全に削除しました`);
@@ -374,15 +416,31 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
 
   const loadMore = async () => {
     setMore("loading");
-    try {
-      const next = readServerFnResult(
-        await listMore({ data: { page: page + 1, limit: initial.limit } }),
+    const load = async (page: number): Promise<TrashPage> => {
+      const loadedAt = Date.now();
+      const list = readServerFnResult(
+        await listMore({ data: { page, limit: initial.limit } }),
         isTrashList,
         "listTrashFn",
       );
-      setExtra((current) => [...current, ...next.items]);
-      setPage(next.page);
-      setTotalCount(next.totalCount);
+      return { list, loadedAt };
+    };
+    try {
+      let next: Pages;
+      let seen: readonly TrashChange[];
+      do {
+        seen = latest.current;
+        next = pages.some((one) => isBehind(one, latest.current))
+          ? await Promise.all([
+              load(1),
+              ...Array.from({ length: page }, (_, index) => load(index + 2)),
+            ])
+          : [...pages, await load(page + 1)];
+        // The list was read anew meanwhile: this is not what follows on it.
+        if (base.current !== initial) break;
+        // Something left while it was read: once more, from the start.
+      } while (latest.current !== seen);
+      if (base.current === initial) setRead(next);
       setMore("idle");
     } catch {
       setMore("failed");
@@ -468,11 +526,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
           </ul>
           <LoadMore
             list={list}
-            status={
-              more === "idle" && page * initial.limit >= totalCount
-                ? "done"
-                : more
-            }
+            status={more === "idle" && !hasMore ? "done" : more}
             disabled={emptying}
             onLoad={() => void loadMore()}
           />
