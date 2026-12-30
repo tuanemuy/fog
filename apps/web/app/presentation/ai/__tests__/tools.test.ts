@@ -23,10 +23,10 @@ const SPEC_TOOLS = [
 
 /** The only usecase modules the AI presentation may import (PH-07 §2.1). */
 const ALLOWED_USECASE_MODULES = new Set([
-  "@repo/core/application/ai/description",
   "@repo/core/application/ai/executeAiOperation",
   "@repo/core/application/ai/guidance",
   "@repo/core/application/ai/inputSchema",
+  "@repo/core/application/ai/toolDefinition",
   "@repo/core/application/identity/authorizeAiClient",
   "@repo/core/application/identity/consumeAuthorizationCode",
   "@repo/core/application/identity/actorDto",
