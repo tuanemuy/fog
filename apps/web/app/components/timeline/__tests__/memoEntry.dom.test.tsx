@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type {
   EditMemoView,
   TimelineItemView,
 } from "@repo/core/application/memo/view";
 import {
   act,
+  createEvent,
   fireEvent,
   screen,
   waitFor,
@@ -44,6 +48,7 @@ vi.mock("@/components/timeline/actions", () => ({
 
 afterEach(() => {
   vi.clearAllMocks();
+  window.getSelection()?.removeAllRanges();
 });
 
 function memo(body: string, postedAt: Date): TimelineItemView {
@@ -459,5 +464,267 @@ describe("MemoEntry edit", () => {
     expect(screen.getByText("original body")).toBeTruthy();
     expect(startEditing().textarea.value).toBe("original body");
     expect(mocks.editMemoFn).not.toHaveBeenCalled();
+  });
+});
+
+const INDEX_CSS = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), "../../../styles/index.css"),
+  "utf8",
+);
+
+/** The selector `index.css` writes `declaration` under. */
+function selectorOf(declaration: string): string {
+  const found = [
+    ...INDEX_CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(
+      /([^{};]+)\{([^{}]*)\}/g,
+    ),
+  ].filter(([, , declarations]) => declarations.includes(declaration));
+  expect(found, declaration).toHaveLength(1);
+  return found[0][1].trim();
+}
+
+describe("MemoEntry body", () => {
+  const item = {
+    ...memo(
+      "# 京都\n\n[**地図**](https://example.com/map)を見ながら歩く",
+      new Date("2026-01-01T14:05:00Z"),
+    ),
+    sourceDocuments: [
+      { documentId: "d1", title: "設計メモ", isTrashed: false },
+      { documentId: "d2", title: "古い設計", isTrashed: true },
+    ],
+  };
+  const text = () => screen.getByText(/を見ながら歩く/);
+  const press = (element: Element) => {
+    fireEvent.pointerDown(element);
+    fireEvent.pointerUp(element);
+    return fireEvent.click(element);
+  };
+  /** A click `ms` after now: a screen reader's comes with no press before it. */
+  const clickLater = (element: Element, ms: number) => {
+    const click = createEvent.click(element);
+    const at = click.timeStamp + ms;
+    Object.defineProperty(click, "timeStamp", { value: at });
+    fireEvent(element, click);
+  };
+  const textIn = (element: Element) => element.firstChild as Text;
+
+  it("opens the edit on a press anywhere in it", async () => {
+    await draw({ memo: item });
+    press(text());
+    expect(editor()?.value).toBe(item.body);
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(dialog()).toBeNull();
+    press(screen.getByRole("heading", { name: "京都" }));
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("leaves a link to go where it points, pressed on the words inside it too", async () => {
+    await draw({ memo: item });
+    const link = screen.getByRole("link", { name: "地図" });
+    // `true`: nobody called `preventDefault`, so the browser follows it.
+    expect(press(link)).toBe(true);
+    expect(press(screen.getByText("地図"))).toBe(true);
+    expect(dialog()).toBeNull();
+  });
+
+  it("does not open over a selection just made, nor on the press that lets one go", async () => {
+    await draw({ memo: item });
+    const selection = window.getSelection() as Selection;
+    fireEvent.pointerDown(text());
+    selection.selectAllChildren(text());
+    fireEvent.pointerUp(text());
+    fireEvent.click(text());
+    expect(dialog()).toBeNull();
+    expect(selection.isCollapsed).toBe(false);
+
+    fireEvent.pointerDown(text());
+    selection.removeAllRanges();
+    fireEvent.pointerUp(text());
+    fireEvent.click(text());
+    expect(dialog()).toBeNull();
+
+    press(text());
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("takes a click that comes a little after its press for that press's", async () => {
+    await draw({ memo: item });
+    const selection = window.getSelection() as Selection;
+    selection.selectAllChildren(text());
+    fireEvent.pointerDown(text());
+    selection.removeAllRanges();
+    fireEvent.pointerUp(text());
+    clickLater(text(), 350);
+    expect(dialog()).toBeNull();
+  });
+
+  it.each<[string, () => void]>([
+    [
+      "is dragged out of it",
+      () => {
+        fireEvent.pointerDown(text());
+        fireEvent.pointerUp(document.body);
+      },
+    ],
+    [
+      "is dragged out of it, and another into it",
+      () => {
+        fireEvent.pointerDown(text());
+        fireEvent.pointerUp(document.body);
+        fireEvent.pointerDown(document.body);
+        fireEvent.pointerUp(text());
+      },
+    ],
+    [
+      "is a long one",
+      () => {
+        fireEvent.pointerDown(text());
+        fireEvent.contextMenu(text());
+        fireEvent.pointerUp(text());
+      },
+    ],
+    [
+      "is of the right button",
+      () => {
+        fireEvent.pointerDown(text(), { button: 2 });
+        fireEvent.pointerUp(text(), { button: 2 });
+      },
+    ],
+  ])(
+    "opens on a click with no press of its own after a press on a selection that %s",
+    async (_, pressWithoutClick) => {
+      await draw({ memo: item });
+      window.getSelection()?.selectAllChildren(text());
+      pressWithoutClick();
+      window.getSelection()?.removeAllRanges();
+      clickLater(text(), 1000);
+      expect(dialog()).not.toBeNull();
+    },
+  );
+
+  // The first click closed what was drawn over the body, such as the menu.
+  it("does not open on the rest of a double click that began over it", async () => {
+    await draw({ memo: item });
+    fireEvent.click(text(), { detail: 2 });
+    expect(dialog()).toBeNull();
+    fireEvent.click(text(), { detail: 1 });
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("stays open through the rest of the double click that opened it", async () => {
+    await draw({ memo: item });
+    press(text());
+    for (const name of ["キャンセル", "保存"]) {
+      const button = screen.getByRole("button", { name });
+      // `false`: the press neither takes the focus nor submits the form.
+      expect(fireEvent.mouseDown(button, { detail: 2 })).toBe(false);
+      expect(fireEvent.click(button, { detail: 2 })).toBe(false);
+    }
+    expect(dialog()).not.toBeNull();
+    expect(mocks.editMemoFn).not.toHaveBeenCalled();
+  });
+
+  it("answers a double click of its own", async () => {
+    await draw({ memo: item });
+    press(text());
+    const cancel = screen.getByRole("button", { name: "キャンセル" });
+    expect(fireEvent.mouseDown(cancel, { detail: 1 })).toBe(true);
+    expect(fireEvent.mouseDown(cancel, { detail: 2 })).toBe(true);
+    fireEvent.click(cancel, { detail: 2 });
+    expect(dialog()).toBeNull();
+  });
+
+  it("opens whatever is selected outside it", async () => {
+    await draw({ memo: item });
+    window.getSelection()?.selectAllChildren(screen.getByText("古い設計"));
+    press(text());
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("opens over a selection outside it that only reaches its edge", async () => {
+    await draw({ memo: { ...item, body: "- 朝の散歩\n- 夜の読書" } });
+    const selection = window.getSelection() as Selection;
+    const time = textIn(screen.getByText("23:05"));
+    const after = textIn(screen.getByText("古い設計"));
+    const first = textIn(screen.getByText("朝の散歩"));
+    const last = textIn(screen.getByText("夜の読書"));
+
+    selection.setBaseAndExtent(time, 0, first, 0);
+    press(screen.getByText("朝の散歩"));
+    expect(dialog()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+
+    selection.setBaseAndExtent(last, last.length, after, after.length);
+    press(screen.getByText("朝の散歩"));
+    expect(dialog()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+
+    // One character further in, and there is text of the body to let go.
+    selection.setBaseAndExtent(time, 0, first, 1);
+    press(screen.getByText("朝の散歩"));
+    expect(dialog()).toBeNull();
+    selection.setBaseAndExtent(last, last.length - 1, after, after.length);
+    press(screen.getByText("朝の散歩"));
+    expect(dialog()).toBeNull();
+  });
+
+  it("does not open over a selection of nothing but a space inside it", async () => {
+    await draw({ memo: { ...item, body: "morning walk" } });
+    const words = screen.getByText("morning walk");
+    window.getSelection()?.setBaseAndExtent(textIn(words), 7, textIn(words), 8);
+    press(words);
+    expect(dialog()).toBeNull();
+  });
+
+  // A browser gives no click for a press on a disabled control, and jsdom,
+  // which applies no CSS, does. So what is asked is whether the rule that sends
+  // the press on to the body reaches the checkbox, not whether a click on it
+  // opens the edit.
+  it("lets a press on a task's checkbox through to it, and keeps a link's", async () => {
+    await draw({
+      memo: { ...item, body: "- [ ] [牛乳](https://example.com/milk)を買う" },
+    });
+    const checkbox = screen.getByRole("checkbox") as HTMLInputElement;
+    expect(checkbox.disabled).toBe(true);
+    const passedOn = selectorOf("pointer-events: none");
+    expect(checkbox.matches(passedOn)).toBe(true);
+    expect(screen.getByRole("link", { name: "牛乳" }).matches(passedOn)).toBe(
+      false,
+    );
+    press(checkbox.parentElement as Element);
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("is a pressable surface without the browser's tap square", async () => {
+    await draw({ memo: item });
+    // The property is inherited, so the rule may sit on what is around it.
+    const cleared = selectorOf("-webkit-tap-highlight-color: transparent");
+    expect(text().closest(cleared)).not.toBeNull();
+    expect(screen.getByText("23:05").closest(cleared)).toBeNull();
+  });
+
+  it.each(["metaKey", "ctrlKey", "shiftKey", "altKey"])(
+    "leaves a press with %s to the browser",
+    async (key) => {
+      await draw({ memo: item });
+      fireEvent.click(text(), { [key]: true });
+      expect(dialog()).toBeNull();
+    },
+  );
+
+  it("does not answer for the time, the menu and the documents around it", async () => {
+    await draw({ memo: item });
+    press(screen.getByText("23:05"));
+    press(screen.getByText("古い設計"));
+    press(screen.getByRole("button", { name: "メモの操作" }));
+    expect(dialog()).toBeNull();
+    expect(screen.getByRole("dialog", { name: "メモの操作" })).toBeTruthy();
+  });
+
+  it("keeps what is inside it readable, and is no button itself", async () => {
+    await draw({ memo: item });
+    expect(screen.getByRole("heading", { name: "京都" })).toBeTruthy();
+    expect(text().closest("button, [role], [tabindex]")).toBeNull();
   });
 });
