@@ -107,8 +107,8 @@ export function windowCovers(
 
 /**
  * What `window` leaves of the memos held beside it. A memo it covers and does
- * not carry is gone from the timeline: deleted elsewhere, or edited until it no
- * longer matches the keyword. About the memos beyond it, it says nothing.
+ * not carry is gone from the timeline: deleted elsewhere. About the memos beyond
+ * it, it says nothing.
  */
 export function pruneToWindow(
   window: TimelineWindowView,
@@ -159,7 +159,6 @@ export function TimelineBoard({
   const fetchPage = useServerFn(loadTimelinePageFn);
   const softDelete = useServerFn(softDeleteMemoFn);
   const mode = timelineModeOf(search);
-  const keyword = mode.kind === "memo" ? null : mode.keyword;
 
   const [loaded, setLoaded] = useState<TimelineItemView[]>([]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -239,7 +238,12 @@ export function TimelineBoard({
         try {
           const result = readServerFnResult(
             await fetchPage({
-              data: { cursor, direction, limit: TIMELINE_PAGE_LIMIT, keyword },
+              data: {
+                cursor,
+                direction,
+                limit: TIMELINE_PAGE_LIMIT,
+                keyword: null,
+              },
             }),
             isTimelinePageResult,
             "loadTimelinePageFn",
@@ -258,7 +262,7 @@ export function TimelineBoard({
         }
       });
     },
-    [olderCursor, newerCursor, fetchPage, keyword],
+    [olderCursor, newerCursor, fetchPage],
   );
 
   useEffect(() => {
@@ -411,7 +415,7 @@ export function TimelineBoard({
       className={`${STACK_CLASS} outline-none`}
       aria-busy={loadingOlder || loadingNewer || deleting}
     >
-      {mode.kind === "list" && keyword === null ? <DraftCard /> : null}
+      {mode.kind === "list" ? <DraftCard /> : null}
       {newerCursor && (
         <PageEdge
           sentinelRef={newerSentinel}
@@ -421,18 +425,7 @@ export function TimelineBoard({
         />
       )}
       {shown.length === 0 ? (
-        keyword === null ? (
-          <FirstMemoCard onTry={composer.open} />
-        ) : (
-          <div className="flex flex-col gap-sm px-sm py-2xl font-base">
-            <p className="text-section font-medium wrap-anywhere">
-              「{keyword}」は見つかりませんでした
-            </p>
-            <p className="text-body font-medium text-muted">
-              別のキーワードで検索してみてください。
-            </p>
-          </div>
-        )
+        <FirstMemoCard onTry={composer.open} />
       ) : (
         groupByDay(shown).map(([day, entries], index) => (
           <section
