@@ -412,26 +412,41 @@ async function drawn(of: Case, answer = async () => of.answer) {
 const isMade = (of: Case) => waitFor(() => expect(of.shows("made")).toBe(true));
 
 describe.each(CASES)("$name", (of) => {
-  it("is still made on the way back while its reload is on its way, and after it", async () => {
+  it.each(["before", "after"])(
+    "is still made on the way back while its reload is on its way, with an older one that comes %s it",
+    async (order) => {
+      const router = await drawn(of);
+      const older = held();
+      load = () => older.until.then(of.before);
+      void router.invalidate();
+      await pause();
+      const newer = held();
+      load = () => newer.until.then(of.after);
+      await of.make();
+      await isMade(of);
+      await leave(router);
+      expect(of.shows("made")).toBe(false);
+      await go(router, of.path);
+      await isMade(of);
+      for (const one of order === "before" ? [older, newer] : [newer, older]) {
+        await act(async () => one.release());
+        await pause();
+        expect(of.shows("made")).toBe(true);
+      }
+    },
+  );
+
+  it("is still made when its reload fails after the way back", async () => {
     const router = await drawn(of);
-    const older = held();
-    load = () => older.until.then(of.before);
-    void router.invalidate();
-    await pause();
-    const newer = held();
-    load = () => newer.until.then(of.after);
+    const slow = held();
+    load = () => slow.until.then(failing);
     await of.make();
     await isMade(of);
     await leave(router);
-    expect(of.shows("made")).toBe(false);
     await go(router, of.path);
     await isMade(of);
-    // What was asked for before the change comes after it.
-    await act(async () => older.release());
-    await pause();
-    expect(of.shows("made")).toBe(true);
-    await act(async () => newer.release());
-    await pause();
+    await act(async () => slow.release());
+    await notice();
     expect(of.shows("made")).toBe(true);
   });
 

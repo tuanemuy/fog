@@ -26,7 +26,13 @@ import {
   restoreMemoFn,
   restoreTopicFn,
 } from "../actions";
-import { keyOf, type TrashChange, withChanges } from "../changes";
+import {
+  currentTrash,
+  isBehind,
+  keyOf,
+  type TrashChange,
+  type TrashPage,
+} from "../changes";
 import {
   type RestoreDestination,
   RestoreDestinationSheet,
@@ -44,10 +50,9 @@ import { TrashRow, titleOf } from "../TrashRow";
 
 type DocumentItem = Extract<TrashItemView, { kind: "document" }>;
 
-/** A page of the list, and when it was asked for. */
-type LoadedPage = Readonly<{ list: TrashListView; loadedAt: number }>;
-
 const MADE: MadeHere<readonly TrashChange[]> = { initial: [] };
+
+type Pages = readonly [TrashPage, ...TrashPage[]];
 
 type Failure = Readonly<{ message: ReactNode; retry: () => void }>;
 
@@ -119,17 +124,20 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const loadedAt = useLoadedAt();
   // Laid over every page that was asked for before the change.
   const [changes, setChanges] = useMadeHere(MADE);
-  const [extra, setExtra] = useState<readonly LoadedPage[]>([]);
+  // Every page, once more than the loader's own was read here.
+  const [read, setRead] = useState<Pages | null>(null);
   // `router.invalidate()` hands in a fresh page: the local view re-bases on it.
   const [seed, setSeed] = useState(initial);
   // The first page the next ones follow on.
   const base = useRef(initial);
+  const latest = useRef(changes);
   useEffect(() => {
     base.current = initial;
-  }, [initial]);
+    latest.current = changes;
+  }, [initial, changes]);
   if (seed !== initial) {
     setSeed(initial);
-    setExtra([]);
+    setRead(null);
   }
   // Row key → what is in flight on it, and what failed on it.
   const [busy, setBusy] = useState<ReadonlyMap<string, RowAction>>(new Map());
@@ -143,32 +151,16 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const section = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
-  const first: LoadedPage = { list: initial, loadedAt };
-  const last = extra.at(-1) ?? first;
-  const current = ({ list, loadedAt }: LoadedPage) =>
-    withChanges(list, loadedAt, changes);
-  const pages = [first, ...extra];
-  const items = [
-    ...new Map(
-      pages
-        .flatMap((page) => current(page).items)
-        .map((item) => [keyOf(item), item] as const),
-    ).values(),
-  ];
+  const pages = read ?? ([{ list: initial, loadedAt }] as const);
+  const last = pages.at(-1) ?? pages[0];
   const { page } = last.list;
-  // Which ones a partial emptying took is not known, so the count may contradict
-  // the rows. They are the ones to believe: something is left while there are any, and no
-  // more where every item is listed.
-  const whole =
-    new Set(pages.flatMap(({ list }) => list.items.map(keyOf))).size >=
-    last.list.totalCount;
-  const totalCount = Math.max(
-    items.length > 0 ? 1 : 0,
-    Math.min(
-      current(last).totalCount,
-      whole ? items.length : Number.POSITIVE_INFINITY,
-    ),
-  );
+  const { items, totalCount } = currentTrash(pages, changes);
+  // The next page is counted from the start of the trash as it is now, so what
+  // has left since these were read would be missing between them.
+  const behind = pages.some((one) => isBehind(one, changes));
+  const hasMore =
+    items.length < totalCount &&
+    (behind || page * initial.limit < last.list.totalCount);
 
   // The control that was pressed goes away with its row; the focus it leaves
   // behind goes to the list rather than to the top of the page.
@@ -196,10 +188,16 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
     const trashedAt = new Map(
       keys.map((key) => [key, (known.get(key) ?? item.trashedAt).getTime()]),
     );
+    // A topic that is brought back or erased is one the answer is about.
+    const confirmed = new Set(
+      foundGone
+        ? []
+        : keys.filter((key) => key === keyOf(item) || key.startsWith("topic:")),
+    );
     acted.current = true;
     setChanges((done) => [
       ...done,
-      { kind: "removed", at: Date.now(), trashedAt, foundGone },
+      { kind: "removed", at: Date.now(), trashedAt, confirmed },
     ]);
     // The counts it told are no longer the list's.
     setNotice(null);
@@ -376,7 +374,12 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
       );
       setChanges((done) => [
         ...done,
-        { kind: "emptied", at: Date.now(), left: failedCount },
+        {
+          kind: "emptied",
+          at: Date.now(),
+          deleted: deletedCount,
+          left: failedCount,
+        },
       ]);
       if (failedCount === 0) {
         toast("ゴミ箱を空にしました");
@@ -412,16 +415,31 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
 
   const loadMore = async () => {
     setMore("loading");
-    const loadedAt = Date.now();
-    try {
-      const next = readServerFnResult(
-        await listMore({ data: { page: page + 1, limit: initial.limit } }),
+    const load = async (page: number): Promise<TrashPage> => {
+      const loadedAt = Date.now();
+      const list = readServerFnResult(
+        await listMore({ data: { page, limit: initial.limit } }),
         isTrashList,
         "listTrashFn",
       );
-      // The list was read anew meanwhile: this is no longer what follows on it.
-      if (base.current === initial)
-        setExtra((pages) => [...pages, { list: next, loadedAt }]);
+      return { list, loadedAt };
+    };
+    try {
+      let next: Pages;
+      let seen: readonly TrashChange[];
+      do {
+        seen = latest.current;
+        next = pages.some((one) => isBehind(one, latest.current))
+          ? await Promise.all([
+              load(1),
+              ...Array.from({ length: page }, (_, index) => load(index + 2)),
+            ])
+          : [...pages, await load(page + 1)];
+        // The list was read anew meanwhile: this is not what follows on it.
+        if (base.current !== initial) break;
+        // Something left while it was read: once more, from the start.
+      } while (latest.current !== seen);
+      if (base.current === initial) setRead(next);
       setMore("idle");
     } catch {
       setMore("failed");
@@ -507,11 +525,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
           </ul>
           <LoadMore
             list={list}
-            status={
-              more === "idle" && page * initial.limit >= totalCount
-                ? "done"
-                : more
-            }
+            status={more === "idle" && !hasMore ? "done" : more}
             disabled={emptying}
             onLoad={() => void loadMore()}
           />

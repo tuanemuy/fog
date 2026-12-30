@@ -145,6 +145,8 @@ What is on the screen stays, with everything written on it, and the frame says s
   - By id: `UNLINKED` in `CredentialList`, `REVOKED` in `AiConnectionsList`.
   - By version, for what was rewritten: `edited` in `TimelineBoard`, `SAVED` in `TopicDetail`. The later version is shown, whichever side it is on.
   - By time, for what can come back, and for a change to all of a list or to its count, which reaches past what the screen has listed: `removed` in `TimelineBoard`, `MADE` in `TopicsBoard` and `TrashBoard`, `ALL_REVOKED_AT` in `AiConnectionsPanel`, `SAVED` in `RetentionForm`. It is laid only over the loads that began before it. The route's loader notes when it began with `begun`, before anything it awaits, and `Loaded` (`components/ui/Loaded`), in the place of `Deferred`, hands that down with the content (`useLoadedAt`). What the server drew into the page has no note and counts as older than any change.
+  - A list put together from several reads (the timeline's window with the pages and windows held beside it, the trash's pages) keeps the time of each, and the record is laid over each by its own before they are merged (`withChanges` in `timeline/changes.ts` and `trash/changes.ts`). The time of the latest read says nothing about what an earlier one holds.
+  - A page that is counted from the start (the trash's) does not follow on pages read before a change: 「さらに表示」 reads them all again while there is such a change. The timeline and the search go on from a cursor.
 - A screen opened again from the router's cache is kept as well. Where a change leads to the screen of what was changed, `useOpenChanged` (`presentation/useOpenChanged.ts`) drops the copy from before the change first: saved, a document never opens as it was.
 - Not kept: a first load, another target (other params or `loaderDeps`), and a call that answers with a redirect, not found, 401 or 403. These go to the router or the boundaries (see "Error / Not Found").
 - Limit: of what a server component throws while it streams, the browser learns only that the server failed. The session is then asked for again, and a user without one goes to the login. A 403 or a `notFound` thrown there is kept with the notice like any other failure, so render an absence instead of throwing it (`KnowledgeNotFound`).
@@ -165,13 +167,14 @@ const [loadingOlder, startOlder] = useTransition();
 const loadMore = (direction: Direction) => {
   setFailed(false);
   startOlder(async () => {
+    const readAt = Date.now();
     try {
       const result = readServerFnResult(
         await fetchPage({ data: { cursor, direction, limit, keyword: null } }),
         isTimelinePageResult,
         "loadTimelinePageFn",
       );
-      setLoaded((current) => mergeTimeline(current, result.items));
+      setLoaded((current) => hold(current, readTogether(result.items, readAt)));
       setCursors((current) => ({ ...current, [direction]: result.nextCursor }));
     } catch {
       setFailed(true); // a fixed sentence and 再試行 where the page would stand
@@ -485,9 +488,10 @@ const runDelete = (memo: TimelineItemView) => {
         isSoftDeleteMemoResult,
         "softDeleteMemoFn",
       );
-      // Keep it out of the list across the optimistic revert and until
-      // the refetched window no longer carries it.
-      setRemoved((current) => new Set(current).add(memo.id));
+      // Keep it out of the list across the optimistic revert, and out of
+      // everything that was read before.
+      const removal = { memoId: memo.id, at: Date.now() };
+      setMade((known) => ({ ...known, removed: [...known.removed, removal] }));
       setDeleteTarget(null);
       toast("メモをゴミ箱に移動しました");
       await router.invalidate();

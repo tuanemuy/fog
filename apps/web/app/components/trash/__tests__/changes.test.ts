@@ -1,9 +1,12 @@
-import type { TrashItemView } from "@repo/core/application/trash/view";
+import type {
+  TrashItemView,
+  TrashListView,
+} from "@repo/core/application/trash/view";
 import { describe, expect, it } from "vitest";
 import {
+  currentTrash,
   keyOf,
   type TrashChange,
-  withChanges,
 } from "@/components/trash/changes";
 
 const DELETED = new Date("2026-06-18T00:00:00.000Z");
@@ -25,9 +28,24 @@ const erased = (at: number, id: string): TrashChange => ({
   kind: "removed",
   at,
   trashedAt: new Map([[keyOf(memo(id)), DELETED.getTime()]]),
+  confirmed: new Set([keyOf(memo(id))]),
 });
-const after = (...args: Parameters<typeof withChanges>) => {
-  const { items, totalCount } = withChanges(...args);
+const foundGone = (at: number, id: string): TrashChange => ({
+  ...(erased(at, id) as Extract<TrashChange, { kind: "removed" }>),
+  confirmed: new Set(),
+});
+const emptied = (at: number, deleted: number, left: number): TrashChange => ({
+  kind: "emptied",
+  at,
+  deleted,
+  left,
+});
+const after = (
+  list: TrashListView,
+  loadedAt: number,
+  changes: readonly TrashChange[],
+) => {
+  const { items, totalCount } = currentTrash([{ list, loadedAt }], changes);
   return [items.map(({ id }) => id), totalCount];
 };
 
@@ -42,17 +60,40 @@ describe("a page of the trash with what was done since", () => {
     ]);
   });
 
-  it("does not count out what a partial emptying had already taken", () => {
-    const emptied: TrashChange = { kind: "emptied", at: 2, left: 1 };
+  it("does not count out what a partial emptying may have taken", () => {
     const all = page(["m1", "m2", "m3"]);
-    const gone = { ...erased(3, "m2"), foundGone: true };
-    expect(after(all, 1, [emptied, gone])).toEqual([["m1", "m3"], 1]);
-    // One that was still there is the one that was left.
-    expect(after(all, 1, [emptied, erased(3, "m2")])).toEqual([
+    const partly = emptied(2, 1, 2);
+    expect(after(all, 1, [partly, foundGone(3, "m2")])).toEqual([
       ["m1", "m3"],
-      0,
+      2,
     ]);
-    expect(after(all, 1, [gone])).toEqual([["m1", "m3"], 2]);
+    // One that was still there is one of those that were left.
+    expect(after(all, 1, [partly, erased(3, "m2")])).toEqual([["m1", "m3"], 1]);
+    expect(after(all, 1, [foundGone(3, "m2")])).toEqual([["m1", "m3"], 2]);
+  });
+
+  it("counts out one found gone after an emptying that took nothing", () => {
+    const all = page(["m1", "m2"]);
+    expect(after(all, 1, [emptied(2, 0, 2), foundGone(3, "m2")])).toEqual([
+      ["m1"],
+      1,
+    ]);
+    // An earlier one may still have.
+    expect(
+      after(page(["m2"]), 1, [
+        emptied(2, 1, 1),
+        emptied(3, 0, 1),
+        foundGone(4, "m2"),
+      ]),
+    ).toEqual([[], 1]);
+  });
+
+  it("is never none while there are rows, nor more for them", () => {
+    const all = page(["m1", "m2", "m3"]);
+    const taken = [emptied(2, 2, 1), erased(3, "m2")];
+    expect(after(all, 1, taken)).toEqual([["m1", "m3"], 1]);
+    // What an emptying left may be more than what is listed.
+    expect(after(page(["m1"]), 1, [emptied(2, 1, 3)])).toEqual([["m1"], 3]);
   });
 
   it("counts one out once, however often it was found to be gone", () => {
