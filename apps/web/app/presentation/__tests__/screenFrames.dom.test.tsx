@@ -163,22 +163,40 @@ describe("the timeline, when the list comes after a slow session check", () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it("keeps the sheet while the timeline goes to another day, slowly or not", async () => {
+  it("keeps the month the rail's calendar was turned to", async () => {
+    const router = await open("/trash");
+    const arrive = await goSlowly(() => toTimeline(router));
+    press("前の月");
+    expect(screen.getByText("2026年 5月")).toBeTruthy();
+
+    await arrive("Timeline");
+    expect(screen.getByText("2026年 5月")).toBeTruthy();
+  });
+
+  it("keeps the sheet and the field while the timeline goes to another day, slowly or not", async () => {
     const router = await open("/");
     await loaded("Timeline");
+    press("タイムラインを絞り込む");
+    const input = field("タイムラインを絞り込む");
+    fireEvent.change(input, { target: { value: "散歩" } });
     press("日付を指定");
     const sheet = screen.getByRole("dialog");
+    const kept = () => {
+      expect(screen.getByRole("dialog")).toBe(sheet);
+      expect(field("タイムラインを絞り込む")).toBe(input);
+      expect(input.value).toBe("散歩");
+    };
     const goTo = (date: string) =>
       router.navigate({ to: "/", search: { date } });
 
     await act(() => goTo("2026-06-12"));
     await loaded("Timeline");
-    expect(screen.getByRole("dialog")).toBe(sheet);
+    kept();
 
     const arrive = await goSlowly(() => goTo("2026-06-11"));
-    expect(screen.getByRole("dialog")).toBe(sheet);
+    kept();
     await arrive("Timeline");
-    expect(screen.getByRole("dialog")).toBe(sheet);
+    kept();
   });
 
   it("starts with the sheet and the field closed when it is opened again", async () => {
