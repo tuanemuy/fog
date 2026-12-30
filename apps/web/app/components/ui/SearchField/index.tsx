@@ -29,9 +29,9 @@ export type SearchFieldProps = Readonly<{
 }>;
 
 /**
- * The keyword field every screen searches from: the search screen, the
- * timeline's filter and the memo picker. The box has the text field's focus
- * line while the input has the focus; the × keeps a ring of its own.
+ * The keyword field every search is made from: the search screen's and the memo
+ * picker's. The box has the text field's focus line while the input has the
+ * focus; the × keeps a ring of its own.
  */
 export function SearchField({
   label,
