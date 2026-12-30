@@ -9,7 +9,7 @@ type ModelFamily = Readonly<{
 
 /**
  * The models a conversation may use: families that take tools, each with its
- * context limit. The sources are in `docs/runtime_cloudflare.md` chapter 13.
+ * context limit. The sources are in `docs/runtime_cloudflare.md` 13.1.
  *
  * Gemini 3 and later are left out: they refuse a function call sent back
  * without its thought signature, which a conversation does not store.

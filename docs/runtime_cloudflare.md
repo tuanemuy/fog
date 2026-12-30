@@ -914,7 +914,7 @@ Not splitting means the size is bounded instead. **The cap is `EXPORT_MAX_SOURCE
 Two objects hold a user, and the job removes the account's **reach**, not its content:
 
 1. **Identity Directory buckets** — every `credential_mappings` row of the account in every generation, issued to the stashed coordinates (the buckets are shared, so rows are deleted and the buckets stay). A round that deleted nothing across two generations is issued once more after `deleteNoopReissueDelayMs` (chapter 12) before it counts as done, so a copy still landing from a mapping-key transfer cannot survive it.
-2. **User Data DO** — `credential_locators`, the `ai_client_connections` (revoked), the spent authorization codes, and then the tombstone: `account.status = 'deleted'`, `caller_token = NULL`, `deleted_at` set, the session epoch advanced. **The object is not deleted**; memos, topics, documents and the `operations` records — including the `withdrawal` record the job writes on its first run to stash the coordinates — stay behind the tombstone, which every entry refuses.
+2. **User Data DO** — `credential_locators`, the `ai_client_connections` (revoked, the bot's among them), the spent authorization codes, and then the tombstone: `account.status = 'deleted'`, `caller_token = NULL`, `deleted_at` set, the session epoch advanced. **The object is not deleted**; memos, topics, documents, bot conversations, bot settings and the `operations` records — including the `withdrawal` record the job writes on its first run to stash the coordinates — stay behind the tombstone, which every entry refuses.
 
 Partial failure is normal and is handled by the job's own retry, not by an operator. What an operator sees when it cannot converge is a `poison` row (8.5), and the first response is `requeue-poisoned-job`.
 
@@ -1089,7 +1089,7 @@ The sort is accepted deliberately: ordering by `next_run_at` is what stops rows 
 
 ## 13. What manual testing needs, and what exists
 
-Enumerated from **every file under `spec/manual-tests/`** — `index.md`, `account.md`, `ai.md`, `document.md`, `search.md`, `settings.md`, `timeline.md`, `trash.md` — with duplicates folded across files. The list below is the union; it is not the delivery-focused subset that `account.md` alone would give.
+Enumerated from **every file under `spec/manual-tests/`** — `index.md`, `account.md`, `ai.md`, `bot.md`, `document.md`, `search.md`, `settings.md`, `timeline.md`, `trash.md` — with duplicates folded across files. The list below is the union; it is not the delivery-focused subset that `account.md` alone would give.
 
 | # | Capability | Required by | Reality |
 | - | ---------- | ----------- | ------- |
@@ -1131,6 +1131,27 @@ Enumerated from **every file under `spec/manual-tests/`** — `index.md`, `accou
 | 36 | Set the browser timezone to `Asia/Tokyo` | `settings.md` | **Available** |
 | 37 | A second, empty user account | `settings.md`, `timeline.md`, `document.md`, `trash.md` | **Available** — sign-up works |
 | 38 | Run SQL against a database shared by all users | `timeline.md` names it as *not existing* | **None, by design** — every user's data is inside their own DO |
+
+| 39 | Deploy the AI guidance with its revision advanced by one | `bot.md` (TC-25) | **Local only** — append an entry to `AI_GUIDANCE_REVISIONS` (`packages/core/src/application/ai/guidance.ts`) after the prompt has been edited, restart `pnpm dev`, and drop the entry afterwards. The prompt remembers the revision it was edited from, so a database used for this must not go back to a build without that revision |
+| 40 | Read each model family's context limit and the share of it at which a conversation is summarized | `bot.md` (TC-106/107) | **Available** — 13.1 |
+| 41 | API keys: a valid one for each of Anthropic, OpenAI and Google, one that can be revoked, one without credit | `bot.md` | **None** — the tester's own keys; nothing in the repository holds or needs one |
+| 42 | Block one host's requests in the browser | `bot.md` | **Available** — devtools' request blocking. The providers are called from the browser, so nothing on the Worker's side can stand in for it |
+
+### 13.1 The bot's models and their context limits
+
+The browser holds these values: `apps/web/app/presentation/bot/modelFamilies.ts` for the families, `contextWindow.ts` beside it for the shares. A model a provider lists that is in no family is not offered.
+
+| Provider | Families | Context limit (tokens) | Source |
+| -------- | -------- | ---------------------- | ------ |
+| Anthropic | Fable 5 / 5.1 / 5.2, Opus 4.6 / 4.7 / 4.8 / 5 / 5.5 / 5.6, Sonnet 4.6 / 5 / 5.5 / 5.6, Haiku 5.5 | 1,000,000 | the model table of Anthropic's own `claude-api` skill for Claude Code (its copy of 2026-12-10) |
+| Anthropic | Haiku 4.5 | 200,000 | the same |
+| OpenAI | GPT-5.2 / 5.4 / 5.5 / 5.6 and their `-mini`, GPT-5.6 Sol / Terra / Luna, GPT-6.x Astra / Sol / Terra / Luna | 272,000 | the model catalogue inside OpenAI's own `@openai/codex` 0.180.0, whose smallest `context_window` for these is 272,000 |
+| Google | Gemini 2.5 Pro / Flash / Flash-Lite | 1,048,576 | `tokenLimits.js` inside Google's own `@google/gemini-cli-core` 0.74.1 |
+
+- **Summarizing starts at 0.8 of the limit** (`NEAR_LIMIT`), by an estimate and not by the provider's count: a third of a token for an ASCII character, 1.2 for any other, 12 for each message or call around it. A context the provider refuses as too long lowers that model's limit, for as long as the screen is open, to 0.8 of the estimate that was refused (`LOWERED_LIMIT`).
+- For TC-106/107 a pair is any 1,000,000 or 1,048,576 family against Haiku 4.5, or against an OpenAI one.
+- **Limit: these were read from documents and packages, never from a live API.** The OpenAI and Google figures come from their command-line tools because their documentation sites could not be reached when the table was written; for OpenAI the API may accept more, which only makes the summary come early. Families the catalogue does not name (GPT-5.2, GPT-5.4 and `-mini`) carry the figure of their neighbours. A figure that is too high is met by the lowering above.
+- **Gemini 3 and later are left out** until a real call shows how they take a function call whose thought signature was not kept ([#45](https://github.com/tuanemuy/fog/issues/45)).
 
 **Three things about running these tests that are easy to get wrong:**
 

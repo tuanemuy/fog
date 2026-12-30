@@ -6,7 +6,7 @@
 
 ### 外部 AI クライアントが bot と同じ表示名を名乗れる
 
-- 問い: `ClientName` は認可リクエストの自己申告で、形の検証だけで受ける。`ActorView` は `{ kind: "aiClient"; clientName }` だけで接続の種類を持たないので、外部クライアントが `fog bot · Anthropic · …` を名乗ると、履歴の「誰が」で bot と見分けられない。`oauth` の `ClientName` に `fog bot` で始まる名前を禁じるか、`ActorView` に接続の種類を足すか
+- 問い: `ClientName` は認可リクエストの自己申告で、形の検証だけで受ける。`ActorView` は `{ kind: "aiClient"; clientName }` だけで接続の種類を持たないので、外部クライアントが `fog bot · Anthropic · …` を名乗ると、履歴の「誰が」と、編集の競合の知らせ（P-04・P-09）で bot と見分けられない。`oauth` の `ClientName` に `fog bot` で始まる名前を禁じるか、`ActorView` に接続の種類を足すか
 - 効く箇所: domains/identity.md の `ClientName` と usecases/memo.md の `ActorView`
 - 読み手の引用: 「I-11（bot とプロバイダ・モデルが残る）には反しないが、『誰が』の表示の信頼性に関わる」
 
