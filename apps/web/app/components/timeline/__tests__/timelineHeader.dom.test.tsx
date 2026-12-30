@@ -86,6 +86,16 @@ describe("TimelineHeader: calendar", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("fills the sheet from side to side", async () => {
+    await draw();
+    const card = within(open()).getByRole("table").closest(".bg-surface");
+    expect(
+      [...(card?.classList ?? ["no card"])].filter((utility) =>
+        /(^|:)(max-)?w-|^no/.test(utility),
+      ),
+    ).toEqual([]);
+  });
+
   it("opens on the day the timeline stands on", async () => {
     const { router } = await draw({ date: "2026-05-31" });
     const sheet = open();
