@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { useLoadedAt } from "@/components/ui/Loaded";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
 import { useFocusKept } from "@/components/ui/useFocusKept";
@@ -61,10 +62,14 @@ export function AiConnectionsPanel({
   const toast = useToast();
   const today = useToday();
   const [confirming, setConfirming] = useState(false);
-  const [revoked, setRevoked] = useState<ReadonlySet<string>>(new Set());
-  const active = connections.filter(
-    (c) => c.status === "active" && !revoked.has(c.connectionId),
-  );
+  const loadedAt = useLoadedAt();
+  // When the last run that left none of them ended. A list asked for before
+  // that has none to show, not even one this screen never listed.
+  const [allRevokedAt, setAllRevokedAt] = useState(Number.NEGATIVE_INFINITY);
+  const active =
+    loadedAt < allRevokedAt
+      ? []
+      : connections.filter((c) => c.status === "active");
   const [failure, run, pending] = useActionState<string | null, void>(
     async () => {
       try {
@@ -73,12 +78,7 @@ export function AiConnectionsPanel({
           isConnectionsRevokedResult,
           "revokeAllAiClientConnectionsFn",
         );
-        if (result.failedCount === 0) {
-          setRevoked(
-            (current) =>
-              new Set([...current, ...active.map((c) => c.connectionId)]),
-          );
-        }
+        if (result.failedCount === 0) setAllRevokedAt(Date.now());
         if (result.revokedCount > 0) {
           toast(revokedMessage(result.revokedCount));
         } else if (result.failedCount === 0) {

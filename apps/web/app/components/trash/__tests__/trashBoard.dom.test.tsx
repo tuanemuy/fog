@@ -2,8 +2,13 @@ import type {
   TrashItemView,
   TrashListView,
 } from "@repo/core/application/trash/view";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
@@ -90,9 +95,11 @@ const list = (
   ...overrides,
 });
 
+const drawBoard = (initial: TrashListView) => <TrashBoard initial={initial} />;
+
 async function draw(initial: TrashListView) {
   const rendered = await renderWithRouter(
-    withShell(<TrashBoard initial={initial} />),
+    withShell(arriving(initial, drawBoard).element),
     { path: "/trash" },
   );
   // The reload answers with the same list: what the test sees move, the
@@ -864,19 +871,15 @@ describe("a fresh list from the server", () => {
       deletedCount: 3,
       failedCount: 1,
     });
-    let refresh: (next: TrashListView) => void = () => {};
-    function Loaded() {
-      const [initial, setInitial] = useState(
-        list([MEMO, TOPIC], { totalCount: 4, limit: 2 }),
-      );
-      refresh = setInitial;
-      return <TrashBoard initial={initial} />;
-    }
-    const { router } = await renderWithRouter(withShell(<Loaded />), {
+    const { element, arrive } = arriving(
+      list([MEMO, TOPIC], { totalCount: 4, limit: 2 }),
+      drawBoard,
+    );
+    const { router } = await renderWithRouter(withShell(element), {
       path: "/trash",
     });
     vi.spyOn(router, "invalidate").mockImplementation(async () =>
-      refresh(list([HOMELESS], { limit: 2, retentionDays: 7 })),
+      arrive(list([HOMELESS], { limit: 2, retentionDays: 7 }), Date.now()),
     );
     press("さらに表示");
     await waitFor(() => expect(rows()).toHaveLength(4));
@@ -894,14 +897,21 @@ describe("a fresh list from the server", () => {
   // Reloads can meet: one that began before the change may be the last to come.
   describe("that was read before what was done here", () => {
     const drawLoaded = async (initial: TrashListView) => {
-      const { element, arrive } = arriving(initial, (loaded) => (
-        <TrashBoard initial={loaded} />
-      ));
+      const { element, arrive } = arriving(initial, drawBoard);
       const { router } = await renderWithRouter(withShell(element), {
         path: "/trash",
       });
       vi.spyOn(router, "invalidate").mockResolvedValue();
       return arrive;
+    };
+
+    const emptyAll = async (count: number) => {
+      press("空にする");
+      confirm(
+        await dialogOf(`ゴミ箱の${count}件を完全に削除しますか？`),
+        "完全に削除",
+      );
+      await screen.findByText("ゴミ箱は空です");
     };
 
     it("does not bring back what was erased or restored, nor count it", async () => {
@@ -925,16 +935,102 @@ describe("a fresh list from the server", () => {
         deletedCount: 4,
         failedCount: 0,
       });
+      const arrive = await drawLoaded(list([TOPIC, IN_SET, HOMELESS]));
+      await emptyAll(3);
+      // The memo went into the trash too late for this screen to have shown it.
+      arrive(list(ALL));
+      expect(rows()).toHaveLength(0);
+      expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
+    });
+
+    it("counts nothing of a trash of several pages once it was emptied", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 6,
+        failedCount: 0,
+      });
+      const pages = () => list(ALL, { totalCount: 6, limit: 4 });
+      const arrive = await drawLoaded(pages());
+      await emptyAll(6);
+      arrive(pages());
+      expect(rows()).toHaveLength(0);
+      expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
+      expect(button("空にする").disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+    });
+
+    it("leaves out a next page that was asked for before the emptying", async () => {
+      const next = deferred();
+      mocks.listTrashFn.mockReturnValueOnce(next.promise);
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 4,
+        failedCount: 0,
+      });
+      await drawLoaded(list([MEMO, TOPIC], { totalCount: 4, limit: 2 }));
+      press("さらに表示");
+      // The clock has to move for the emptying to be the later of the two.
+      await new Promise((done) => setTimeout(done, 5));
+      await emptyAll(4);
+      await act(async () =>
+        next.resolve(
+          list([IN_SET, HOMELESS], { page: 2, totalCount: 4, limit: 2 }),
+        ),
+      );
+      expect(rows()).toHaveLength(0);
+      expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
+    });
+
+    it("lets in what a load that began after the emptying brings", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 3,
+        failedCount: 0,
+      });
+      const arrive = await drawLoaded(list([TOPIC, IN_SET, HOMELESS]));
+      await emptyAll(3);
+      arrive(list([{ ...MEMO, trashedAt: NOW }]), Date.now());
+      expect(rows()).toHaveLength(1);
+      expect(rowOf(MEMO)).toBeTruthy();
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("keeps the count of what an emptying left", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 3,
+        failedCount: 1,
+      });
       const arrive = await drawLoaded(list(ALL));
       press("空にする");
       confirm(
         await dialogOf("ゴミ箱の4件を完全に削除しますか？"),
         "完全に削除",
       );
-      await screen.findByText("ゴミ箱は空です");
+      await waitFor(() => expect(heading().textContent).toBe("残り 1件"));
       arrive(list(ALL));
-      expect(rows()).toHaveLength(0);
-      expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("does not count what was erased on a page it does not bring", async () => {
+      mocks.listTrashFn.mockResolvedValueOnce(
+        list([IN_SET, HOMELESS], { page: 2, totalCount: 4, limit: 2 }),
+      );
+      mocks.hardDeleteTrashItemFn.mockResolvedValueOnce({ deleted: true });
+      const page = () => list([MEMO, TOPIC], { totalCount: 4, limit: 2 });
+      const arrive = await drawLoaded(page());
+      press("さらに表示");
+      await waitFor(() => expect(rows()).toHaveLength(4));
+      press("印刷の見積もり を完全に削除");
+      confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      arrive(page());
+      expect(rows()).toHaveLength(2);
+      press("空にする");
+      const dialog = await dialogOf("ゴミ箱の3件を完全に削除しますか？");
+      confirm(dialog, "キャンセル");
+      // One that began after it has not counted it either.
+      arrive(list([MEMO, TOPIC], { totalCount: 3, limit: 2 }), Date.now());
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の3件を完全に削除しますか？")).toBeTruthy();
     });
 
     it("lets in what was deleted again after it was restored here", async () => {

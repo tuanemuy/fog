@@ -37,12 +37,16 @@ const connection = (
   ...overrides,
 });
 
+const drawConnections = (list: readonly AiClientConnectionView[]) => (
+  <AiConnectionsPanel connections={list} />
+);
+
 const drawPanel = (
   connections: readonly AiClientConnectionView[] = [connection("conn-1")],
 ) =>
   renderWithRouter(
     <TodayProvider today="2026-06-20">
-      {withToasts(<AiConnectionsPanel connections={connections} />)}
+      {withToasts(arriving(connections, drawConnections).element)}
     </TodayProvider>,
     { path: "/password-reset/done" },
   );
@@ -138,17 +142,22 @@ describe("AiConnectionsPanel", () => {
       revokedCount: 1,
       failedCount: 0,
     });
-    const { element, arrive } = arriving([connection("conn-1")], (list) => (
-      <AiConnectionsPanel connections={list} />
-    ));
+    const { element, arrive } = arriving<readonly AiClientConnectionView[]>(
+      [connection("conn-1")],
+      drawConnections,
+    );
     await renderWithRouter(
       <TodayProvider today="2026-06-20">{withToasts(element)}</TodayProvider>,
       { path: "/password-reset/done" },
     );
     await revokeAll();
     await screen.findByText("有効な接続はありません。");
-    arrive([connection("conn-1")]);
+    // The second one was allowed too late for this screen to have shown it.
+    arrive([connection("conn-1"), connection("conn-2")]);
     expect(screen.queryByRole("list")).toBeNull();
+    // Allowed again since: the load that began after it says so.
+    arrive([connection("conn-3")], Date.now());
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
   // A partial failure is split — the part that went through is a toast, the

@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { PasswordResetDonePending } from "@/components/settings/PasswordResetDoneScreen";
-import { Deferred } from "@/components/ui/Deferred";
+import { Loaded } from "@/components/ui/Loaded";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
@@ -27,8 +27,11 @@ export const Route = createFileRoute(
   staleTime: 0,
   ...streamingRouteOptions,
   loader: async () => {
+    // When it began: a revocation made here after that is laid over it
+    // (`AiConnectionsPanel`).
+    const loadId = Date.now();
     const { Done } = await renderDone();
-    return { Done };
+    return { Done, loadId };
   },
   head: ({ match }) =>
     routeHead(match, {
@@ -40,10 +43,10 @@ export const Route = createFileRoute(
 });
 
 function PasswordResetDonePage() {
-  const { Done } = Route.useLoaderData();
+  const { Done, loadId } = Route.useLoaderData();
   return (
     <Suspense fallback={<PasswordResetDonePending />}>
-      <Deferred promise={Done} />
+      <Loaded promise={Done} loadId={loadId} />
     </Suspense>
   );
 }

@@ -12,7 +12,8 @@ import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
 import { TopicList } from "@/components/topics/TopicList";
-import { TopicsBoard, TopicsLoad } from "@/components/topics/TopicsBoard";
+import { TopicsBoard } from "@/components/topics/TopicsBoard";
+import { LoadProvider } from "@/components/ui/Loaded";
 import { AppServerError } from "@/presentation/errorResponse";
 import { deferred, SYSTEM_ERROR, topic, topicView } from "./fixtures";
 
@@ -44,9 +45,9 @@ async function draw(topics: readonly TopicWithDocumentsView[]) {
     handOver = setLoad;
     return (
       <TopicsBoard loadId={load.loadId}>
-        <TopicsLoad value={load.loadId}>
+        <LoadProvider value={load.loadId}>
           <TopicList initial={{ topics: load.topics }} />
-        </TopicsLoad>
+        </LoadProvider>
       </TopicsBoard>
     );
   }
@@ -137,11 +138,11 @@ describe("TopicList: sections", () => {
     await renderWithRouter(
       withShell(
         <TopicsBoard loadId={0}>
-          <TopicsLoad value={0}>
+          <LoadProvider value={0}>
             <TopicList
               initial={{ topics: [topic("b", "済み", { status: "archived" })] }}
             />
-          </TopicsLoad>
+          </LoadProvider>
         </TopicsBoard>,
       ),
       { path: "/topics" },

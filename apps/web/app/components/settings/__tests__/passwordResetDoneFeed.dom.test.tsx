@@ -8,6 +8,7 @@ import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { AuthFrame } from "@/components/layout/AuthFrame";
 import { PasswordResetDoneFeed } from "@/components/settings/PasswordResetDoneFeed";
 import { PasswordResetDonePending } from "@/components/settings/PasswordResetDoneScreen";
+import { LoadProvider } from "@/components/ui/Loaded";
 import { TodayProvider } from "@/components/ui/Today";
 
 const mocks = vi.hoisted(() => ({
@@ -83,7 +84,9 @@ async function drawFeed(
   const feed = await PasswordResetDoneFeed();
   return renderWithRouter(
     <TodayProvider today="2026-06-20">
-      <AuthFrame>{feed}</AuthFrame>
+      <LoadProvider value={0}>
+        <AuthFrame>{feed}</AuthFrame>
+      </LoadProvider>
     </TodayProvider>,
     { path: "/password-reset/done" },
   );

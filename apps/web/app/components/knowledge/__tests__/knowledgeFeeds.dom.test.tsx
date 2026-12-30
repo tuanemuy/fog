@@ -20,8 +20,9 @@ import {
   topicDetail,
 } from "@/components/topics/__tests__/fixtures";
 import { TopicDetailFeed } from "@/components/topics/TopicDetailFeed";
-import { TopicsBoard, TopicsLoad } from "@/components/topics/TopicsBoard";
+import { TopicsBoard } from "@/components/topics/TopicsBoard";
 import { TopicsFeed } from "@/components/topics/TopicsFeed";
+import { LoadProvider } from "@/components/ui/Loaded";
 
 const mocks = vi.hoisted(() => ({
   requireUserId: vi.fn(async () => "u1"),
@@ -200,7 +201,7 @@ describe("the leaves with their subject", () => {
     await renderWithRouter(
       withShell(
         <TopicsBoard loadId={0}>
-          <TopicsLoad value={0}>{await TopicsFeed()}</TopicsLoad>
+          <LoadProvider value={0}>{await TopicsFeed()}</LoadProvider>
         </TopicsBoard>,
       ),
       { path: "/topics" },

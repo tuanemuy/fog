@@ -18,6 +18,7 @@ import {
 
 const { ScreenHeader } = await import("@/components/layout/PageHeader");
 const { MemoEntry } = await import("@/components/timeline/MemoEntry");
+const { useLoadId } = await import("@/components/ui/Loaded");
 const { requireSessionBeforeLoad } = await import("@/presentation/authGuard");
 const { AppServerError } = await import("@/presentation/errorResponse");
 const { useOpenChanged } = await import("@/presentation/useOpenChanged");
@@ -487,6 +488,39 @@ describe("再試行 in the notice", () => {
     await noNotice();
     expect(asked).toBe(2);
   });
+});
+
+describe("what was done on the screen is laid over the loads before it", () => {
+  function Began() {
+    return <p>{`開始 ${useLoadId()}`}</p>;
+  }
+  const began = async () =>
+    Number((await screen.findByText(/^開始/)).textContent?.slice(3));
+
+  // One that was asked for before a change and answered after it is older than
+  // the change, however late its answer.
+  it.each(["/topics", "/trash", "/password-reset/done"])(
+    "with the time that a load of %s was asked for",
+    async (path) => {
+      page = () => <Began />;
+      const router = await open(path);
+      const first = await began();
+      await pause();
+      const answer = mocks.answer;
+      const call = deferred();
+      mocks.answer = async (feed) => {
+        await call.promise;
+        return answer(feed);
+      };
+      void router.invalidate();
+      await pause();
+      const changed = Date.now();
+      await pause();
+      await act(async () => call.resolve());
+      await waitFor(async () => expect(await began()).toBeGreaterThan(first));
+      expect(await began()).toBeLessThan(changed);
+    },
+  );
 });
 
 describe("the room a scroll leaves for the header", () => {

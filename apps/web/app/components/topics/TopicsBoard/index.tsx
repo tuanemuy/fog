@@ -6,11 +6,8 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   createContext,
   type ReactNode,
-  use,
   useContext,
-  useDeferredValue,
   useLayoutEffect,
-  useMemo,
   useOptimistic,
   useState,
   useTransition,
@@ -19,6 +16,7 @@ import { HeaderActions } from "@/components/layout/ShellSlots";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
+import { useLoadId } from "@/components/ui/Loaded";
 import { useToast } from "@/components/ui/Toast";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
@@ -52,7 +50,6 @@ type Board = Readonly<{
 }>;
 
 const BoardContext = createContext<Board | null>(null);
-const LoadContext = createContext<number | null>(null);
 
 /** What the list under a `TopicsBoard` draws and calls. */
 export function useTopicsBoard(): Board {
@@ -68,11 +65,7 @@ export function useCurrentTopics(
   listed: readonly TopicWithDocumentsView[],
 ): readonly TopicWithDocumentsView[] {
   const { current } = useTopicsBoard();
-  const loadId = useContext(LoadContext);
-  if (loadId === null) {
-    throw new Error("The topic list must be drawn inside a TopicsLoad");
-  }
-  return current(listed, loadId);
+  return current(listed, useLoadId());
 }
 
 /**
@@ -86,24 +79,6 @@ export function useHiddenCreateButton(hidden: boolean): void {
     hideButton(true);
     return () => hideButton(false);
   }, [hidden, hideButton]);
-}
-
-/** The load the list under it came from. */
-export const TopicsLoad = LoadContext.Provider;
-
-/**
- * `Deferred` for the list, with the load it is of: while a new one is on its
- * way the last list stays, and so does that list's own `loadId`.
- */
-export function LoadedTopics({
-  promise,
-  loadId,
-}: Readonly<{ promise: Promise<ReactNode>; loadId: number }>) {
-  const load = useDeferredValue(
-    useMemo(() => ({ promise, loadId }), [promise, loadId]),
-  );
-  const list = use(load.promise);
-  return <TopicsLoad value={load.loadId}>{list}</TopicsLoad>;
 }
 
 /**

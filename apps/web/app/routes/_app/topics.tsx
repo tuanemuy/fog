@@ -2,11 +2,8 @@ import { CatchBoundary, createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import {
-  LoadedTopics,
-  TopicsBoard,
-  TopicsHeader,
-} from "@/components/topics/TopicsBoard";
+import { TopicsBoard, TopicsHeader } from "@/components/topics/TopicsBoard";
+import { Loaded } from "@/components/ui/Loaded";
 import { RouteError } from "@/components/ui/RouteError";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { reportRouteError } from "@/presentation/errorDisplay";
@@ -56,7 +53,7 @@ function TopicsPage() {
         }}
       >
         <Suspense fallback={<TopicsSkeleton />}>
-          <LoadedTopics promise={Topics} loadId={loadId} />
+          <Loaded promise={Topics} loadId={loadId} />
         </Suspense>
       </CatchBoundary>
     </TopicsBoard>
