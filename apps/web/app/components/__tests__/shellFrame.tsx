@@ -7,7 +7,6 @@ function Shell({ children }: Readonly<{ children: ReactNode }>) {
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [takeover, setTakeover] = useState<HTMLElement | null>(null);
   const [rail, setRail] = useState<HTMLElement | null>(null);
-  const [writeHidden, setWriteHidden] = useState(false);
   const [railHidden, setRailHidden] = useState(false);
   const scroller = useRef<HTMLElement>(null);
   return (
@@ -17,18 +16,13 @@ function Shell({ children }: Readonly<{ children: ReactNode }>) {
       onHeaderTakeover={() => {}}
       rail={rail}
       scroller={scroller}
-      onHideWriteEntry={setWriteHidden}
       onHideRail={setRailHidden}
     >
       <header>
         <div ref={setTakeover} />
         <div ref={setActions} />
       </header>
-      <main
-        ref={scroller}
-        data-write-hidden={writeHidden}
-        data-rail-hidden={railHidden}
-      >
+      <main ref={scroller} data-rail-hidden={railHidden}>
         {children}
       </main>
       <aside aria-label="補足" ref={setRail} />
