@@ -60,7 +60,7 @@ export function RelatedMemos({
               >
                 <time
                   dateTime={memo.postedAt.toISOString()}
-                  className="flex min-h-line-sm items-center text-label font-semibold tracking-latin"
+                  className="flex min-h-line-sm items-center text-meta font-regular text-muted"
                 >
                   {formatDateTime(memo.postedAt, today)}
                 </time>
