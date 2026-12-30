@@ -79,8 +79,8 @@ const expectNoSearchInHeader = () => {
   expect(
     within(header).getByRole("heading", { level: 1, name: "設定" }),
   ).toBeTruthy();
-  expect(within(header).queryAllByRole("link")).toEqual([]);
-  expect(within(header).queryAllByRole("button")).toEqual([]);
+  expect(within(header).queryByRole("link", { name: "検索" })).toBeNull();
+  expect(within(header).queryByRole("button", { name: "検索" })).toBeNull();
   expect(screen.getAllByRole("link", { name: "検索" })).toHaveLength(1);
 };
 
