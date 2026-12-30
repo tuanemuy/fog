@@ -29,6 +29,7 @@ import { readServerFnResult } from "@/presentation/serverFnResult";
 import { loadMemoToEditFn } from "../actions";
 import { MemoEditDialog } from "../MemoEditDialog";
 import { MISSING_MEMO_TOAST } from "../missingMemo";
+import { OpeningPress } from "../OpeningPress";
 import { isMemoToEdit, type MemoToEdit } from "../schema";
 
 /** Opens the memo; `opener` is what was pressed, and gets the focus back. */
@@ -97,12 +98,14 @@ export function MemoOpenerProvider({
     <Opener.Provider value={open}>
       {children}
       {memoId === null ? null : (
-        <OpenedMemo
-          memoId={memoId}
-          onClose={close}
-          onMove={leave}
-          onCloseAfterMove={closeAfterMove}
-        />
+        <OpeningPress>
+          <OpenedMemo
+            memoId={memoId}
+            onClose={close}
+            onMove={leave}
+            onCloseAfterMove={closeAfterMove}
+          />
+        </OpeningPress>
       )}
     </Opener.Provider>
   );

@@ -170,6 +170,28 @@ describe("opening a memo named by another screen", () => {
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
+  it("stays open through the rest of the double click that opened it", async () => {
+    const answer = deferred<unknown>();
+    mocks.loadMemoToEditFn.mockReturnValue(answer.promise);
+    await draw();
+    const pressTwice = (name: string) => {
+      const button = within(dialog() as HTMLElement).getByRole("button", {
+        name,
+      });
+      // `false`: the press neither takes the focus nor submits the form.
+      expect(fireEvent.mouseDown(button, { detail: 2 })).toBe(false);
+      expect(fireEvent.click(button, { detail: 2 })).toBe(false);
+    };
+    press();
+    pressTwice("キャンセル");
+    answer.resolve(FOUND);
+    await editor();
+    pressTwice("キャンセル");
+    pressTwice("保存");
+    expect(dialog()).not.toBeNull();
+    expect(mocks.editMemoFn).not.toHaveBeenCalled();
+  });
+
   it("gives the focus back to the row, and reads the memo anew the next time", async () => {
     mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
     await draw();
@@ -586,6 +608,23 @@ describe("leaving the screen the editor was opened over", () => {
         screen.getByRole("heading", { name: "検索" }),
       ),
     );
+  });
+
+  it("leaves the focus on a row that is there again when a save kept the editor open", async () => {
+    blockFocusBehindDialog();
+    mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
+    const answer = deferred<unknown>();
+    mocks.editMemoFn.mockReturnValueOnce(answer.promise);
+    const { router } = await draw();
+    press();
+    fireEvent.change(await editor(), { target: { value: "書き直した" } });
+    fireEvent.click(submit());
+    await act(() => router.navigate({ to: "/search", search: { q: "朝" } }));
+    answer.resolve({ status: 500 });
+    await screen.findByRole("alert");
+    cancel();
+    await settle();
+    expect(document.activeElement).toBe(row());
   });
 
   const CONFLICT = {
