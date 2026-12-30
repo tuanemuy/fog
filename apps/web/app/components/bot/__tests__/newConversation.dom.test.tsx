@@ -12,8 +12,21 @@ import { browserModelPreferenceStore } from "@/presentation/bot/modelPreferenceS
 import { AppServerError } from "@/presentation/errorResponse";
 import { type Attachment, NewConversation } from "../NewConversation";
 import { pendingStarts } from "../pendingStarts";
-import { backend, keepKey, listItem, USER } from "./fakeBackend";
-import { browserRead, button, composer, press, write } from "./screenQueries";
+import {
+  backend,
+  keepKey,
+  listItem,
+  ON_OLD_DEFAULT,
+  USER,
+} from "./fakeBackend";
+import {
+  browserRead,
+  button,
+  composer,
+  press,
+  settingsFromNotice,
+  write,
+} from "./screenQueries";
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-start")>()),
@@ -86,6 +99,29 @@ describe("a new conversation", () => {
     expect(composer().value).toBe("消えないで");
     press("再送信");
     await waitFor(() => expect(pathOf(opened)).toBe("/bot/c1"));
+  });
+
+  it("is not sent again while the text cannot be", async () => {
+    await open();
+    backend.fail("startConversation", systemFailure());
+    write("消えないで");
+    press("送信");
+    await screen.findByRole("button", { name: "再送信" });
+    write(" ");
+    expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
+    write("あ".repeat(20_001));
+    expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
+  });
+
+  it("says that the default instructions changed, and keeps the text meanwhile", async () => {
+    backend.changeSettings(ON_OLD_DEFAULT);
+    await open();
+    write("書きかけ");
+    settingsFromNotice();
+    press("変更点を見る");
+    press("自分の文のまま保存");
+    await waitFor(() => expect(composer().value).toBe("書きかけ"));
+    expect(screen.queryByText("標準の指示が更新されました")).toBeNull();
   });
 
   it("is made once, however often it is sent", async () => {

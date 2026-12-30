@@ -27,6 +27,7 @@ import { listConversationsFn, type loadBotFn } from "./actions";
 import { BotMark } from "./BotMark";
 import { BotRail } from "./BotRail";
 import { conversationName } from "./conversationName";
+import { DefaultPromptNotice } from "./DefaultPromptNotice";
 import { isConversationListResult } from "./schema";
 import { useBot } from "./useBot";
 import { useBotOverlays } from "./useBotOverlays";
@@ -102,6 +103,7 @@ export function ConversationList({
             }
           />
           <div className="flex flex-col gap-xl pt-md font-base lg:pt-xs">
+            <DefaultPromptNotice bot={bot} overlays={overlays} />
             {empty ? (
               <ResultCard
                 wide

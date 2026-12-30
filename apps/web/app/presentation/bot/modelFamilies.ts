@@ -11,8 +11,8 @@ type ModelFamily = Readonly<{
  * The models a conversation may use: families that take tools, each with its
  * context limit. The sources are in `docs/runtime_cloudflare.md` 13.1.
  *
- * Gemini 3 and later are left out: they refuse a function call sent back
- * without its thought signature, which a conversation does not store.
+ * A Gemini 3 function call has a thought signature to be sent back with it,
+ * which a conversation does not store, so Gemini 3 and later are left out.
  */
 const MODEL_FAMILIES: readonly ModelFamily[] = [
   {
@@ -33,7 +33,7 @@ const MODEL_FAMILIES: readonly ModelFamily[] = [
   {
     provider: "openai",
     pattern:
-      /^gpt-(5\.[2456](-mini)?|5\.6-(sol|terra|luna)|6(\.\d+)?-(astra|sol|terra|luna))(-\d{4}-\d{2}-\d{2})?$/,
+      /^gpt-(5\.5|5\.6-(luna|sol|terra)|6-(astra|luna|sol)|6\.1-(sol|terra)|6\.2-(astra|sol)|6\.3-astra)(-\d{4}-\d{2}-\d{2})?$/,
     contextLimit: 272_000,
   },
   {

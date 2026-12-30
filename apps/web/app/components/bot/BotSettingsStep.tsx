@@ -41,6 +41,12 @@ const APPROVAL_MODES: readonly Readonly<{
 
 const PROMPT_LIMIT_TEXT = `${SYSTEM_PROMPT_MAX_CODE_POINTS.toLocaleString("ja-JP")}文字`;
 
+type Failure = Readonly<{
+  text: string;
+  /** What did not come about, which is what is tried again. */
+  again: "save" | "saveKeepingPrompt" | "reread" | null;
+}>;
+
 /** `null` is the default prompt. */
 type PromptDraft = string | null;
 
@@ -59,8 +65,8 @@ function refusalOf(prompt: PromptDraft): string | null {
 
 /**
  * 「bot の設定」: what the bot asks before, and the instructions it works on.
- * Nothing changes until 「保存する」. A save that lost to another screen reads
- * the settings again and leaves the input as it is.
+ * Nothing changes until 「保存する」. A save that lost to another screen shows
+ * the settings read again, to be edited from there.
  */
 export function BotSettingsStep({
   bot,
@@ -76,23 +82,48 @@ export function BotSettingsStep({
   const [editing, setEditing] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
   const form = useFocusKept<HTMLFormElement>(pending);
   const modeName = useId();
   const promptId = useId();
+  const promptLimitId = `${promptId}-limit`;
   const promptErrorId = `${promptId}-error`;
 
   const saved = promptOf(settings);
   const refusal = refusalOf(prompt);
   const changed = mode !== settings.approvalMode || prompt !== saved;
 
-  /** `keepsPrompt` saves the user's own words again, on the new default. */
-  const save = async (keepsPrompt: boolean) => {
-    if (inFlight.current || refusal !== null) return;
+  const run = async (act: () => Promise<void>) => {
+    if (inFlight.current) return;
     inFlight.current = true;
     setPending(true);
-    setError(null);
+    setFailure(null);
+    await act();
+    inFlight.current = false;
+    setPending(false);
+  };
+
+  const reread = async () => {
+    try {
+      const { settings: latest } = await bot.refreshStatus();
+      setMode(latest.approvalMode);
+      setPrompt(promptOf(latest));
+      setEditing(false);
+      setFailure({
+        text: "別の画面で設定が更新されました。最新の設定から編集し直してください。",
+        again: null,
+      });
+    } catch {
+      setFailure({
+        text: "別の画面で設定が更新されました。最新の設定を読み込めませんでした。",
+        again: "reread",
+      });
+    }
+  };
+
+  /** `keepsPrompt` saves the user's own words again, on the new default. */
+  const save = async (keepsPrompt: boolean) => {
     let latest = settings;
     try {
       if (mode !== latest.approvalMode) {
@@ -118,25 +149,28 @@ export function BotSettingsStep({
       }
       toast("bot の設定を保存しました");
       onClose();
-    } catch (failure) {
-      if (extractSerializedError(failure).code === "OPTIMISTIC_LOCK_FAILURE") {
-        const reread = await bot.refreshStatus().then(
-          () => true,
-          () => false,
-        );
-        setError(
-          reread
-            ? "別の画面で設定が更新されました。入力した内容は残っています。もう一度保存すると、この内容に変わります。"
-            : "別の画面で設定が更新されました。最新の設定を読み込めませんでした。",
-        );
+    } catch (error) {
+      if (extractSerializedError(error).code === "OPTIMISTIC_LOCK_FAILURE") {
+        await reread();
       } else {
-        setError(displayFailure(failure, "設定を保存できませんでした。"));
+        setFailure({
+          text: displayFailure(error, "設定を保存できませんでした。"),
+          again: keepsPrompt ? "saveKeepingPrompt" : "save",
+        });
       }
-    } finally {
-      inFlight.current = false;
-      setPending(false);
     }
   };
+
+  const again = failure?.again ?? null;
+  const retry =
+    again === null || (again !== "reread" && refusal !== null)
+      ? undefined
+      : again === "reread"
+        ? { label: "再読み込み", onRetry: () => void run(reread) }
+        : {
+            label: "再試行",
+            onRetry: () => void run(() => save(again === "saveKeepingPrompt")),
+          };
 
   return (
     <>
@@ -150,7 +184,7 @@ export function BotSettingsStep({
         className="flex flex-1 flex-col gap-2xl font-base outline-none"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
-          void save(false);
+          if (refusal === null) void run(() => save(false));
         }}
       >
         <section aria-labelledby={modeName}>
@@ -228,7 +262,7 @@ export function BotSettingsStep({
                 <Button
                   variant="secondary"
                   disabled={pending || prompt === null || refusal !== null}
-                  onClick={() => void save(true)}
+                  onClick={() => void run(() => save(true))}
                 >
                   自分の文のまま保存
                 </Button>
@@ -256,12 +290,16 @@ export function BotSettingsStep({
                   value={prompt ?? settings.guidance.text}
                   readOnly={pending}
                   aria-invalid={refusal !== null || undefined}
-                  aria-describedby={promptErrorId}
+                  aria-describedby={
+                    refusal === null
+                      ? promptLimitId
+                      : `${promptErrorId} ${promptLimitId}`
+                  }
                   onChange={(event) => setPrompt(event.target.value)}
                   className="mt-sm block min-h-editor-body w-full resize-none bg-transparent text-body font-medium text-ink outline-none field-sizing-content"
                 />
                 <p
-                  id={promptErrorId}
+                  id={promptLimitId}
                   className="mt-sm text-control font-medium text-ink"
                 >
                   {PROMPT_LIMIT_TEXT}まで
@@ -279,15 +317,11 @@ export function BotSettingsStep({
             )}
           </Card>
           {refusal === null ? null : (
-            <FieldError id={`${promptId}-refusal`}>{refusal}</FieldError>
+            <FieldError id={promptErrorId}>{refusal}</FieldError>
           )}
         </section>
-        {error === null ? null : (
-          <InlineAlert
-            retry={{ label: "再試行", onRetry: () => void save(false) }}
-          >
-            {error}
-          </InlineAlert>
+        {failure === null ? null : (
+          <InlineAlert retry={retry}>{failure.text}</InlineAlert>
         )}
         <div className="mt-auto grid grid-cols-2 gap-sm">
           <Button

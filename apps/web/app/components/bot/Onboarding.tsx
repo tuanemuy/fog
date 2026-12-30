@@ -104,7 +104,7 @@ export function Onboarding({
               busy={enabling}
               onClick={() => void enable()}
             >
-              {enabling ? "bot を有効にしています…" : "有効化をやり直す"}
+              {enabling ? "bot を有効にしています…" : "有効にし直す"}
             </Button>
             <Button variant="text" disabled={enabling} onClick={onLeave}>
               {leaveLabel}

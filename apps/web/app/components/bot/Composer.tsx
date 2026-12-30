@@ -9,6 +9,9 @@ import { Icon } from "@/components/ui/Icon";
 export const isTooLong = (text: string) =>
   codePointLength(text) > USER_MESSAGE_MAX_CODE_POINTS;
 
+export const isSendable = (text: string) =>
+  text.trim() !== "" && !isTooLong(text);
+
 /** Where a message is written: at the foot of a conversation, old or new. */
 export function Composer({
   text,
@@ -42,7 +45,7 @@ export function Composer({
     ? `${USER_MESSAGE_MAX_CODE_POINTS.toLocaleString("ja-JP")}文字以内に短くしてください。`
     : error;
   const sendable =
-    !disabled && !pending && refusal === null && text.trim() !== "";
+    !disabled && !pending && refusal === null && isSendable(text);
   const send = () => {
     if (sendable) onSend();
   };

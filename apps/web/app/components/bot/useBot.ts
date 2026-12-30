@@ -36,7 +36,7 @@ export type Bot = Readonly<{
   status: BotSettingsStatusView;
   settingsChanged: (settings: BotSettingsStatusView["settings"]) => void;
   /** Reads the settings and whether the bot is enabled from the server again. */
-  refreshStatus: () => Promise<void>;
+  refreshStatus: () => Promise<BotSettingsStatusView>;
   enable: () => Promise<void>;
   /** The providers with a key in this browser; `null` until it is read. */
   providers: readonly Provider[] | null;
@@ -98,13 +98,13 @@ export function useBot({
   }, [refreshProviders]);
 
   const refreshStatus = useCallback(async () => {
-    setStatus(
-      readServerFnResult(
-        await readStatus({}),
-        isBotSettingsStatusResult,
-        "getBotSettingsFn",
-      ),
+    const read = readServerFnResult(
+      await readStatus({}),
+      isBotSettingsStatusResult,
+      "getBotSettingsFn",
     );
+    setStatus(read);
+    return read;
   }, [readStatus]);
 
   const enable = useCallback(async () => {

@@ -98,7 +98,7 @@
 | 22 | `apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` sends neither tools nor calls when it is offered none<br>`apps/web/app/presentation/bot/providers/__tests__/turns.test.ts` sends calls and results as text when no tool is offered |  |
 | 23 | `apps/web/app/presentation/bot/providers/__tests__/turns.test.ts` answers every call, in order, ahead of the user's next message<br>`apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` anthropic requests > carries the conversation, its results and the tools |  |
 | 24 | `apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` asks for direct browser access on every request |  |
-| 25 | `apps/web/app/presentation/__tests__/connectPolicy.test.ts` lets a page connect to fog and every registered provider, and nowhere else<br>`apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` sends the key in a header alone, to the origin the CSP allows | ヘッダーの中身までを固定。`apps/web/app/server.cloudflare.ts` が応答に付けることと、ほかのオリジンへの fetch をブラウザが拒否することは未固定 |
+| 25 | `apps/web/app/presentation/__tests__/connectPolicy.test.ts` lets a page connect to fog and every registered provider, and nowhere else<br>`apps/web/app/__tests__/server.cloudflare.test.ts` holds the page at %s to the connect policy<br>`apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` sends the key in a header alone, to the origin the CSP allows | ほかのオリジンへの fetch をブラウザが拒否することは未固定 |
 
 ## appendAssistantMessage.md
 

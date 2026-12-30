@@ -1131,11 +1131,16 @@ Enumerated from **every file under `spec/manual-tests/`** — `index.md`, `accou
 | 36 | Set the browser timezone to `Asia/Tokyo` | `settings.md` | **Available** |
 | 37 | A second, empty user account | `settings.md`, `timeline.md`, `document.md`, `trash.md` | **Available** — sign-up works |
 | 38 | Run SQL against a database shared by all users | `timeline.md` names it as *not existing* | **None, by design** — every user's data is inside their own DO |
-
 | 39 | Deploy the AI guidance with its revision advanced by one | `bot.md` (TC-25) | **Local only** — append an entry to `AI_GUIDANCE_REVISIONS` (`packages/core/src/application/ai/guidance.ts`) after the prompt has been edited, restart `pnpm dev`, and drop the entry afterwards. The prompt remembers the revision it was edited from, so a database used for this must not go back to a build without that revision |
 | 40 | Read each model family's context limit and the share of it at which a conversation is summarized | `bot.md` (TC-106/107) | **Available** — 13.1 |
 | 41 | API keys: a valid one for each of Anthropic, OpenAI and Google, one that can be revoked, one without credit | `bot.md` | **None** — the tester's own keys; nothing in the repository holds or needs one |
 | 42 | Block one host's requests in the browser | `bot.md` | **Available** — devtools' request blocking. The providers are called from the browser, so nothing on the Worker's side can stand in for it |
+
+**Three things about running these tests that are easy to get wrong:**
+
+- **There is no shared database to reach for** (row 38). Data is per-DO by construction; locally it is one SQLite file per object (chapter 6), and a file can only be read while `pnpm dev` is stopped.
+- **Fast-forwarding the DO does not advance the queue** (rows 6 and 7 are different capabilities). The queue's redelivery interval and `max_retries` are platform settings; no amount of poking the Alarm moves them. Observing a retry burn-through needs a separate queue configured with a smaller `max_retries`.
+- **Delivery is asynchronous and at-least-once.** Expect to wait, and expect the same email more than once. **A duplicate is not a bug** — a test that fails on the second copy is testing the wrong thing.
 
 ### 13.1 The bot's models and their context limits
 
@@ -1145,19 +1150,13 @@ The browser holds these values: `apps/web/app/presentation/bot/modelFamilies.ts`
 | -------- | -------- | ---------------------- | ------ |
 | Anthropic | Fable 5 / 5.1 / 5.2, Opus 4.6 / 4.7 / 4.8 / 5 / 5.5 / 5.6, Sonnet 4.6 / 5 / 5.5 / 5.6, Haiku 5.5 | 1,000,000 | the model table of Anthropic's own `claude-api` skill for Claude Code (its copy of 2026-12-10) |
 | Anthropic | Haiku 4.5 | 200,000 | the same |
-| OpenAI | GPT-5.2 / 5.4 / 5.5 / 5.6 and their `-mini`, GPT-5.6 Sol / Terra / Luna, GPT-6.x Astra / Sol / Terra / Luna | 272,000 | the model catalogue inside OpenAI's own `@openai/codex` 0.180.0, whose smallest `context_window` for these is 272,000 |
+| OpenAI | GPT-5.5, GPT-5.6 Luna / Sol / Terra, GPT-6 Astra / Luna / Sol, GPT-6.1 Sol / Terra, GPT-6.2 Astra / Sol, GPT-6.3 Astra | 272,000 | the model catalogue inside OpenAI's own `@openai/codex` 0.180.0, whose smallest `context_window` for these is 272,000 |
 | Google | Gemini 2.5 Pro / Flash / Flash-Lite | 1,048,576 | `tokenLimits.js` inside Google's own `@google/gemini-cli-core` 0.74.1 |
 
 - **Summarizing starts at 0.8 of the limit** (`NEAR_LIMIT`), by an estimate and not by the provider's count: a third of a token for an ASCII character, 1.2 for any other, 12 for each message or call around it. A context the provider refuses as too long lowers that model's limit, for as long as the screen is open, to 0.8 of the estimate that was refused (`LOWERED_LIMIT`).
 - For TC-106/107 a pair is any 1,000,000 or 1,048,576 family against Haiku 4.5, or against an OpenAI one.
-- **Limit: these were read from documents and packages, never from a live API.** The OpenAI and Google figures come from their command-line tools because their documentation sites could not be reached when the table was written; for OpenAI the API may accept more, which only makes the summary come early. Families the catalogue does not name (GPT-5.2, GPT-5.4 and `-mini`) carry the figure of their neighbours. A figure that is too high is met by the lowering above.
+- **Limit: these were read from documents and packages, never from a live API.** The OpenAI and Google figures come from their command-line tools because their documentation sites could not be reached when the table was written; for OpenAI the API may accept more, which only makes the summary come early. A figure that is too high is met by the lowering above.
 - **Gemini 3 and later are left out** until a real call shows how they take a function call whose thought signature was not kept ([#45](https://github.com/tuanemuy/fog/issues/45)).
-
-**Three things about running these tests that are easy to get wrong:**
-
-- **There is no shared database to reach for** (row 38). Data is per-DO by construction; locally it is one SQLite file per object (chapter 6), and a file can only be read while `pnpm dev` is stopped.
-- **Fast-forwarding the DO does not advance the queue** (rows 6 and 7 are different capabilities). The queue's redelivery interval and `max_retries` are platform settings; no amount of poking the Alarm moves them. Observing a retry burn-through needs a separate queue configured with a smaller `max_retries`.
-- **Delivery is asynchronous and at-least-once.** Expect to wait, and expect the same email more than once. **A duplicate is not a bug** — a test that fails on the second copy is testing the wrong thing.
 
 ## 14. Known limits
 

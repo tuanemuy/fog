@@ -105,7 +105,7 @@ export const choiceOf = (provider: Provider, model: string): ModelChoice => ({
 });
 
 export const M1 = choiceOf("anthropic", "claude-sonnet-5");
-export const M2 = choiceOf("openai", "gpt-5.4");
+export const M2 = choiceOf("openai", "gpt-5.5");
 /** The one with the smallest context limit, 200,000 tokens. */
 export const SMALL = choiceOf("anthropic", "claude-haiku-4-5");
 

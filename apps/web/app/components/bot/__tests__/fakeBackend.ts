@@ -46,6 +46,16 @@ const DEFAULT_SETTINGS = {
   previousGuidance: { revision: 1, text: "前の標準の指示" },
 } as unknown as BotSettingsView;
 
+/** The user's own instructions, written on the default before the last one. */
+export const ON_OLD_DEFAULT = {
+  systemPrompt: {
+    kind: "custom",
+    text: "自分の指示",
+    basedOnGuidanceRevision: 1,
+  },
+  defaultUpdated: true,
+} as Partial<BotSettingsView>;
+
 type Call = Readonly<{ name: string; data: unknown }>;
 
 /**

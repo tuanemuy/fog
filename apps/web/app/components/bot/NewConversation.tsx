@@ -12,8 +12,9 @@ import { displayFailure } from "@/presentation/errorDisplay";
 import { AccessNotice } from "./AccessNotice";
 import { AttachedMemoCard } from "./AttachedMemoCard";
 import { BotRail } from "./BotRail";
-import { Composer } from "./Composer";
+import { Composer, isSendable } from "./Composer";
 import type { LoadedBot } from "./ConversationList";
+import { DefaultPromptNotice } from "./DefaultPromptNotice";
 import { ModelLine } from "./ModelLine";
 import { NoticeCard } from "./NoticeCard";
 import { pendingStarts } from "./pendingStarts";
@@ -98,6 +99,7 @@ export function NewConversation({
   };
 
   const missing = attachment.kind === "missing";
+  const canSend = bot.access === "ready" && !!choice && !missing;
   return (
     <>
       <BotRail recent={conversations.items} bot={bot} overlays={overlays} />
@@ -135,6 +137,7 @@ export function NewConversation({
                 添付せずに会話を始めることもできます。
               </NoticeCard>
             ) : null}
+            <DefaultPromptNotice bot={bot} overlays={overlays} />
             <AccessNotice
               bot={bot}
               overlays={overlays}
@@ -154,13 +157,17 @@ export function NewConversation({
               onChange={setText}
               onSend={() => void send()}
               sendLabel="送信"
-              disabled={bot.access !== "ready" || !choice || missing}
+              disabled={!canSend}
               pending={sending}
               model={<ModelLine bot={bot} onOpen={overlays.openModels} />}
               above={
                 error === null ? null : (
                   <InlineAlert
-                    retry={{ label: "再送信", onRetry: () => void send() }}
+                    retry={
+                      canSend && isSendable(text)
+                        ? { label: "再送信", onRetry: () => void send() }
+                        : undefined
+                    }
                   >
                     {error}
                   </InlineAlert>

@@ -38,13 +38,13 @@
 | B-8 | `spec/manual-tests/`、`docs/runtime_cloudflare.md` 11.2・13 章 | 手順の実行は未観測 |
 | B-9 | `spec/`、`presentation/bot/modelFamilies.ts` | `spec/handoff.md` に「bot」の節が無い。#45 は開いたまま |
 | B-10 | | biome・typecheck・unit・integration・`vite build` が通る |
-| B-11 | `presentation/connectPolicy.ts` | 単体テスト。ビルドしたアプリへ HTTP で要求し、`/login`・`/bot`・`/bot/new`・`/bot/:id`・`/settings` の HTML の応答が同じ CSP を持つことを見た。実ブラウザが守ることは未観測 |
+| B-11 | `presentation/connectPolicy.ts`、`server.cloudflare.ts` | `connectPolicy.test.ts`、`server.cloudflare.test.ts`。ビルドしたアプリへ HTTP で要求し、`/login`・`/bot`・`/bot/new`・`/bot/:id`・`/settings` の HTML の応答が同じ CSP を持つことを見た。実ブラウザが守ることは未観測 |
 | B-12 | `presentation/bot/modelFamilies.ts` | `docs/runtime_cloudflare.md` 13.1 |
 | B-13 | `timeline/actorLabel.ts`、`settings/LogoutButton` | 各画面の DOM テスト。実ブラウザは未観測 |
 
 パスは断りがなければ `apps/web/app/` から。
 
-変異はサーバー側と同じやり方で、エージェントループ・プロバイダの呼び出し・画面に入れた。最後に入れた 117 のうち 29 が落ちず、4 つは要らないコードとして消し、25 はテストを足して落ちるようにした。
+変異はサーバー側と同じやり方で、エージェントループ・プロバイダの呼び出し・画面に入れた。最後に入れた 117 のうち 29 が落ちず、4 つは要らないコードとして消し、25 はテストを足して落ちるようにした。差分の読みのあとの直しには 22 を入れ、落ちなかった 2 つもテストを足して落ちるようにした。
 
 ビルドしたアプリへ HTTP で要求し、次を見た。
 
@@ -53,5 +53,5 @@
 
 ## 未観測
 
-- 観測方法が `browser` の AC（A-10、B-2、B-4〜B-7、B-11、B-13）。この作業環境では実ブラウザを操作できない。対象の画面幅の 390・768・1280 のどれも見ていない
+- 観測方法が `browser` の AC（A-10、B-2、B-4〜B-7、B-11、B-13）。この作業環境では実ブラウザを操作できない。対象の画面幅の 390・1023・1024・1280 のどれも見ていない
 - 実物のプロバイダの API。偽の応答だけで確かめた。文面や理由の文字列で見分ける失敗（ADR-007）と、許可リストの値（13.1）は、実物の応答で確かめていない

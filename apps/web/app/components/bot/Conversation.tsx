@@ -35,10 +35,11 @@ import { AccessNotice, READ_ONLY_TEXT } from "./AccessNotice";
 import { ApprovalCard } from "./ApprovalCard";
 import { deleteConversationFn } from "./actions";
 import { BotRail } from "./BotRail";
-import { Composer } from "./Composer";
+import { Composer, isSendable } from "./Composer";
 import type { LoadedBot } from "./ConversationList";
 import { ConversationMissing } from "./ConversationMissing";
 import { conversationName } from "./conversationName";
+import { DefaultPromptNotice } from "./DefaultPromptNotice";
 import { MessageList } from "./MessageList";
 import { ModelLine } from "./ModelLine";
 import { pendingStarts } from "./pendingStarts";
@@ -135,9 +136,14 @@ export function Conversation({
   const region = useFocusKept<HTMLDivElement>(!idle);
   useStickToBottom(messages[0]?.messageId, state);
 
-  const resume = () => {
-    setAct("resume");
+  /** What the session holds from here on is no longer about the text written. */
+  const begin = (next: SessionAct) => {
+    setAsking(null);
+    setAct(next);
     setUnsaved(false);
+  };
+  const resume = () => {
+    begin("resume");
     void session.resume();
   };
 
@@ -156,9 +162,7 @@ export function Conversation({
 
   const submit = async (kind: "send" | "edit") => {
     if (kind === "edit" && editing === null) return;
-    setAsking(null);
-    setAct(kind);
-    setUnsaved(false);
+    begin(kind);
     setSaving(true);
     const recorded =
       kind === "edit" && editing !== null
@@ -186,15 +190,12 @@ export function Conversation({
   };
 
   const regenerate = (firstMessageId: string) => {
-    setAsking(null);
-    setAct("regenerate");
+    begin("regenerate");
     setEditing(null);
-    setUnsaved(false);
     void session.regenerate(firstMessageId);
   };
   const askToRegenerate = async (messageId: string) => {
-    setAct("read");
-    setUnsaved(false);
+    begin("read");
     const reply = await session.findReply(messageId);
     if (reply === null) return;
     if (reply.leavesWrites) {
@@ -205,8 +206,7 @@ export function Conversation({
   };
 
   const compact = () => {
-    setAsking(null);
-    setAct("compact");
+    begin("compact");
     void session.compact();
   };
   const loadOlder = async () => {
@@ -224,6 +224,7 @@ export function Conversation({
   const deleteIt = async () => {
     setDeleting(true);
     setDeleteError(null);
+    let alreadyGone = false;
     try {
       readServerFnResult(
         await deleteConversation({ data: { conversationId } }),
@@ -240,8 +241,9 @@ export function Conversation({
         setDeleting(false);
         return;
       }
+      alreadyGone = true;
     }
-    toast("会話を削除しました");
+    toast(alreadyGone ? "会話はすでに削除されています" : "会話を削除しました");
     await router.navigate({ to: "/bot", replace: true });
   };
 
@@ -260,11 +262,15 @@ export function Conversation({
   const stopped =
     last?.role === "assistant" && last.completion === "stopped" ? last : null;
 
+  const canSubmit =
+    canAct &&
+    isSendable(editing?.text ?? draft) &&
+    (editing !== null || last?.role !== "user");
   const unsavedAlert =
     unsaved && halt?.kind === "requestFailed" && !state.reloadFailed ? (
       <InlineAlert
         retry={
-          canAct
+          canSubmit
             ? editing === null
               ? { label: "再送信", onRetry: () => void submit("send") }
               : { label: "再試行", onRetry: submitEdit }
@@ -375,11 +381,11 @@ export function Conversation({
                     }
                     disabled={!canAct}
                     onApprove={(alwaysAllow) => {
-                      setAct("approve");
+                      begin("approve");
                       void session.approve(first.toolCallId, alwaysAllow);
                     }}
                     onReject={(reason) => {
-                      setAct("reject");
+                      begin("reject");
                       void session.reject(first.toolCallId, reason);
                     }}
                   />
@@ -430,6 +436,7 @@ export function Conversation({
               </>
             ) : null}
             {state.omitsOlder ? <OmittedCard /> : null}
+            <DefaultPromptNotice bot={bot} overlays={overlays} />
             <AccessNotice
               bot={bot}
               overlays={overlays}

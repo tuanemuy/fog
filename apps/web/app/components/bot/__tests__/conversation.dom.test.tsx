@@ -35,13 +35,21 @@ import {
 } from "@/presentation/errorResponse";
 import { Conversation } from "../Conversation";
 import { pendingStarts } from "../pendingStarts";
-import { backend, hold, keepKey, RAW_KEY, USER } from "./fakeBackend";
+import {
+  backend,
+  hold,
+  keepKey,
+  ON_OLD_DEFAULT,
+  RAW_KEY,
+  USER,
+} from "./fakeBackend";
 import {
   browserRead,
   button,
   composer,
   inDialog,
   press,
+  settingsFromNotice,
   textOf,
   write,
 } from "./screenQueries";
@@ -264,6 +272,11 @@ describe("talking", () => {
       await screen.findByText("メッセージを保存できませんでした。"),
     ).toBeDefined();
     expect(composer().value).toBe("大事な話");
+    write(" ");
+    expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
+    write("あ".repeat(20_001));
+    expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
+    write("大事な話");
     press("再送信");
     await waitFor(() => expect(composer().value).toBe(""));
     expect(backend.conversation.messages.map(({ text }) => text)).toEqual([
@@ -272,6 +285,48 @@ describe("talking", () => {
       "大事な話",
       "返事",
     ]);
+  });
+
+  it("does not offer to send again onto another screen's unanswered message", async () => {
+    await open(...TALK);
+    backend.conversation.changeElsewhere(() => {
+      backend.conversation.messages.push(userMessage(3, "別の画面から"));
+    });
+    write("こちらから");
+    press("送信");
+    expect(await screen.findByText("別の画面から")).toBeDefined();
+    expect(
+      await screen.findByText("別の画面で会話が更新されました。"),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
+  });
+
+  it("no longer speaks of the text once something else was asked", async () => {
+    backend.providers.helpers = [];
+    await open(...TALK, userMessage(3, "次"), botMessage(4, "はい"));
+    backend.fail("appendUserMessage", systemFailure());
+    write("大事な話");
+    press("送信");
+    await screen.findByText("メッセージを保存できませんでした。");
+    backend.fail("compactConversation", systemFailure());
+    backend.providers.helpers = [says("これまでの要約")];
+    await chooseFromMenu("会話を要約する");
+    await inDialog("会話を要約する");
+    expect(
+      await screen.findByText("要約を保存できませんでした。"),
+    ).toBeDefined();
+    expect(screen.queryByText("メッセージを保存できませんでした。")).toBeNull();
+    expect(composer().value).toBe("大事な話");
+  });
+
+  it("says that the default instructions changed, with the way to settle it", async () => {
+    backend.changeSettings(ON_OLD_DEFAULT);
+    await open(...TALK);
+    settingsFromNotice();
+    press("変更点を見る");
+    press("自分の文のまま保存");
+    await settled();
+    expect(screen.queryByText("標準の指示が更新されました")).toBeNull();
   });
 
   it("says which operation runs, and its place only among several", async () => {
@@ -700,6 +755,38 @@ describe("a write that waits for an answer", () => {
     ).toEqual(["completed", "completed"]);
   });
 
+  it.each([
+    ["approveToolCall", () => press("今回だけ許可")],
+    [
+      "rejectToolCall",
+      async () => {
+        press("投稿しない");
+        await inDialog("拒否する");
+      },
+    ],
+  ] as const)(
+    "no longer speaks of an unsent text once %s failed",
+    async (name, answer) => {
+      await open(
+        userMessage(1, "投稿して"),
+        botMessage(2, "", [post("一つめ")]),
+      );
+      backend.fail("appendUserMessage", systemFailure());
+      write("大事な話");
+      press("送信");
+      await screen.findByText("メッセージを保存できませんでした。");
+      backend.fail(name, systemFailure());
+      await answer();
+      expect(
+        await screen.findByText("会話を保存できませんでした。"),
+      ).toBeDefined();
+      expect(
+        screen.queryByText("メッセージを保存できませんでした。"),
+      ).toBeNull();
+      expect(composer().value).toBe("大事な話");
+    },
+  );
+
   it("asks for a model before it takes an answer", async () => {
     await open(
       userMessage(1, "投稿して"),
@@ -763,6 +850,9 @@ describe("changing what was said", () => {
       await screen.findByText("編集内容を保存できませんでした。"),
     ).toBeDefined();
     expect(composer().value).toBe("質問を直した");
+    write("");
+    expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
+    write("質問を直した");
     press("再試行");
     expect(await screen.findByText("返事")).toBeDefined();
   });
@@ -872,7 +962,7 @@ describe("the conversation itself", () => {
     expect(toastsShown()).toEqual(["会話を削除しました"]);
   });
 
-  it("counts a conversation that was deleted elsewhere as deleted", async () => {
+  it("says that it was already gone, and leads to the list", async () => {
     const { router } = await open(...TALK);
     backend.fail(
       "deleteConversation",
@@ -881,6 +971,7 @@ describe("the conversation itself", () => {
     await chooseFromMenu("会話を削除");
     await inDialog("削除する");
     await waitFor(() => expect(router.state.location.pathname).toBe("/bot"));
+    expect(toastsShown()).toEqual(["会話はすでに削除されています"]);
   });
 
   it("reads older messages on request, and says when it cannot", async () => {

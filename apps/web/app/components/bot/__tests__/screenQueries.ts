@@ -16,6 +16,15 @@ export const composer = () =>
 export const write = (text: string) =>
   fireEvent.change(composer(), { target: { value: text } });
 
+/** From the word that the default instructions changed to the settings. */
+export const settingsFromNotice = () =>
+  fireEvent.click(
+    within(
+      screen.getByText("今の指示は更新前の内容をもとにしています。")
+        .parentElement as HTMLElement,
+    ).getByRole("button", { name: /^bot の設定/ }),
+  );
+
 export const inDialog = async (name: string) => {
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("button", { name }));
