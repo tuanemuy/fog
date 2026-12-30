@@ -30,10 +30,7 @@ function checkLimit(limit: number): number {
   return limit;
 }
 
-/**
- * S-SE-01 / S-SE-02, request side. The one search both faces share: the
- * screen and (from PH-07) the AI client call this and nothing else.
- */
+/** S-SE-01 / S-SE-02, request side. */
 export async function search({
   container,
   input,

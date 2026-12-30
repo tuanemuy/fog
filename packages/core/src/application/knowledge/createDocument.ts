@@ -1,6 +1,5 @@
 import type { Versioned } from "@repo/core/domain/common/transactionalRepository";
-import type { Actor } from "@repo/core/domain/identity/valueObject";
-import { UserId } from "@repo/core/domain/identity/valueObject";
+import { type UserActor, UserId } from "@repo/core/domain/identity/valueObject";
 import { Document, type LiveTopic } from "@repo/core/domain/knowledge/entity";
 import { TopicId } from "@repo/core/domain/knowledge/valueObject";
 import { MemoId } from "@repo/core/domain/memo/valueObject";
@@ -12,7 +11,6 @@ import {
   blankToNull,
   reasonOrDefault,
   rebuildActor,
-  toActorDto,
   topicNotFound,
 } from "./shared";
 import { type CreateDocumentView, toDocumentView } from "./view";
@@ -21,7 +19,8 @@ export const CREATE_CHANGE_REASON = "作成";
 
 export type CreateDocumentInput = Readonly<{
   userId: string;
-  actor: Actor;
+  /** Only a human creates through this face; the AI side is `create_document`. */
+  actor: UserActor;
   topicId: string;
   title: string;
   body: string;
@@ -29,7 +28,7 @@ export type CreateDocumentInput = Readonly<{
   changeReason?: string | null;
 }>;
 
-/** S-DT-04 / S-AI-03, request side. Both faces, so `Actor` stays wide. */
+/** S-DT-04, request side. */
 export async function createDocument({
   container,
   input,
@@ -38,7 +37,7 @@ export async function createDocument({
   Needs<"knowledgeGateway">
 >): Promise<CreateDocumentView> {
   return container.knowledgeGateway.createDocument(input.userId, {
-    actor: toActorDto(input.actor),
+    actor: { kind: "user", userId: input.actor.userId },
     topicId: input.topicId,
     title: input.title,
     body: input.body,

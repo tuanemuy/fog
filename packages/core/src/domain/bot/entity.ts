@@ -135,7 +135,6 @@ export type RejectedState = Extract<ToolCallState, { status: "rejected" }>;
 export type CancelledState = Extract<ToolCallState, { status: "cancelled" }>;
 
 export type OpenToolCallState = RequestedState | AwaitingApprovalState;
-export type SettledToolCallState = Exclude<ToolCallState, OpenToolCallState>;
 
 export type ToolCall = Readonly<{
   id: ToolCallId;

@@ -17,7 +17,7 @@ import type {
 
 export type { ActorDto, AiClientActorDto, UserActorDto };
 
-/** Both faces post through here; the request-side `postMemo` narrows its own input to a human. */
+/** What a memo is posted from, by a human or by an AI. */
 export type PostMemoDto = Readonly<{ body: string; actor: ActorDto }>;
 
 export type TimelineQueryDto = Readonly<{

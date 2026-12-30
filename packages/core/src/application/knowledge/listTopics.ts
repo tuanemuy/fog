@@ -13,7 +13,7 @@ export type ListTopicsInput = Readonly<{
   includeArchived: boolean;
 }>;
 
-/** S-DT-02 / S-AI-02, request side. */
+/** S-DT-02, request side. */
 export async function listTopics({
   container,
   input,

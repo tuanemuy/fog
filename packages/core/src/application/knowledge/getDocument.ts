@@ -10,7 +10,7 @@ import {
 
 export type GetDocumentInput = Readonly<{ userId: string; documentId: string }>;
 
-/** S-DT-05 / S-AI-02 `get`, request side. Active only: the trash reads as absent. */
+/** S-DT-05, request side. Active only: the trash reads as absent. */
 export async function getDocument({
   container,
   input,

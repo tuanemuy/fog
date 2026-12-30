@@ -80,7 +80,7 @@ pnpm build
 
 To deploy: push to `main` for staging, or tag `vX.Y.Z` for production (approved in the `production` environment). The Deploy workflow checks the stage's secret files, provisions the Pulumi resources, renders the configs, sets the DLQ retention, deploys the **state Worker first** and the request Worker second, uploads each Worker's secrets against its own config and binds the hostname. Each stage's secrets are committed SOPS-encrypted, one file per Worker, under `apps/web/secrets/`, and `pnpm secrets:check <stage>` checks them against the ownership table in [`apps/web/.dev.vars.example`](apps/web/.dev.vars.example). A stage has to be bootstrapped once — Pulumi config, an age key, the secret files, the GitHub environment — and until then the workflow fails at its first step. The full procedure, and the same steps by hand, are in [`docs/runtime_cloudflare.md`](docs/runtime_cloudflare.md) (chapters 3 and 4); the checklist is summarised in the header of `apps/web/wrangler.<stage>.toml.tpl`.
 
-`pnpm deploy:<stage>:all` does the two Worker uploads in that order, after building the stage: the request Worker is deployed from the Vite build output (`dist/server/wrangler.json`), because only Vite can resolve the TanStack Start virtual modules its source entry imports. The upload itself has never been run from this repository; CI runs everything short of it (`pnpm test:deploy`).
+`pnpm deploy:<stage>:all` does the two Worker uploads in that order, after building the stage: the request Worker is deployed from the Vite build output (`dist/server/wrangler.json`), because only Vite can resolve the TanStack Start virtual modules its source entry imports. CI runs everything short of the upload (`pnpm test:deploy`).
 
 ## Development commands
 

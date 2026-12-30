@@ -10,7 +10,7 @@ import type { TrashTopicView } from "./view";
 
 export type TrashTopicInput = Readonly<{ userId: string; topicId: string }>;
 
-/** S-DT-09 / S-AI-05, request side. */
+/** S-DT-09, request side. */
 export async function trashTopic({
   container,
   input,

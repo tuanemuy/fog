@@ -217,6 +217,7 @@ export function classifyToolCallFailure(
 |---|---|
 | 会話が不在（削除済み・件数上限で消えた・ID 不正） | `NotFoundError("CONVERSATION_NOT_FOUND")` |
 | `limit` が範囲外 | `ValidationError` |
+| `beforeSeq` が正の整数でない | `BusinessRuleError(InvalidMessageSeq)` |
 
 ## appendUserMessage
 
