@@ -22,7 +22,8 @@ import { ACCOUNT_CREATED_MESSAGE } from "@/components/auth/AccountNotice";
 import { AppShell } from "@/components/layout/AppShell";
 import { useRepeatedJumps } from "@/components/timeline/TimelineJump";
 import { RoutePendingFallback } from "@/components/ui/RoutePendingFallback";
-import { Route } from "@/routes/_app/index";
+import { Route as Frame } from "@/routes/_app/_timeline";
+import { Route as List } from "@/routes/_app/_timeline.index";
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-start")>()),
@@ -83,25 +84,24 @@ async function draw(
       </AppShell>
     ),
   });
-  const {
-    component,
-    loaderDeps,
-    pendingComponent,
+  const { staticData, validateSearch } = Frame.options;
+  const frame: AnyRoute = createRoute({
+    getParentRoute: () => app,
+    id: "_timeline",
     staticData,
     validateSearch,
-  } = Route.options;
+    component: Frame.options.component,
+  } as never);
+  const { component, loaderDeps } = List.options;
   const timeline: AnyRoute = createRoute({
-    getParentRoute: () => app,
+    getParentRoute: () => frame,
     path: "/",
-    ...(staticData === undefined ? {} : { staticData }),
-    validateSearch,
     loaderDeps,
     loader: ({ deps }: { deps: unknown }) => ({
       ...load(deps),
       loadId: ++loadId,
     }),
     component,
-    pendingComponent,
   } as never);
   const topics = createRoute({
     getParentRoute: () => app,
@@ -109,7 +109,9 @@ async function draw(
     component: () => null,
   });
   const router = createRouter({
-    routeTree: root.addChildren([app.addChildren([timeline, topics])]),
+    routeTree: root.addChildren([
+      app.addChildren([frame.addChildren([timeline]), topics]),
+    ]),
     history: createMemoryHistory({ initialEntries: [path] }),
     // The timer of a layout's own check needs one, as in production.
     defaultPendingComponent: RoutePendingFallback,

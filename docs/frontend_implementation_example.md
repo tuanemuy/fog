@@ -2,7 +2,7 @@
 
 Implementation example for TanStack Start with React Server Components enabled, as the app under `apps/web/` uses it.
 
-The `todo` domain that appears in some snippets is an illustration and is not part of this repository — read `apps/web/app/{components,routes}/todo/…` as a pattern, not as files to open. Every other path named below exists; the timeline (`apps/web/app/components/timeline/`, route `apps/web/app/routes/_app/index.tsx`) is the reference implementation of the whole pattern.
+The `todo` domain that appears in some snippets is an illustration and is not part of this repository — read `apps/web/app/{components,routes}/todo/…` as a pattern, not as files to open. Every other path named below exists; the timeline (`apps/web/app/components/timeline/`, routes `apps/web/app/routes/_app/_timeline.tsx` and `_timeline.index.tsx`) is the reference implementation of the whole pattern.
 
 Basic design principles:
 
@@ -47,10 +47,10 @@ Since the route file also enters the client graph, do not statically import serv
 
 #### Streaming variant: defer the payload and show a skeleton
 
-The awaited form blocks navigation until the data is fully resolved. To make the shell appear instantly and stream the fragment in, the bridge **returns the unresolved promise** and a client-side `<Suspense>` boundary renders a skeleton until the React Flight payload arrives. This is the form every route under `apps/web/app/routes/_app/` takes. The timeline route, without its second fragment:
+The awaited form blocks navigation until the data is fully resolved. To make the shell appear instantly and stream the fragment in, the bridge **returns the unresolved promise** and a client-side `<Suspense>` boundary renders a skeleton until the React Flight payload arrives. This is the form every route under `apps/web/app/routes/_app/` takes. The timeline's list, without its second fragment:
 
 ```tsx
-// apps/web/app/routes/_app/index.tsx (excerpt)
+// apps/web/app/routes/_app/_timeline.index.tsx (excerpt)
 const renderTimeline = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])
   .inputValidator(validateInput(timelineSearchSchema))
@@ -59,21 +59,17 @@ const renderTimeline = createServerFn({ method: "GET" })
     return { Timeline: renderServerComponent(<TimelineFeed search={data} />) };
   });
 
-export const Route = createFileRoute("/_app/")({
-  staticData: { header: { kind: "top", title: "タイムライン" }, rail: true },
+export const Route = createFileRoute("/_app/_timeline/")({
   // Mandatory for the streaming variant: a re-run loader hands out a fresh
   // promise and would re-suspend the boundary on every revisit.
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
-  validateSearch: (search) => timelineSearchSchema.parse(search),
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search }) => compactSearch(search),
   loader: ({ deps }) => {
     // Not awaited: a slow or failed call waits and fails where the list stands.
     const Timeline = renderTimeline({ data: deps }).then((r) => r.Timeline);
     return unawaited({ Timeline, loadId: Date.now() });
   },
-  head: ({ match }) =>
-    routeHead(match, { title: "タイムライン — fog", path: "/" }),
   component: TimelinePage,
 });
 
@@ -82,30 +78,51 @@ function TimelinePage() {
   const { Timeline, loadId } = load;
   const search = Route.useSearch();
   return (
-    <>
-      <TimelineHeader search={search} />
-      <CatchBoundary
-        key={JSON.stringify(search)}
-        getResetKey={() => loadId}
-        errorComponent={RouteError}
-        onCatch={(error) => {
-          markLoadFailed(load);
-          reportRouteError(error);
-        }}
-      >
-        <Suspense fallback={<SkeletonCards />}>
-          <Deferred promise={Timeline} />
-        </Suspense>
-      </CatchBoundary>
-      <Rail>
-        <TimelineCalendar search={search} />
-      </Rail>
-    </>
+    <CatchBoundary
+      key={JSON.stringify(compactSearch(search))}
+      getResetKey={() => loadId}
+      errorComponent={RouteError}
+      onCatch={(error) => {
+        markLoadFailed(load);
+        reportRouteError(error);
+      }}
+    >
+      <Suspense fallback={<SkeletonCards />}>
+        <Deferred promise={Timeline} />
+      </Suspense>
+    </CatchBoundary>
   );
 }
 ```
 
-What the URL alone decides — the header's controls, the calendar — is drawn outside the boundary, so it is there at once and does not move when the list arrives. The frame is the shell's: the header comes from `staticData.header`, `HeaderActions` and `HeaderTakeover` put a screen's controls into it, and `Rail` fills the right column of a route that declares `rail: true` (`apps/web/app/components/layout/ShellSlots`). A screen whose title is its data (a topic's name) declares `{ kind: "screen" }` and draws the row itself with `ScreenHeader`.
+What the URL alone decides — the header's controls, the calendar — is a layout route of its own around the list, so it is there at once and does not move when the list arrives:
+
+```tsx
+// apps/web/app/routes/_app/_timeline.tsx (excerpt)
+export const Route = createFileRoute("/_app/_timeline")({
+  staticData: { header: { kind: "top", title: "タイムライン" }, rail: true },
+  codeSplitGroupings: [],
+  validateSearch: (search) => searchSchema.parse(search),
+  head: ({ match }) =>
+    routeHead(match, { title: "タイムライン — fog", path: "/" }),
+  component: TimelineFrame,
+});
+
+function TimelineFrame() {
+  const search = compactSearch(Route.useSearch());
+  return (
+    <TimelineJumpProvider>
+      <TimelineHeader search={search} />
+      <Rail>
+        <TimelineCalendar search={search} />
+      </Rail>
+      <Outlet />
+    </TimelineJumpProvider>
+  );
+}
+```
+
+The header itself is the shell's: it comes from `staticData.header`, `HeaderActions` and `HeaderTakeover` put a screen's controls into it, and `Rail` fills the right column of a route that declares `rail: true` (`apps/web/app/components/layout/ShellSlots`). A screen whose title is its data (a topic's name) declares `{ kind: "screen" }` and draws the row itself with `ScreenHeader`.
 
 Two helpers carry the pattern:
 
@@ -114,7 +131,7 @@ Two helpers carry the pattern:
 
 The skeleton is one part for every screen: `SkeletonCards` (`apps/web/app/components/ui/SkeletonCards`), cards with a title's and a line's bar where the first items will stand. It does not animate and does not copy the screen it stands in for. It sits in a `LoadingRegion` (`apps/web/app/components/ui/LoadingRegion`) — the single `role="status"` with `aria-busy` and the loading label. On a route that declares its header as `screen`, `asPageHeading` makes that label the page's `h1` while the name it will carry has not arrived.
 
-**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback stands in until the call answers and the fragment skeleton after it; both are the same cards in the same place. A screen whose header or controls must stay while its list is fetched again (the timeline, the search) does not await the call at all: its loader returns promises derived from it, and the wait falls on the screen's own boundary. The layouts' `beforeLoad` still runs first, so such a screen also gives a `pendingComponent` that draws the same header around a skeleton (`apps/web/app/routes/_app/index.tsx`). The router takes a load it did not wait for as a success, which at `staleTime: Infinity` it would show again for good; `presentation/failedLoads.ts` keeps the ones that failed apart. The loader returns through `unawaited`, the screen's boundary calls `markLoadFailed` for a failure that only drawing meets, and `withoutFailedLoads` (`router.tsx`) loads such a screen anew when it is opened again — after a preload that failed unseen, by the way back, by its link. Limit: a preload whose call was answered but whose stream failed is known to have failed only once it is drawn, so that visit shows the failure with 再試行. In the browser the root's config is not asked for again (`routes/__root.tsx`), and a session check that gets no answer lets the navigation through (`presentation/authGuard.ts`), so that a lost connection fails inside the shell.
+**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback stands in until the call answers and the fragment skeleton after it; both are the same cards in the same place. A screen whose header or controls must stay while its list is fetched again (the timeline, the search) does not await the call at all: its loader returns promises derived from it, and the wait falls on the screen's own boundary. The layouts' `beforeLoad` still runs first, and what the router draws for that wait is another element than the screen that replaces it: a sheet opened there closes and what was typed is lost. So a header or controls that hold state stand in a layout route around the list's (`_timeline.tsx`, `search.tsx`), which the router draws at once because it has nothing to load: no `loader`, no `beforeLoad`, and `codeSplitGroupings: []`, since a component the build puts in a chunk of its own counts as something to load. `presentation/screenFrames` holds this for the two (see the DOM section of `docs/test.md`). A header without state needs only a `pendingComponent` that draws it around a skeleton (`topics.tsx`). The router takes a load it did not wait for as a success, which at `staleTime: Infinity` it would show again for good; `presentation/failedLoads.ts` keeps the ones that failed apart. The loader returns through `unawaited`, the screen's boundary calls `markLoadFailed` for a failure that only drawing meets, and `withoutFailedLoads` (`router.tsx`) loads such a screen anew when it is opened again — after a preload that failed unseen, by the way back, by its link. Limit: a preload whose call was answered but whose stream failed is known to have failed only once it is drawn, so that visit shows the failure with 再試行. In the browser the root's config is not asked for again (`routes/__root.tsx`), and a session check that gets no answer lets the navigation through (`presentation/authGuard.ts`), so that a lost connection fails inside the shell.
 
 ### 2. Call directly from an event handler
 
@@ -230,7 +247,7 @@ The fact that `serverData` **does not take a schema** is a deliberate design cho
 
 > **Convention**: `serverData` is **for internal calls only**. Any place that handles external input (URL / form / fetch) must **always finish transport validation with either `validateSearch` or `inputValidator` before** passing arguments to a loader wrapped with `serverData`. Do not run Zod again right before the usecase (the VO factory re-validates the same constraints, so it would be a duplicate and would diverge from AGENTS.md's "validate at the boundaries").
 
-Example: `apps/web/app/routes/_app/index.tsx` normalizes the URL with `validateSearch: (search) => timelineSearchSchema.parse(search)` (a schema whose every entry falls back to "absent", so it never throws), then `renderTimeline` re-validates the transport with `inputValidator(validateInput(timelineSearchSchema))` → passes a typed value to the server component `TimelineFeed`, and `loadPage` / `loadDay` / `loadAround` (wrapped with `serverData` in `apps/web/app/components/timeline/TimelineFeed/index.tsx`) **merely trust** that type.
+Example: `apps/web/app/routes/_app/_timeline.tsx` normalizes the URL with `validateSearch: (search) => searchSchema.parse(search)` (a schema whose every entry falls back to "absent", so it never throws), then `renderTimeline` in `_timeline.index.tsx` re-validates the transport with `inputValidator(validateInput(timelineSearchSchema))` → passes a typed value to the server component `TimelineFeed`, and `loadPage` / `loadDay` / `loadAround` (wrapped with `serverData` in `apps/web/app/components/timeline/TimelineFeed/index.tsx`) **merely trust** that type.
 
 ### Exception where calling `getContainer()` directly is allowed
 
