@@ -63,7 +63,7 @@ function TimelinePage() {
     <>
       <AccountNotice account={search.account} />
       {/* Another part of the timeline starts over; a refetch of this one
-          leaves it on the screen (`Deferred`). */}
+          leaves it on the screen (`Loaded`). */}
       <CatchBoundary
         key={JSON.stringify(compactSearch(search))}
         getResetKey={() => loadId}
