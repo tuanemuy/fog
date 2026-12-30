@@ -1,10 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
-import { type ReactNode, Suspense } from "react";
-import { HeaderActions } from "@/components/layout/ShellSlots";
+import { Suspense } from "react";
 import { Deferred } from "@/components/ui/Deferred";
-import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
@@ -34,42 +32,17 @@ export const Route = createFileRoute("/_app/settings")({
 function SettingsPage() {
   const { Settings } = Route.useLoaderData();
   return (
-    <SettingsFrame>
-      <Suspense fallback={<SettingsSkeleton />}>
-        <Deferred promise={Settings} />
-      </Suspense>
-    </SettingsFrame>
+    <Suspense fallback={<SettingsPending />}>
+      <Deferred promise={Settings} />
+    </Suspense>
   );
 }
 
-/** The layouts' checks run before the loader: a slow one waits here. */
+/**
+ * Stands in for the list while it streams, and before that while the layouts'
+ * checks, which run before the loader, are slow.
+ */
 function SettingsPending() {
-  return (
-    <SettingsFrame>
-      <SettingsSkeleton />
-    </SettingsFrame>
-  );
-}
-
-function SettingsFrame({ children }: Readonly<{ children: ReactNode }>) {
-  return (
-    <>
-      <HeaderActions>
-        <span className="flex lg:hidden">
-          <IconButtonLink
-            to="/search"
-            icon="search"
-            label="検索"
-            placement="round"
-          />
-        </span>
-      </HeaderActions>
-      {children}
-    </>
-  );
-}
-
-function SettingsSkeleton() {
   return (
     <div className="mt-xs pt-2xl lg:mt-[0] lg:pt-xl">
       <SkeletonCards even />
