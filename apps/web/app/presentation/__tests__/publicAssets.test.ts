@@ -57,6 +57,14 @@ function distance(a: Rgb, b: Rgb): number {
   );
 }
 
+function chunkTypes(png: Buffer): string[] {
+  const types: string[] = [];
+  for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
+    types.push(png.toString("latin1", at + 4, at + 8));
+  }
+  return types;
+}
+
 /** The box the logo and the wordmark are drawn in. */
 const LOCKUP = { left: 389, top: 250, right: 828, bottom: 393 } as const;
 
@@ -74,13 +82,13 @@ describe("og-image.png", async () => {
     expect(image.pixels.some(({ alpha }) => alpha !== 255)).toBe(false);
   });
 
-  // A browser applies the file's `gAMA`, which `sharp` ignores: with any other
-  // than sRGB's, the colours checked below are not the ones drawn.
-  it("is drawn in the colours it stores", () => {
+  // Any other chunk can change how a browser draws the pixels (`gAMA`, `cHRM`,
+  // `cICP`, `eXIf`, …), and `sharp` does not apply them all.
+  it("carries the pixels and nothing that reinterprets them", () => {
     const png = readFileSync(publicPath("og-image.png"));
-    const header = png.subarray(0, png.indexOf("IDAT"));
-    const gamma = header.indexOf("gAMA");
-    expect(gamma === -1 ? 45455 : header.readUInt32BE(gamma + 4)).toBe(45455);
+    expect(["IHDR", "PLTE", "IDAT", "IEND"]).toEqual(
+      expect.arrayContaining(chunkTypes(png)),
+    );
   });
 
   it("is the site's ground colour everywhere around the lockup", () => {
