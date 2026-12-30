@@ -29,7 +29,7 @@ export function AttachedMemoCard({
     >
       <span className="flex items-center gap-md text-label font-medium">
         <span className="min-w-[0] flex-1">
-          {title}　·　
+          {`${title}　·　`}
           <time dateTime={memo.postedAt.toISOString()}>
             {formatDateTime(memo.postedAt, today)}
           </time>

@@ -91,6 +91,12 @@ export const haltOffersResume = (halt: SessionHalt | null): boolean =>
   halt.error.kind !== "quotaExceeded" &&
   halt.error.kind !== "contextTooLong";
 
+/** Why a request to fog failed: another screen's change is named as that. */
+export const requestFailureMessage = (error: unknown, whatFailed: string) =>
+  isOptimisticLockFailure(error)
+    ? "別の画面で会話が更新されました。"
+    : displayFailure(error, whatFailed);
+
 /** Why the bot stopped, and the way on that fits the reason. */
 export function HaltNotice({
   halt,
@@ -112,16 +118,14 @@ export function HaltNotice({
   if (halt.kind === "requestFailed") {
     return (
       <InlineAlert>
-        {isOptimisticLockFailure(halt.error)
-          ? "別の画面で会話が更新されました。"
-          : displayFailure(
-              halt.error,
-              act === "read"
-                ? "会話を読み込めませんでした。"
-                : act === "compact"
-                  ? "要約を保存できませんでした。"
-                  : "会話を保存できませんでした。",
-            )}
+        {requestFailureMessage(
+          halt.error,
+          act === "read"
+            ? "会話を読み込めませんでした。"
+            : act === "compact"
+              ? "要約を保存できませんでした。"
+              : "会話を保存できませんでした。",
+        )}
       </InlineAlert>
     );
   }

@@ -53,6 +53,7 @@ import {
   OmittedCard,
   ResumeCard,
   RunningNotice,
+  requestFailureMessage,
   type SessionAct,
   StoppedCard,
 } from "./SessionNotices";
@@ -170,7 +171,12 @@ export function Conversation({
   const [older, setOlder] = useState<"idle" | "loading" | "failed">("idle");
   const composer = useRef<HTMLTextAreaElement>(null);
   const region = useFocusKept<HTMLDivElement>(!idle);
-  useStickToBottom(messages[0]?.messageId, state);
+  useStickToBottom(
+    region,
+    overlays.step === null,
+    messages[0]?.messageId,
+    state,
+  );
 
   /** What the session holds from here on is no longer about the text written. */
   const begin = (next: SessionAct) => {
@@ -319,7 +325,7 @@ export function Conversation({
             : undefined
         }
       >
-        {displayFailure(
+        {requestFailureMessage(
           halt.error,
           editing === null
             ? "メッセージを保存できませんでした。"
@@ -335,6 +341,7 @@ export function Conversation({
         <>
           <ScreenHeader
             title={conversationName(conversation)}
+            clamped
             back="/bot"
             actions={
               <ActionMenu label="会話の操作" placement="round">

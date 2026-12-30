@@ -48,6 +48,8 @@ export function HeaderBar({ children }: Readonly<{ children: ReactNode }>) {
 
 export type ScreenHeaderProps = Readonly<{
   title: string;
+  /** The title may run on for sentences: two lines of it are shown. */
+  clamped?: boolean | undefined;
   /** The title from `lg` up, where the navigation calls the screen that. */
   wideTitle?: string | undefined;
   /** Where the way back leads, on a page under a destination. */
@@ -67,9 +69,10 @@ const TITLE_ROW_CLASS = "flex min-w-[0] items-center gap-back";
 
 function HeaderTitle({
   title,
+  clamped = false,
   wideTitle,
   back,
-}: Pick<ScreenHeaderProps, "title" | "wideTitle" | "back">) {
+}: Pick<ScreenHeaderProps, "title" | "clamped" | "wideTitle" | "back">) {
   return (
     <>
       {back === undefined ? null : (
@@ -78,7 +81,7 @@ function HeaderTitle({
         </span>
       )}
       <h1
-        className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${back === undefined ? "" : DETAIL_TITLE_CLASS}`}
+        className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${clamped ? "line-clamp-2" : ""} ${back === undefined ? "" : DETAIL_TITLE_CLASS}`}
       >
         {wideTitle === undefined ? (
           title
@@ -96,6 +99,7 @@ function HeaderTitle({
 /** The page's `h1` with its way back and its controls. */
 export function ScreenHeader({
   title,
+  clamped,
   wideTitle,
   back,
   actions,
@@ -103,7 +107,12 @@ export function ScreenHeader({
   return (
     <HeaderBar>
       <div className={TITLE_ROW_CLASS}>
-        <HeaderTitle title={title} wideTitle={wideTitle} back={back} />
+        <HeaderTitle
+          title={title}
+          clamped={clamped}
+          wideTitle={wideTitle}
+          back={back}
+        />
       </div>
       {actions === undefined ? null : (
         <div

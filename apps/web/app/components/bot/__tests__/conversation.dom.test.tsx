@@ -136,6 +136,10 @@ describe("what a conversation shows", () => {
         .getByRole("link", { name: /相談したメモ.*朝の川沿い/s })
         .getAttribute("href"),
     ).toBe("/?memo=memo-1");
+    expect(
+      screen.getByText("相談したメモ", { exact: false }).textContent,
+    ).toMatch(/^相談したメモ　·　\d/);
+    expect(button(/^モデルを変更/).textContent).toBe(`Anthropic　${M1.model}`);
     const [first] = screen.getAllByRole("article", { name: "bot の返事" });
     expect(textOf(first)).toContain("Anthropic / claude-sonnet-5");
     expect(textOf(first)).toContain(
@@ -293,6 +297,19 @@ describe("talking", () => {
       await screen.findByText("別の画面で会話が更新されました。"),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
+  });
+
+  it("says that another screen's change kept a message from being saved, and sends it again", async () => {
+    await open(...TALK);
+    backend.conversation.changeElsewhere(() => {});
+    write("続きです");
+    press("送信");
+    const again = await screen.findByRole("button", { name: "再送信" });
+    expect(screen.getByText("別の画面で会話が更新されました。")).toBeDefined();
+    expect(composer().value).toBe("続きです");
+    fireEvent.click(again);
+    expect(await screen.findByText("返事")).toBeDefined();
+    expect(screen.queryByText("別の画面で会話が更新されました。")).toBeNull();
   });
 
   it("no longer speaks of the text once something else was asked", async () => {
@@ -896,7 +913,7 @@ describe("changing what was said", () => {
     // The save finds a change of another screen, and the latest page is shown.
     server.changeElsewhere(() => {});
     press("編集を保存して送信");
-    await screen.findByText("編集内容を保存できませんでした。");
+    await screen.findByText("別の画面で会話が更新されました。");
     expect(screen.queryByText("最初の返事")).toBeNull();
     expect(backend.inputsOf("editUserMessage")).toHaveLength(1);
 
@@ -905,7 +922,7 @@ describe("changing what was said", () => {
     press("再試行");
     expect(button("編集を保存して送信").disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "停止" })).toBeNull();
-    expect(screen.queryByText("編集内容を保存できませんでした。")).toBeNull();
+    expect(screen.queryByText("別の画面で会話が更新されました。")).toBeNull();
     answer();
     await screen.findByText("編集内容を保存できませんでした。");
     expect(composer().value).toBe("質問を直した");

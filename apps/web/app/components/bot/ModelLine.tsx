@@ -27,7 +27,7 @@ export function ModelLine({
               "モデルを選ぶ"
             ) : (
               <>
-                {providerName(choice.provider)}　
+                {`${providerName(choice.provider)}　`}
                 <span className="text-muted">{choice.model}</span>
               </>
             )}

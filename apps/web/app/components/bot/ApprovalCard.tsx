@@ -101,7 +101,9 @@ export function ApprovalCard({
               disabled={disabled}
               onClick={() => onOpen("always")}
             >
-              {`この会話では${noun}を常に許可`}
+              <span className="whitespace-normal wrap-anywhere">
+                {`この会話では${noun}を常に許可`}
+              </span>
             </Button>
           </div>
         </div>
