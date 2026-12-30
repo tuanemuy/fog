@@ -7,6 +7,7 @@ import type {
 } from "@repo/core/application/memo/view";
 import {
   act,
+  createEvent,
   fireEvent,
   screen,
   waitFor,
@@ -478,6 +479,13 @@ describe("MemoEntry body", () => {
     fireEvent.pointerUp(element);
     return fireEvent.click(element);
   };
+  /** A click `ms` after now: a screen reader's comes with no press before it. */
+  const clickLater = (element: Element, ms: number) => {
+    const click = createEvent.click(element);
+    const at = click.timeStamp + ms;
+    Object.defineProperty(click, "timeStamp", { value: at });
+    fireEvent(element, click);
+  };
   const textIn = (element: Element) => element.firstChild as Text;
 
   it("opens the edit on a press anywhere in it", async () => {
@@ -515,34 +523,64 @@ describe("MemoEntry body", () => {
     fireEvent.click(text());
     expect(dialog()).toBeNull();
 
-    // A screen reader's click comes without a press before it.
-    fireEvent.click(text());
+    press(text());
     expect(dialog()).not.toBeNull();
   });
 
-  // Selected text is dragged away, or a scroll starts on it: no click follows.
-  it("opens on a click with no press of its own after a press that ended elsewhere", async () => {
+  it("takes a click that comes a little after its press for that press's", async () => {
     await draw({ memo: item });
     const selection = window.getSelection() as Selection;
     selection.selectAllChildren(text());
     fireEvent.pointerDown(text());
-    fireEvent.pointerUp(document.body);
     selection.removeAllRanges();
-    fireEvent.click(text());
-    expect(dialog()).not.toBeNull();
+    fireEvent.pointerUp(text());
+    clickLater(text(), 350);
+    expect(dialog()).toBeNull();
   });
 
-  it("opens on a click with no press of its own after a press that began elsewhere", async () => {
-    await draw({ memo: item });
-    window.getSelection()?.selectAllChildren(text());
-    press(text());
-    expect(dialog()).toBeNull();
-    window.getSelection()?.removeAllRanges();
-    fireEvent.pointerDown(screen.getByText("23:05"));
-    fireEvent.pointerUp(text());
-    fireEvent.click(text());
-    expect(dialog()).not.toBeNull();
-  });
+  it.each<[string, () => void]>([
+    [
+      "is dragged out of it",
+      () => {
+        fireEvent.pointerDown(text());
+        fireEvent.pointerUp(document.body);
+      },
+    ],
+    [
+      "is dragged out of it, and another into it",
+      () => {
+        fireEvent.pointerDown(text());
+        fireEvent.pointerUp(document.body);
+        fireEvent.pointerDown(document.body);
+        fireEvent.pointerUp(text());
+      },
+    ],
+    [
+      "is a long one",
+      () => {
+        fireEvent.pointerDown(text());
+        fireEvent.contextMenu(text());
+        fireEvent.pointerUp(text());
+      },
+    ],
+    [
+      "is of the right button",
+      () => {
+        fireEvent.pointerDown(text(), { button: 2 });
+        fireEvent.pointerUp(text(), { button: 2 });
+      },
+    ],
+  ])(
+    "opens on a click with no press of its own after a press on a selection that %s",
+    async (_, pressWithoutClick) => {
+      await draw({ memo: item });
+      window.getSelection()?.selectAllChildren(text());
+      pressWithoutClick();
+      window.getSelection()?.removeAllRanges();
+      clickLater(text(), 1000);
+      expect(dialog()).not.toBeNull();
+    },
+  );
 
   it("opens whatever is selected outside it", async () => {
     await draw({ memo: item });
@@ -584,17 +622,6 @@ describe("MemoEntry body", () => {
     window.getSelection()?.setBaseAndExtent(textIn(words), 7, textIn(words), 8);
     press(words);
     expect(dialog()).toBeNull();
-  });
-
-  it("opens on a click with no press of its own after a right click on a selection", async () => {
-    await draw({ memo: item });
-    const selection = window.getSelection() as Selection;
-    selection.selectAllChildren(text());
-    fireEvent.pointerDown(text(), { button: 2 });
-    fireEvent.pointerUp(text(), { button: 2 });
-    selection.removeAllRanges();
-    fireEvent.click(text());
-    expect(dialog()).not.toBeNull();
   });
 
   // A browser gives no click for a press on a disabled control, and jsdom,

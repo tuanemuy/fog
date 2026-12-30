@@ -108,6 +108,10 @@ export function MemoEntry({
 
 type MemoBodyProps = Readonly<{ body: string; onEdit: () => void }>;
 
+// A press's click comes with its release, or a few hundred milliseconds after
+// it where the browser waits for a double tap.
+const CLICK_AFTER_RELEASE_MS = 500;
+
 /**
  * Whether any of the text inside `element` is selected. A selection that only
  * reaches its edge does not count: a triple click on the line before it ends
@@ -137,13 +141,16 @@ function hasSelectionIn(element: Element): boolean {
  * opens it, so a word is selected by a drag or a long press.
  */
 function MemoBody({ body, onEdit }: MemoBodyProps) {
-  // The browser drops the selection between the press and its click. A press
-  // that is not let go on the body has no click here, so it counts only then.
+  // The browser drops the selection between the press and its click, so the
+  // press is what remembers it. Not every press has a click (a drag, a long
+  // press), and a screen reader's click has no press: the two are matched by
+  // time, so that what a press leaves behind is not taken for a later click's.
   const pressedSelection = useRef(false);
-  const releasedSelection = useRef(false);
+  const selectionReleasedAt = useRef<number | null>(null);
   const onClick = (event: MouseEvent<HTMLElement>) => {
-    const letsSelectionGo = releasedSelection.current;
-    releasedSelection.current = false;
+    const letsSelectionGo =
+      selectionReleasedAt.current !== null &&
+      event.timeStamp - selectionReleasedAt.current < CLICK_AFTER_RELEASE_MS;
     if (letsSelectionGo || hasSelectionIn(event.currentTarget)) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
@@ -160,13 +167,12 @@ function MemoBody({ body, onEdit }: MemoBodyProps) {
       data-pressable=""
       className="cursor-pointer"
       onPointerDown={(event) => {
-        // The other buttons' presses have no click to follow them.
-        pressedSelection.current =
-          event.button === 0 && hasSelectionIn(event.currentTarget);
+        pressedSelection.current = hasSelectionIn(event.currentTarget);
       }}
-      onPointerUp={() => {
-        releasedSelection.current = pressedSelection.current;
-        pressedSelection.current = false;
+      onPointerUp={(event) => {
+        selectionReleasedAt.current = pressedSelection.current
+          ? event.timeStamp
+          : null;
       }}
       onClick={onClick}
     >
