@@ -109,6 +109,14 @@ export const conversationTitleSchema = z.object({
   title: titleSchema,
 });
 
+export const attachedMemoSchema = z.object({ memoId: idSchema });
+
+export type AttachedMemo = Readonly<{
+  id: string;
+  body: string;
+  postedAt: Date;
+}>;
+
 export const deleteConversationSchema = z.object({ conversationId: idSchema });
 
 export const changeApprovalModeSchema = z.object({

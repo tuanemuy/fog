@@ -7,7 +7,10 @@ import { TEXT_INPUT_CLASS } from "@/components/ui/TextField/styles";
 
 export type PasswordFieldProps = Readonly<{
   name: string;
-  autoComplete: "current-password" | "new-password";
+  /** `off` for a secret that a password manager has no business with. */
+  autoComplete: "current-password" | "new-password" | "off";
+  /** What the eye shows and hides. */
+  secretName?: string;
   required?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
@@ -24,6 +27,7 @@ export function PasswordField({
   hideLabel,
   helper,
   error,
+  secretName = "パスワード",
   ...rest
 }: PasswordFieldProps) {
   const [shown, setShown] = useState(false);
@@ -39,13 +43,14 @@ export function PasswordField({
           <input
             {...rest}
             {...control}
+            spellCheck={false}
             type={shown ? "text" : "password"}
             className={`${TEXT_INPUT_CLASS} pr-3xl`}
           />
           <div className="absolute inset-y-[0] right-md flex items-center">
             <IconButton
               icon={shown ? "eye-off" : "eye"}
-              label={shown ? "パスワードを隠す" : "パスワードを表示"}
+              label={shown ? `${secretName}を隠す` : `${secretName}を表示`}
               placement="field"
               aria-pressed={shown}
               onClick={() => setShown(!shown)}

@@ -4,9 +4,11 @@ import { noStoreMiddleware } from "@/presentation/noStoreMiddleware";
 import { loadServerDeps } from "@/presentation/serverAction";
 import { validateInput } from "@/presentation/validator";
 import {
+  type AttachedMemo,
   appendAssistantMessageSchema,
   appendUserMessageSchema,
   approveToolCallSchema,
+  attachedMemoSchema,
   changeApprovalModeSchema,
   changeSystemPromptSchema,
   compactConversationSchema,
@@ -279,4 +281,47 @@ export const resetSystemPromptFn = createServerFn({ method: "POST" })
       () => import("@repo/core/application/bot/resetSystemPrompt"),
     );
     return module.resetSystemPrompt({ container, input: { userId, ...data } });
+  });
+
+/** What every bot screen opens with, for the loaders of its routes. */
+export const loadBotFn = createServerFn({ method: "GET" })
+  .middleware([errorResponseMiddleware, noStoreMiddleware])
+  .handler(async () => {
+    const { requireUserId } = await import("@/presentation/currentUser");
+    const userId = await requireUserId();
+    const { container, module } = await loadServerDeps(async () => {
+      const [settings, conversations] = await Promise.all([
+        import("@repo/core/application/bot/getBotSettings"),
+        import("@repo/core/application/bot/listConversations"),
+      ]);
+      return { ...settings, ...conversations };
+    });
+    const [status, conversations] = await Promise.all([
+      module.getBotSettings({ container, input: { userId } }),
+      module.listConversations({
+        container,
+        input: { userId, cursor: null, limit: CONVERSATION_LIST_LIMIT },
+      }),
+    ]);
+    return { userId, status, conversations };
+  });
+
+/** The memo a new conversation is about; `null` when there is none any more. */
+export const getAttachedMemoFn = createServerFn({ method: "GET" })
+  .middleware([errorResponseMiddleware, noStoreMiddleware])
+  .inputValidator(validateInput(attachedMemoSchema))
+  .handler(async ({ data }): Promise<AttachedMemo | null> => {
+    const { requireUserId } = await import("@/presentation/currentUser");
+    const userId = await requireUserId();
+    const { container, module } = await loadServerDeps(
+      () => import("@repo/core/application/memo/showMemoInTimeline"),
+    );
+    const { items, targetMemoId } = await module.showMemoInTimeline({
+      container,
+      input: { userId, memoId: data.memoId, limit: 1 },
+    });
+    const memo = items.find(({ id }) => id === targetMemoId);
+    return memo === undefined
+      ? null
+      : { id: memo.id, body: memo.body, postedAt: memo.postedAt };
   });

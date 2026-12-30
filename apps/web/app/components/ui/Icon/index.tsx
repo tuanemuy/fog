@@ -232,6 +232,16 @@ const ICONS = {
       />
     ),
   },
+  send: {
+    viewBox: "0 0 20 20",
+    body: (
+      <path
+        d="M17.2 2.8L2.8 8.3L8.9 11.1L11.7 17.2L17.2 2.8ZM17.2 2.8L8.9 11.1"
+        strokeWidth="1.25"
+        {...stroke}
+      />
+    ),
+  },
   chat: {
     viewBox: "0 0 20 20",
     body: (

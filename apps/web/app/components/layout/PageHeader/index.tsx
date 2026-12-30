@@ -2,6 +2,7 @@
 
 import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode, Ref } from "react";
+import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import type { FileRouteTypes } from "@/routeTree.gen";
 
@@ -44,6 +45,8 @@ export function HeaderBar({ children }: Readonly<{ children: ReactNode }>) {
 
 export type ScreenHeaderProps = Readonly<{
   title: string;
+  /** The title from `lg` up, where the navigation calls the screen that. */
+  wideTitle?: string | undefined;
   /** Where the way back leads, on a page under a destination. */
   back?: FileRouteTypes["to"] | undefined;
   /** The controls at the right end. */
@@ -61,8 +64,9 @@ const TITLE_ROW_CLASS = "flex min-w-[0] items-center gap-back";
 
 function HeaderTitle({
   title,
+  wideTitle,
   back,
-}: Pick<ScreenHeaderProps, "title" | "back">) {
+}: Pick<ScreenHeaderProps, "title" | "wideTitle" | "back">) {
   return (
     <>
       {back === undefined ? null : (
@@ -73,18 +77,30 @@ function HeaderTitle({
       <h1
         className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${back === undefined ? "" : DETAIL_TITLE_CLASS}`}
       >
-        {title}
+        {wideTitle === undefined ? (
+          title
+        ) : (
+          <>
+            <span className="lg:hidden">{title}</span>
+            <span className="hidden lg:inline">{wideTitle}</span>
+          </>
+        )}
       </h1>
     </>
   );
 }
 
 /** The page's `h1` with its way back and its controls. */
-export function ScreenHeader({ title, back, actions }: ScreenHeaderProps) {
+export function ScreenHeader({
+  title,
+  wideTitle,
+  back,
+  actions,
+}: ScreenHeaderProps) {
   return (
     <HeaderBar>
       <div className={TITLE_ROW_CLASS}>
-        <HeaderTitle title={title} back={back} />
+        <HeaderTitle title={title} wideTitle={wideTitle} back={back} />
       </div>
       {actions === undefined ? null : (
         <div
@@ -93,6 +109,37 @@ export function ScreenHeader({ title, back, actions }: ScreenHeaderProps) {
           {actions}
         </div>
       )}
+    </HeaderBar>
+  );
+}
+
+/**
+ * The header of a step a screen takes without a route of its own. The way back
+ * leads to the screen it opened over, so it stands at every width.
+ */
+export function StepHeader({
+  title,
+  onBack,
+  disabled = false,
+}: Readonly<{ title: string; onBack: () => void; disabled?: boolean }>) {
+  return (
+    <HeaderBar>
+      <div className={TITLE_ROW_CLASS}>
+        <span className={`flex ${DETAIL_DISC_CLASS}`}>
+          <IconButton
+            icon="back-detail"
+            label="戻る"
+            placement="round"
+            disabled={disabled}
+            onClick={onBack}
+          />
+        </span>
+        <h1
+          className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${DETAIL_TITLE_CLASS}`}
+        >
+          {title}
+        </h1>
+      </div>
     </HeaderBar>
   );
 }

@@ -174,7 +174,7 @@ describe("without a model to call", () => {
     const { session } = open();
     expect(await session.send("次")).toBe(false);
     expect(await session.edit("m3", "変更")).toBe(false);
-    expect(await session.findLastReply()).toBeNull();
+    expect(await session.findReply("m4")).toBeNull();
     await session.regenerate("m4");
     await session.resume();
     await session.approve("t4-0", false);
@@ -1019,7 +1019,7 @@ describe("while a reply is made", () => {
     const before = server.calls.length;
     expect(await session.send("割り込み")).toBe(false);
     expect(await session.edit("m1", "変更")).toBe(false);
-    expect(await session.findLastReply()).toBeNull();
+    expect(await session.findReply("m2")).toBeNull();
     await session.regenerate("m2");
     await session.compact();
     await session.resume();
@@ -1045,7 +1045,7 @@ describe("editing and making again", () => {
   it("goes back to the first message of the last reply", async () => {
     const { server, providers, open } = setUp(withSearch("search"));
     const { session } = open();
-    expect(await session.findLastReply()).toEqual({
+    expect(await session.findReply("m3")).toEqual({
       firstMessageId: "m2",
       leavesWrites: false,
     });
@@ -1060,7 +1060,7 @@ describe("editing and making again", () => {
 
   it("tells when the reply wrote something that stays", async () => {
     const { open } = setUp(withSearch("post_memo"));
-    expect(await open().session.findLastReply()).toEqual({
+    expect(await open().session.findReply("m3")).toEqual({
       firstMessageId: "m2",
       leavesWrites: true,
     });
@@ -1076,18 +1076,34 @@ describe("editing and making again", () => {
         },
       ]),
     ]);
-    expect((await open().session.findLastReply())?.leavesWrites).toBe(false);
+    expect((await open().session.findReply("m2"))?.leavesWrites).toBe(false);
   });
 
   it("reads back to where the reply starts", async () => {
     const { server, open } = setUp(withSearch("post_memo"));
     server.pageSize = 1;
     const screen = open();
-    expect(await screen.session.findLastReply()).toEqual({
+    expect(await screen.session.findReply("m3")).toEqual({
       firstMessageId: "m2",
       leavesWrites: true,
     });
     expect(seqs(screen.state().messages)).toEqual([1, 2, 3]);
+  });
+
+  it("finds an earlier reply, and the writes of every message that goes with it", async () => {
+    const { open } = setUp([
+      userMessage(1, "質問"),
+      botMessage(2, "返事"),
+      userMessage(3, "投稿して"),
+      botMessage(4, "", [{ tool: "post_memo", state: DONE }]),
+      botMessage(5, "しました"),
+    ]);
+    const { session } = open();
+    expect(await session.findReply("m2")).toEqual({
+      firstMessageId: "m2",
+      leavesWrites: true,
+    });
+    expect((await session.findReply("m5"))?.firstMessageId).toBe("m4");
   });
 
   it("drops the digest that held the edited message", async () => {

@@ -230,29 +230,35 @@ export class ConversationSession {
     });
   }
 
-  /** Where the last reply starts; `null` when there is none or it could not be read. */
-  async findLastReply(): Promise<Readonly<{
+  /**
+   * The reply a bot message belongs to, and whether what goes with it leaves
+   * writes behind; `null` when it could not be read.
+   */
+  async findReply(messageId: string): Promise<Readonly<{
     firstMessageId: string;
     leavesWrites: boolean;
   }> | null> {
-    if (this.#state.messages.at(-1)?.role !== "assistant") return null;
+    const startOfReply = () => {
+      const { messages } = this.#state;
+      const end = messages.findIndex(
+        (message) => message.messageId === messageId,
+      );
+      return end === -1 ? 0 : lastUserIndex(messages.slice(0, end)) + 1;
+    };
     const operation = this.#begin();
     if (operation === null) return null;
     const read = await this.#guard(operation, () =>
-      this.#loadBackToUserMessage(),
+      this.#loadBackUntil(() => startOfReply() > 0),
     );
     if (operation.screen.aborted) return null;
     this.#update({ activity: { kind: "idle" } });
-    if (!read) return null;
-    const { messages } = this.#state;
-    const start = lastUserIndex(messages) + 1;
-    const reply = messages.slice(start);
-    const first = reply[0];
-    return first === undefined
+    const from = this.#state.messages.slice(startOfReply());
+    const first = from[0];
+    return !read || first?.role !== "assistant"
       ? null
       : {
           firstMessageId: first.messageId,
-          leavesWrites: holdsCompletedWrite(reply),
+          leavesWrites: holdsCompletedWrite(from),
         };
   }
 

@@ -26,20 +26,43 @@ export function RailCard({ title, children }: RailCardProps) {
   );
 }
 
+const RAIL_ROW_CLASS =
+  "flex items-center justify-between gap-md rounded-sm text-left text-body font-medium text-ink transition-colors hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+
+function RailRow({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <>
+      <span className="min-w-[0] wrap-anywhere">{children}</span>
+      <span className="flex shrink-0">
+        <Icon name="chevron-right" size="lg" />
+      </span>
+    </>
+  );
+}
+
+/** The same line for what opens over the screen rather than leaving it. */
+export function RailButton({
+  children,
+  onClick,
+}: Readonly<{ children: ReactNode; onClick: () => void }>) {
+  return (
+    <button
+      type="button"
+      className={`${RAIL_ROW_CLASS} cursor-pointer`}
+      onClick={onClick}
+    >
+      <RailRow>{children}</RailRow>
+    </button>
+  );
+}
+
 type RailAnchorProps = Omit<ComponentPropsWithRef<"a">, "className" | "style">;
 
 // See `ButtonLink`: the router's merged `className` / `style` are overwritten.
 function RailAnchor({ children, ...rest }: RailAnchorProps) {
   return (
-    <a
-      {...rest}
-      className="flex items-center justify-between gap-md rounded-sm text-body font-medium text-ink transition-colors hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-      style={undefined}
-    >
-      <span className="min-w-[0] wrap-anywhere">{children}</span>
-      <span className="flex shrink-0">
-        <Icon name="chevron-right" size="lg" />
-      </span>
+    <a {...rest} className={RAIL_ROW_CLASS} style={undefined}>
+      <RailRow>{children}</RailRow>
     </a>
   );
 }
