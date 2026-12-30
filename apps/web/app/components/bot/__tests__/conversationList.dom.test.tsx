@@ -4,7 +4,6 @@ import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { systemFailure } from "@/presentation/bot/__tests__/fakeConversationServer";
 import { browserApiKeyStore } from "@/presentation/bot/apiKeyStore";
-import { AppServerError } from "@/presentation/errorResponse";
 import { ConversationList } from "../ConversationList";
 import {
   backend,
@@ -62,6 +61,11 @@ const enterKey = (raw: string) =>
   fireEvent.change(screen.getByLabelText("API キー"), {
     target: { value: raw },
   });
+const keyField = () => screen.getByLabelText("API キー");
+const describedBy = (field: HTMLElement) =>
+  (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent);
 const registered = () => browserApiKeyStore.listProviders(USER);
 
 describe("the conversations", () => {
@@ -192,6 +196,32 @@ describe("beginning the bot", () => {
     expect(backend.inputsOf("enableBot")).toEqual([]);
   });
 
+  it("says at the field that a key has white space in it, and asks nothing yet", async () => {
+    await start();
+    enterKey("sk ant");
+    press("登録して有効化");
+    await waitFor(() =>
+      expect(describedBy(keyField())).toContain(
+        "APIキーに空白や改行が入っています。入力し直してください。",
+      ),
+    );
+    expect(document.activeElement).toBe(keyField());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(backend.providers.listed).toBe(0);
+  });
+
+  it("does not blame the key when the provider could not be reached", async () => {
+    backend.providers.models = { ok: false, error: { kind: "network" } };
+    await start();
+    enterKey(RAW_KEY);
+    press("登録して有効化");
+    await inDialog("同意して続ける");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "通信エラーでモデルを取得できませんでした。",
+    );
+    expect(keyField().getAttribute("aria-invalid")).toBeNull();
+  });
+
   it("does not enable the bot for a key the provider refuses", async () => {
     backend.providers.models = { ok: false, error: { kind: "invalidKey" } };
     await start();
@@ -201,6 +231,8 @@ describe("beginning the bot", () => {
     expect(
       await screen.findByText(/^AnthropicのAPIキーが無効です。/),
     ).toBeDefined();
+    expect(keyField().getAttribute("aria-invalid")).toBe("true");
+    expect(describedBy(keyField())).toContain("AnthropicのAPIキーが無効です。");
     expect(await registered()).toEqual([]);
     expect(backend.inputsOf("enableBot")).toEqual([]);
   });
@@ -297,6 +329,9 @@ describe("the bot's settings", () => {
     ]);
   });
 
+  const mode = (name: string) =>
+    screen.getByRole<HTMLInputElement>("radio", { name });
+
   it("keep the user's own words when that is tried again after a failure", async () => {
     backend.changeSettings(ON_OLD_DEFAULT);
     await keepKey();
@@ -322,11 +357,7 @@ describe("the bot's settings", () => {
     const field = screen.getByRole<HTMLTextAreaElement>("textbox", {
       name: "プロンプトを編集",
     });
-    const describedBy = () =>
-      (field.getAttribute("aria-describedby") ?? "")
-        .split(" ")
-        .map((id) => document.getElementById(id)?.textContent);
-    expect(describedBy()).toEqual(["20,000文字まで"]);
+    expect(describedBy(field)).toEqual(["20,000文字まで"]);
     fireEvent.change(field, { target: { value: "敬語で" } });
     backend.fail("changeSystemPrompt", systemFailure());
     press("保存する");
@@ -334,22 +365,68 @@ describe("the bot's settings", () => {
     expect(button("再試行").disabled).toBe(false);
     fireEvent.change(field, { target: { value: "" } });
     expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
-    expect(describedBy()).toEqual([
+    expect(describedBy(field)).toEqual([
       expect.stringMatching(/^空欄にはできません。/),
       "20,000文字まで",
     ]);
   });
 
-  describe("saved elsewhere first", () => {
-    const conflict = () =>
-      new AppServerError({
-        kind: "conflict",
-        code: "OPTIMISTIC_LOCK_FAILURE",
-        message: "conflict",
-      } as never);
-    const mode = (name: string) =>
-      screen.getByRole<HTMLInputElement>("radio", { name });
+  describe("whose answer was lost", () => {
+    const lost = (name: string) =>
+      backend.fail(name, new TypeError("Failed to fetch"));
 
+    it("are sent again even when set back, and shown as they came to be saved", async () => {
+      await openSettings();
+      fireEvent.click(mode("確認しない"));
+      lost("changeApprovalMode");
+      press("保存する");
+      await screen.findByText("設定を保存できませんでした。");
+      backend.changeSettings({ approvalMode: "neverAsk" });
+      fireEvent.click(mode("毎回確認"));
+      expect(button("保存する").disabled).toBe(false);
+      press("再試行");
+      await screen.findByText(/^別の画面で設定が更新されました。/);
+      expect(mode("確認しない").checked).toBe(true);
+      expect(button("保存する").disabled).toBe(true);
+    });
+
+    it("are saved by trying again when nothing had been", async () => {
+      await openSettings();
+      fireEvent.click(mode("確認しない"));
+      lost("changeApprovalMode");
+      press("保存する");
+      await screen.findByText("設定を保存できませんでした。");
+      fireEvent.click(mode("毎回確認"));
+      press("再試行");
+      await screen.findByText("まだ会話はありません");
+      expect(backend.inputsOf("changeApprovalMode")).toEqual([
+        { expectedVersion: 4, approvalMode: "neverAsk" },
+        { expectedVersion: 4, approvalMode: "askEveryWrite" },
+      ]);
+    });
+
+    it("are not taken for saved when it was the instructions' answer", async () => {
+      await openSettings();
+      press("全文を編集");
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "プロンプトを編集" }),
+        { target: { value: "敬語で" } },
+      );
+      fireEvent.click(mode("確認しない"));
+      lost("changeSystemPrompt");
+      press("保存する");
+      await screen.findByText("設定を保存できませんでした。");
+      press("標準の指示に戻す");
+      press("再試行");
+      await screen.findByText("まだ会話はありません");
+      expect(backend.inputsOf("changeApprovalMode")).toHaveLength(1);
+      expect(backend.inputsOf("resetSystemPrompt")).toEqual([
+        { expectedVersion: 5 },
+      ]);
+    });
+  });
+
+  describe("saved elsewhere first", () => {
     it("are shown as they are now, to be edited from there", async () => {
       await openSettings();
       press("全文を編集");
@@ -362,7 +439,6 @@ describe("the bot's settings", () => {
         ...ON_OLD_DEFAULT,
         approvalMode: "askDeletesOnly",
       });
-      backend.fail("changeApprovalMode", conflict());
       press("保存する");
       expect(
         await screen.findByText(
@@ -388,7 +464,6 @@ describe("the bot's settings", () => {
       await openSettings();
       fireEvent.click(mode("確認しない"));
       backend.changeSettings({ approvalMode: "askDeletesOnly" });
-      backend.fail("changeApprovalMode", conflict());
       backend.fail("getBotSettings", systemFailure());
       press("保存する");
       expect(

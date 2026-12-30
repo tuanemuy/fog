@@ -262,10 +262,8 @@ export function Conversation({
   const stopped =
     last?.role === "assistant" && last.completion === "stopped" ? last : null;
 
-  const canSubmit =
-    canAct &&
-    isSendable(editing?.text ?? draft) &&
-    (editing !== null || last?.role !== "user");
+  const composes = canAct && (editing !== null || last?.role !== "user");
+  const canSubmit = composes && isSendable(editing?.text ?? draft);
   const unsavedAlert =
     unsaved && halt?.kind === "requestFailed" && !state.reloadFailed ? (
       <InlineAlert
@@ -466,9 +464,7 @@ export function Conversation({
                   editing === null ? void submit("send") : submitEdit()
                 }
                 sendLabel={editing === null ? "送信" : "編集を保存して送信"}
-                disabled={
-                  !canAct || (editing === null && last?.role === "user")
-                }
+                disabled={!composes}
                 pending={saving}
                 error={
                   editing !== null && editing.text.trim() === ""

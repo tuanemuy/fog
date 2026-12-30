@@ -26,6 +26,11 @@ export const KEY_STORAGE_NOTE =
 
 type Refusal = Extract<KeyRegistration, { ok: false }>["reason"];
 
+/** Whether another key is what helps, and so belongs to the field. */
+const isOfKey = (reason: Refusal) =>
+  reason.kind === "invalidInput" ||
+  (reason.kind === "provider" && reason.error.kind === "invalidKey");
+
 function refusalMessage(provider: Provider, reason: Refusal): string {
   switch (reason.kind) {
     case "invalidInput":
@@ -74,7 +79,7 @@ export function KeyRegistrationForm({
 }: KeyRegistrationFormProps) {
   const [provider, setProvider] = useState<Provider>(initialProvider);
   const [rawKey, setRawKey] = useState("");
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [pending, setPending] = useState(false);
   const [asking, setAsking] = useState<Provider | null>(null);
   const answer = useRef<((agreed: boolean) => void) | null>(null);
@@ -119,9 +124,12 @@ export function KeyRegistrationForm({
       setRawKey("");
       onRegistered(provider);
     } else {
-      setRefusal(refusalMessage(provider, registration.reason));
+      setRefusal(registration.reason);
     }
   };
+
+  const message = refusal === null ? null : refusalMessage(provider, refusal);
+  const ofKey = refusal !== null && isOfKey(refusal);
 
   return (
     <form
@@ -166,6 +174,7 @@ export function KeyRegistrationForm({
             ? `${Provider.displayName(provider)}のキーは登録済みです。新しいキーを登録すると置き換わります。`
             : KEY_STORAGE_NOTE
         }
+        error={ofKey ? message : null}
         value={rawKey}
         readOnly={pending}
         onChange={(event) => {
@@ -173,7 +182,7 @@ export function KeyRegistrationForm({
           setRefusal(null);
         }}
       />
-      {refusal === null ? null : <InlineAlert>{refusal}</InlineAlert>}
+      {message === null || ofKey ? null : <InlineAlert>{message}</InlineAlert>}
       <div
         className={`mt-auto grid gap-sm ${cancel === undefined ? "" : "grid-cols-2"}`}
       >

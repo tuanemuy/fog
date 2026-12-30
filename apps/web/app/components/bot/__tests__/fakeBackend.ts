@@ -16,6 +16,7 @@ import { ApiKey } from "@/presentation/bot/apiKey";
 import { browserApiKeyStore } from "@/presentation/bot/apiKeyStore";
 import type { ConversationServer } from "@/presentation/bot/conversationServer";
 import type { LlmProviderClients } from "@/presentation/bot/providers";
+import { AppServerError } from "@/presentation/errorResponse";
 import type { LoadedBot } from "../ConversationList";
 
 export const USER = "user-1";
@@ -148,6 +149,23 @@ class Backend {
 export const backend = new Backend();
 
 type Input = Readonly<{ data?: unknown }>;
+type OverVersion<T = object> = T & { expectedVersion: number };
+
+/** What an RPC answers to a version that is no longer the last one. */
+const conflict = () =>
+  new AppServerError({
+    kind: "conflict",
+    code: "OPTIMISTIC_LOCK_FAILURE",
+    message: "conflict",
+  } as never);
+
+const saveSettings = (
+  { expectedVersion }: OverVersion,
+  change: Partial<BotSettingsView>,
+) => {
+  if (expectedVersion !== backend.settings.version) throw conflict();
+  return backend.changeSettings(change);
+};
 
 const overConversation =
   (method: keyof ConversationServer) =>
@@ -215,19 +233,23 @@ export const fakeActions = {
   }),
   changeApprovalModeFn: act(
     "changeApprovalMode",
-    ({ approvalMode }: { approvalMode: BotSettingsView["approvalMode"] }) =>
-      backend.changeSettings({ approvalMode }),
+    (data: OverVersion<Pick<BotSettingsView, "approvalMode">>) =>
+      saveSettings(data, { approvalMode: data.approvalMode }),
   ),
   changeSystemPromptFn: act(
     "changeSystemPrompt",
-    ({ text }: { text: string }) =>
-      backend.changeSettings({
-        systemPrompt: { kind: "custom", text, basedOnGuidanceRevision: 2 },
+    (data: OverVersion<{ text: string }>) =>
+      saveSettings(data, {
+        systemPrompt: {
+          kind: "custom",
+          text: data.text,
+          basedOnGuidanceRevision: 2,
+        },
         defaultUpdated: false,
       } as Partial<BotSettingsView>),
   ),
-  resetSystemPromptFn: act("resetSystemPrompt", () =>
-    backend.changeSettings({ systemPrompt: { kind: "default" } }),
+  resetSystemPromptFn: act("resetSystemPrompt", (data: OverVersion) =>
+    saveSettings(data, { systemPrompt: { kind: "default" } }),
   ),
 };
 

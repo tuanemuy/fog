@@ -1057,6 +1057,32 @@ describe("who can talk to the bot", () => {
     expect(await browserApiKeyStore.listProviders(USER)).toEqual(["anthropic"]);
   });
 
+  it("keeps settings read again behind the open step from being saved over", async () => {
+    await open(...TALK);
+    const release = backend.hold("appendUserMessage");
+    backend.fail(
+      "appendUserMessage",
+      refusal("forbidden", BotErrorCode.BotNotEnabled),
+    );
+    write("まだ使える？");
+    press("送信");
+    await chooseFromMenu("bot の設定");
+    backend.changeSettings(ON_OLD_DEFAULT);
+    release();
+    await waitFor(() =>
+      expect(backend.inputsOf("getBotSettings")).toHaveLength(1),
+    );
+    await browserRead();
+    fireEvent.click(screen.getByRole("radio", { name: "確認しない" }));
+    press("保存する");
+    await screen.findByText(/^別の画面で設定が更新されました。/);
+    expect(screen.getByText("自分の指示")).toBeDefined();
+    expect(backend.settings).toMatchObject({
+      ...ON_OLD_DEFAULT,
+      approvalMode: "askEveryWrite",
+    });
+  });
+
   it("keeps the key when the session has ended", async () => {
     await open(...TALK);
     backend.fail("appendUserMessage", refusal("unauthorized", "UNAUTHORIZED"));

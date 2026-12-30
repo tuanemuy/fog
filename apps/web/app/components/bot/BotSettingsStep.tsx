@@ -65,24 +65,28 @@ function refusalOf(prompt: PromptDraft): string | null {
 
 /**
  * 「bot の設定」: what the bot asks before, and the instructions it works on.
- * Nothing changes until 「保存する」. A save that lost to another screen shows
- * the settings read again, to be edited from there.
+ * Nothing changes until 「保存する」. What is shown, compared and saved over is
+ * one version of the settings, the one the step opened on: when another screen
+ * saved since, the save loses, and the settings read again are shown, to be
+ * edited from there.
  */
 export function BotSettingsStep({
   bot,
   onClose,
 }: Readonly<{ bot: Bot; onClose: () => void }>) {
-  const { settings } = bot.status;
   const changeMode = useServerFn(changeApprovalModeFn);
   const changePrompt = useServerFn(changeSystemPromptFn);
   const resetPrompt = useServerFn(resetSystemPromptFn);
   const toast = useToast();
+  const [settings, setSettings] = useState(bot.status.settings);
   const [mode, setMode] = useState(settings.approvalMode);
   const [prompt, setPrompt] = useState(() => promptOf(settings));
   const [editing, setEditing] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  /** Sent, and not known to be saved or not: sent again even when set back. */
+  const [unsure, setUnsure] = useState<"mode" | "prompt" | null>(null);
   const inFlight = useRef(false);
   const form = useFocusKept<HTMLFormElement>(pending);
   const modeName = useId();
@@ -92,7 +96,8 @@ export function BotSettingsStep({
 
   const saved = promptOf(settings);
   const refusal = refusalOf(prompt);
-  const changed = mode !== settings.approvalMode || prompt !== saved;
+  const modeChanged = mode !== settings.approvalMode || unsure === "mode";
+  const promptChanged = prompt !== saved || unsure === "prompt";
 
   const run = async (act: () => Promise<void>) => {
     if (inFlight.current) return;
@@ -107,6 +112,8 @@ export function BotSettingsStep({
   const reread = async () => {
     try {
       const { settings: latest } = await bot.refreshStatus();
+      setSettings(latest);
+      setUnsure(null);
       setMode(latest.approvalMode);
       setPrompt(promptOf(latest));
       setEditing(false);
@@ -122,11 +129,18 @@ export function BotSettingsStep({
     }
   };
 
+  const keep = (latest: BotSettingsView) => {
+    setSettings(latest);
+    bot.settingsChanged(latest);
+  };
+
   /** `keepsPrompt` saves the user's own words again, on the new default. */
   const save = async (keepsPrompt: boolean) => {
     let latest = settings;
+    let sending: typeof unsure = null;
     try {
-      if (mode !== latest.approvalMode) {
+      if (modeChanged) {
+        sending = "mode";
         latest = readServerFnResult(
           await changeMode({
             data: { expectedVersion: latest.version, approvalMode: mode },
@@ -134,9 +148,10 @@ export function BotSettingsStep({
           isChangedBotSettingsResult,
           "changeApprovalModeFn",
         ).settings;
-        bot.settingsChanged(latest);
+        keep(latest);
       }
-      if (prompt !== saved || keepsPrompt) {
+      if (promptChanged || keepsPrompt) {
+        sending = "prompt";
         const expectedVersion = latest.version;
         latest = readServerFnResult(
           prompt === null
@@ -145,7 +160,7 @@ export function BotSettingsStep({
           isChangedBotSettingsResult,
           "changeSystemPromptFn",
         ).settings;
-        bot.settingsChanged(latest);
+        keep(latest);
       }
       toast("bot の設定を保存しました");
       onClose();
@@ -153,6 +168,7 @@ export function BotSettingsStep({
       if (extractSerializedError(error).code === "OPTIMISTIC_LOCK_FAILURE") {
         await reread();
       } else {
+        setUnsure(sending);
         setFailure({
           text: displayFailure(error, "設定を保存できませんでした。"),
           again: keepsPrompt ? "saveKeepingPrompt" : "save",
@@ -337,7 +353,9 @@ export function BotSettingsStep({
           <Button
             variant="primary"
             type="submit"
-            disabled={pending || refusal !== null || !changed}
+            disabled={
+              pending || refusal !== null || !(modeChanged || promptChanged)
+            }
             busy={pending}
           >
             {pending ? "保存しています…" : "保存する"}
