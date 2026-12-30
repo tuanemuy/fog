@@ -17,8 +17,8 @@ const DIRECTIONS = ["older", "newer"] as const;
 
 // `spec/database/index.md` (the index table and the access-path table):
 // `findTimelinePage` and `findTimelineAround` read through
-// `memos_timeline_idx`, and a `keyword` is applied inside that index range
-// (`body LIKE`), never by a scan of the table. The statements are the ones
+// `memos_timeline_idx`, and the `keyword` of a page is applied inside that index
+// range (`body LIKE`), never by a scan of the table. The statements are the ones
 // the repository runs. The plan is measured on an empty object with no
 // `sqlite_stat1`, and it is SQLite's, hence version-dependent.
 describe("memo timeline reads: the plans spec/database declares", () => {
@@ -71,17 +71,9 @@ describe("memo timeline reads: the plans spec/database declares", () => {
   it("the anchors: a date seeks the index on posted_at, a memo is a key seek", async () => {
     const { userId } = await registerTestUser(createTestContainer());
     await inUserDataStorage(userId, (sql) => {
-      for (const keyword of [false, true]) {
-        expectIndexSeek(
-          queryPlan(sql, pivotStatement("before", keyword)),
-          INDEX,
-        );
-        expectIndexSeek(
-          queryPlan(sql, pivotStatement("after", keyword)),
-          INDEX,
-        );
-        expectKeySeek(queryPlan(sql, pivotStatement("memo", keyword)), "memos");
-      }
+      expectIndexSeek(queryPlan(sql, pivotStatement("before")), INDEX);
+      expectIndexSeek(queryPlan(sql, pivotStatement("after")), INDEX);
+      expectKeySeek(queryPlan(sql, pivotStatement("memo")), "memos");
     });
   });
 
