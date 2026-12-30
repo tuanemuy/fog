@@ -75,7 +75,7 @@ export interface MemoRepository {
    */
   findTimelineAround(
     anchor: TimelineAnchor,
-    query: Readonly<{ limit: number; keyword: string | null }>,
+    query: Readonly<{ limit: number }>,
   ): TimelineWindow;
 
   listRevisionSummaries(memoId: MemoId): readonly MemoRevisionSummary[];

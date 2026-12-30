@@ -46,7 +46,7 @@ export function showMemoInTimelineProcedure(
   }
   const window = ctx.memoRepository.findTimelineAround(
     { kind: "memo", memoId },
-    { limit: input.limit, keyword: null },
+    { limit: input.limit },
   );
   return {
     items: attachSourceDocuments(ctx, window.items),
