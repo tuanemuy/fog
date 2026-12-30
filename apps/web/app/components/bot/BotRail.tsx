@@ -36,13 +36,23 @@ export function BotRail({
           </RailLink>
         ))}
         {bot.access === "notStarted" ? (
-          <RailButton onClick={overlays.startOnboarding}>使い始める</RailButton>
+          <RailButton
+            disabled={overlays.busy}
+            onClick={overlays.startOnboarding}
+          >
+            使い始める
+          </RailButton>
         ) : (
-          <RailButton onClick={() => overlays.openKeys()}>
+          <RailButton
+            disabled={overlays.busy}
+            onClick={() => overlays.openKeys()}
+          >
             API キーを管理
           </RailButton>
         )}
-        <RailButton onClick={overlays.openSettings}>bot の設定</RailButton>
+        <RailButton disabled={overlays.busy} onClick={overlays.openSettings}>
+          bot の設定
+        </RailButton>
       </RailCard>
       {bot.access === "ready" && choice !== undefined ? (
         <RailCard title="使用中のモデル">
@@ -51,7 +61,9 @@ export function BotRail({
               ? "未選択"
               : `${providerName(choice.provider)} / ${choice.model}`}
           </p>
-          <RailButton onClick={overlays.openModels}>モデルを選択</RailButton>
+          <RailButton disabled={overlays.busy} onClick={overlays.openModels}>
+            モデルを選択
+          </RailButton>
         </RailCard>
       ) : null}
     </Rail>

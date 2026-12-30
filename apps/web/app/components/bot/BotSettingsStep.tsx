@@ -7,7 +7,7 @@ import {
 } from "@repo/core/domain/bot/valueObject";
 import { codePointLength } from "@repo/core/domain/common/text";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { StepHeader } from "@/components/layout/PageHeader";
 import { DiffView } from "@/components/memoHistory/DiffView";
 import { Button } from "@/components/ui/Button";
@@ -41,10 +41,13 @@ const APPROVAL_MODES: readonly Readonly<{
 
 const PROMPT_LIMIT_TEXT = `${SYSTEM_PROMPT_MAX_CODE_POINTS.toLocaleString("ja-JP")}文字`;
 
+const ELSEWHERE = "別の画面で設定が更新されました。";
+const NOT_READ = "最新の設定を読み込めませんでした。";
+
 type Failure = Readonly<{
   text: string;
   /** What did not come about, which is what is tried again. */
-  again: "save" | "saveKeepingPrompt" | "reread" | null;
+  again: "save" | "saveKeepingPrompt" | "reread" | "read" | null;
 }>;
 
 /** `null` is the default prompt. */
@@ -52,6 +55,22 @@ type PromptDraft = string | null;
 
 const promptOf = ({ systemPrompt }: BotSettingsView): PromptDraft =>
   systemPrompt.kind === "custom" ? systemPrompt.text : null;
+
+/** One of the two parts of the settings, which are saved one after the other. */
+type Change =
+  | Readonly<{ kind: "mode"; approvalMode: ApprovalMode }>
+  | Readonly<{ kind: "prompt"; prompt: PromptDraft }>;
+
+/** Whether `latest` says what `over` says with that change made. */
+const isMadeBy = (
+  latest: BotSettingsView,
+  over: BotSettingsView,
+  change: Change,
+) =>
+  latest.approvalMode ===
+    (change.kind === "mode" ? change.approvalMode : over.approvalMode) &&
+  promptOf(latest) ===
+    (change.kind === "prompt" ? change.prompt : promptOf(over));
 
 function refusalOf(prompt: PromptDraft): string | null {
   if (prompt === null) return null;
@@ -72,8 +91,13 @@ function refusalOf(prompt: PromptDraft): string | null {
  */
 export function BotSettingsStep({
   bot,
+  onBusy,
   onClose,
-}: Readonly<{ bot: Bot; onClose: () => void }>) {
+}: Readonly<{
+  bot: Bot;
+  onBusy: (busy: boolean) => void;
+  onClose: () => void;
+}>) {
   const changeMode = useServerFn(changeApprovalModeFn);
   const changePrompt = useServerFn(changeSystemPromptFn);
   const resetPrompt = useServerFn(resetSystemPromptFn);
@@ -85,8 +109,8 @@ export function BotSettingsStep({
   const [comparing, setComparing] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
-  /** Sent, and not known to be saved or not: sent again even when set back. */
-  const [unsure, setUnsure] = useState<"mode" | "prompt" | null>(null);
+  /** Sent, and neither its answer nor the settings since could be read. */
+  const [unanswered, setUnanswered] = useState<Change | null>(null);
   const inFlight = useRef(false);
   const form = useFocusKept<HTMLFormElement>(pending);
   const modeName = useId();
@@ -94,99 +118,168 @@ export function BotSettingsStep({
   const promptLimitId = `${promptId}-limit`;
   const promptErrorId = `${promptId}-error`;
 
-  const saved = promptOf(settings);
   const refusal = refusalOf(prompt);
-  const modeChanged = mode !== settings.approvalMode || unsure === "mode";
-  const promptChanged = prompt !== saved || unsure === "prompt";
+  const changed =
+    mode !== settings.approvalMode ||
+    prompt !== promptOf(settings) ||
+    unanswered !== null;
 
   const run = async (act: () => Promise<void>) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setPending(true);
+    onBusy(true);
     setFailure(null);
     await act();
     inFlight.current = false;
     setPending(false);
+    onBusy(false);
+  };
+
+  const take = (latest: BotSettingsView) => {
+    setSettings(latest);
+    setUnanswered(null);
+    setMode(latest.approvalMode);
+    setPrompt(promptOf(latest));
+    setEditing(false);
+  };
+
+  const showElsewhere = (latest: BotSettingsView) => {
+    take(latest);
+    setFailure({
+      text: `${ELSEWHERE}最新の設定から編集し直してください。`,
+      again: null,
+    });
   };
 
   const reread = async () => {
     try {
-      const { settings: latest } = await bot.refreshStatus();
-      setSettings(latest);
-      setUnsure(null);
-      setMode(latest.approvalMode);
-      setPrompt(promptOf(latest));
-      setEditing(false);
-      setFailure({
-        text: "別の画面で設定が更新されました。最新の設定から編集し直してください。",
-        again: null,
-      });
+      showElsewhere((await bot.refreshStatus()).settings);
     } catch {
-      setFailure({
-        text: "別の画面で設定が更新されました。最新の設定を読み込めませんでした。",
-        again: "reread",
-      });
+      bot.doubtSettings();
+      setFailure({ text: `${ELSEWHERE}${NOT_READ}`, again: "reread" });
     }
   };
 
-  const keep = (latest: BotSettingsView) => {
+  const read = async () => {
+    try {
+      take((await bot.refreshStatus()).settings);
+    } catch {
+      setFailure({ text: NOT_READ, again: "read" });
+    }
+  };
+
+  const request = ({ version }: BotSettingsView, change: Change) => {
+    if (change.kind === "mode") {
+      return changeMode({
+        data: { expectedVersion: version, approvalMode: change.approvalMode },
+      });
+    }
+    return change.prompt === null
+      ? resetPrompt({ data: { expectedVersion: version } })
+      : changePrompt({
+          data: { expectedVersion: version, text: change.prompt },
+        });
+  };
+
+  /**
+   * Reads what became of a change whose answer did not come: the settings with
+   * it, or those it was sent over. `null` when another screen saved, which is
+   * shown.
+   */
+  const settle = async (over: BotSettingsView, change: Change) => {
+    const { settings: latest } = await bot.refreshStatus();
+    if (latest.version !== over.version && !isMadeBy(latest, over, change)) {
+      showElsewhere(latest);
+      return null;
+    }
+    setUnanswered(null);
     setSettings(latest);
-    bot.settingsChanged(latest);
+    return latest;
+  };
+
+  /** `null` when another screen saved first, which is shown. */
+  const send = async (over: BotSettingsView, change: Change) => {
+    try {
+      const { settings: latest } = readServerFnResult(
+        await request(over, change),
+        isChangedBotSettingsResult,
+        change.kind === "mode"
+          ? "changeApprovalModeFn"
+          : "changeSystemPromptFn",
+      );
+      setSettings(latest);
+      bot.settingsChanged(latest);
+      return latest;
+    } catch (error) {
+      if (extractSerializedError(error).code === "OPTIMISTIC_LOCK_FAILURE") {
+        await reread();
+        return null;
+      }
+      let settled: BotSettingsView | null;
+      try {
+        settled = await settle(over, change);
+      } catch {
+        setUnanswered(change);
+        bot.doubtSettings();
+        throw error;
+      }
+      if (settled?.version === over.version) throw error;
+      return settled;
+    }
   };
 
   /** `keepsPrompt` saves the user's own words again, on the new default. */
   const save = async (keepsPrompt: boolean) => {
-    let latest = settings;
-    let sending: typeof unsure = null;
     try {
-      if (modeChanged) {
-        sending = "mode";
-        latest = readServerFnResult(
-          await changeMode({
-            data: { expectedVersion: latest.version, approvalMode: mode },
-          }),
-          isChangedBotSettingsResult,
-          "changeApprovalModeFn",
-        ).settings;
-        keep(latest);
+      let latest: BotSettingsView | null = settings;
+      if (unanswered !== null) latest = await settle(latest, unanswered);
+      if (latest !== null && mode !== latest.approvalMode) {
+        latest = await send(latest, { kind: "mode", approvalMode: mode });
       }
-      if (promptChanged || keepsPrompt) {
-        sending = "prompt";
-        const expectedVersion = latest.version;
-        latest = readServerFnResult(
-          prompt === null
-            ? await resetPrompt({ data: { expectedVersion } })
-            : await changePrompt({ data: { expectedVersion, text: prompt } }),
-          isChangedBotSettingsResult,
-          "changeSystemPromptFn",
-        ).settings;
-        keep(latest);
+      if (
+        latest !== null &&
+        (prompt !== promptOf(latest) || (keepsPrompt && latest.defaultUpdated))
+      ) {
+        latest = await send(latest, { kind: "prompt", prompt });
       }
+      if (latest === null) return;
       toast("bot の設定を保存しました");
       onClose();
     } catch (error) {
-      if (extractSerializedError(error).code === "OPTIMISTIC_LOCK_FAILURE") {
-        await reread();
-      } else {
-        setUnsure(sending);
-        setFailure({
-          text: displayFailure(error, "設定を保存できませんでした。"),
-          again: keepsPrompt ? "saveKeepingPrompt" : "save",
-        });
-      }
+      setFailure({
+        text: displayFailure(error, "設定を保存できませんでした。"),
+        again: keepsPrompt ? "saveKeepingPrompt" : "save",
+      });
     }
   };
 
-  const again = failure?.again ?? null;
-  const retry =
-    again === null || (again !== "reread" && refusal !== null)
-      ? undefined
-      : again === "reread"
-        ? { label: "再読み込み", onRetry: () => void run(reread) }
-        : {
-            label: "再試行",
-            onRetry: () => void run(() => save(again === "saveKeepingPrompt")),
-          };
+  // The step was left before it was known what became of a save.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens
+  useEffect(() => {
+    if (bot.settingsInDoubt) void run(read);
+  }, []);
+
+  const retryOf = (again: Failure["again"]) => {
+    switch (again) {
+      case null:
+        return undefined;
+      case "read":
+        return { label: "再読み込み", onRetry: () => void run(read) };
+      case "reread":
+        return { label: "再読み込み", onRetry: () => void run(reread) };
+      case "save":
+      case "saveKeepingPrompt": {
+        const keepsPrompt = again === "saveKeepingPrompt";
+        return refusal === null && (changed || keepsPrompt)
+          ? {
+              label: "再試行",
+              onRetry: () => void run(() => save(keepsPrompt)),
+            }
+          : undefined;
+      }
+    }
+  };
 
   return (
     <>
@@ -337,7 +430,9 @@ export function BotSettingsStep({
           )}
         </section>
         {failure === null ? null : (
-          <InlineAlert retry={retry}>{failure.text}</InlineAlert>
+          <InlineAlert retry={retryOf(failure.again)}>
+            {failure.text}
+          </InlineAlert>
         )}
         <div className="mt-auto grid grid-cols-2 gap-sm">
           <Button
@@ -353,9 +448,7 @@ export function BotSettingsStep({
           <Button
             variant="primary"
             type="submit"
-            disabled={
-              pending || refusal !== null || !(modeChanged || promptChanged)
-            }
+            disabled={pending || refusal !== null || !changed}
             busy={pending}
           >
             {pending ? "保存しています…" : "保存する"}

@@ -23,11 +23,13 @@ type Stage =
 export function Onboarding({
   bot,
   leaveLabel,
+  onBusy,
   onFinish,
   onLeave,
 }: Readonly<{
   bot: Bot;
   leaveLabel: string;
+  onBusy: (busy: boolean) => void;
   onFinish: () => void;
   onLeave: () => void;
 }>) {
@@ -37,6 +39,7 @@ export function Onboarding({
   const enable = async () => {
     if (inFlight.current) return;
     inFlight.current = true;
+    onBusy(true);
     setStage({ kind: "enabling" });
     try {
       await bot.enable();
@@ -51,6 +54,7 @@ export function Onboarding({
       });
     } finally {
       inFlight.current = false;
+      onBusy(false);
     }
   };
 

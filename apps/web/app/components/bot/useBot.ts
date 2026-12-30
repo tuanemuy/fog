@@ -35,6 +35,9 @@ export type Bot = Readonly<{
   userId: string;
   status: BotSettingsStatusView;
   settingsChanged: (settings: BotSettingsStatusView["settings"]) => void;
+  /** Whether `status.settings` may not be the last ones, and could not be read. */
+  settingsInDoubt: boolean;
+  doubtSettings: () => void;
   /** Reads the settings and whether the bot is enabled from the server again. */
   refreshStatus: () => Promise<BotSettingsStatusView>;
   enable: () => Promise<void>;
@@ -72,6 +75,9 @@ export function useBot({
   const readStatus = useServerFn(getBotSettingsFn);
   const enableBot = useServerFn(enableBotFn);
   const [status, setStatus] = useState(loaded);
+  const [settingsInDoubt, setSettingsInDoubt] = useState(false);
+  /** Reads and changes in the order they began, and the last that was shown. */
+  const order = useRef({ begun: 0, shown: 0 });
   const [providers, setProviders] = useState<readonly Provider[] | null>(null);
   const [choice, setChoice] = useState<ModelChoice | null | undefined>();
   const opening = useRef(messages);
@@ -97,26 +103,45 @@ export function useBot({
     void refreshProviders();
   }, [refreshProviders]);
 
+  // A read may answer after a change that began later; it is older then.
+  const show = useCallback(
+    (
+      turn: number,
+      next: (current: BotSettingsStatusView) => BotSettingsStatusView,
+    ) => {
+      if (turn < order.current.shown) return;
+      order.current.shown = turn;
+      setStatus(next);
+    },
+    [],
+  );
+
   const refreshStatus = useCallback(async () => {
+    const turn = ++order.current.begun;
     const read = readServerFnResult(
       await readStatus({}),
       isBotSettingsStatusResult,
       "getBotSettingsFn",
     );
-    setStatus(read);
+    show(turn, () => read);
+    setSettingsInDoubt(false);
     return read;
-  }, [readStatus]);
+  }, [readStatus, show]);
 
   const enable = useCallback(async () => {
     readServerFnResult(await enableBot({}), isEnableBotResult, "enableBotFn");
-    setStatus((current) => ({ ...current, botEnabled: true }));
-  }, [enableBot]);
+    show(++order.current.begun, (current) => ({
+      ...current,
+      botEnabled: true,
+    }));
+  }, [enableBot, show]);
 
   const settingsChanged = useCallback(
     (settings: BotSettingsStatusView["settings"]) =>
-      setStatus((current) => ({ ...current, settings })),
-    [],
+      show(++order.current.begun, (current) => ({ ...current, settings })),
+    [show],
   );
+  const doubtSettings = useCallback(() => setSettingsInDoubt(true), []);
 
   const pick = useCallback(
     (picked: ModelChoice) => {
@@ -134,6 +159,8 @@ export function useBot({
     userId,
     status,
     settingsChanged,
+    settingsInDoubt,
+    doubtSettings,
     refreshStatus,
     enable,
     providers,

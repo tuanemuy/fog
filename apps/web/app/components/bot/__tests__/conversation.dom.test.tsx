@@ -1083,6 +1083,31 @@ describe("who can talk to the bot", () => {
     });
   });
 
+  it("does not take settings read before a save for those after it", async () => {
+    await open(...TALK);
+    const answerRead = backend.delay("getBotSettings");
+    backend.fail(
+      "appendUserMessage",
+      refusal("forbidden", BotErrorCode.BotNotEnabled),
+    );
+    write("まだ使える？");
+    press("送信");
+    await waitFor(() =>
+      expect(backend.inputsOf("getBotSettings")).toHaveLength(1),
+    );
+    await chooseFromMenu("bot の設定");
+    fireEvent.click(screen.getByRole("radio", { name: "確認しない" }));
+    press("保存する");
+    await screen.findByText("bot の設定を保存しました");
+    answerRead();
+    await browserRead();
+    await chooseFromMenu("bot の設定");
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "確認しない" })
+        .checked,
+    ).toBe(true);
+  });
+
   it("keeps the key when the session has ended", async () => {
     await open(...TALK);
     backend.fail("appendUserMessage", refusal("unauthorized", "UNAUTHORIZED"));

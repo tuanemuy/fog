@@ -20,6 +20,8 @@ export type BotOverlays = Readonly<{
   openKeys: (provider?: Provider) => void;
   openSettings: () => void;
   startOnboarding: () => void;
+  /** Whether a step waits for an answer it has to show; nothing else opens. */
+  busy: boolean;
   /** In place of the screen's own content while a step is taken; else `null`. */
   step: ReactNode;
   /** Over the screen. */
@@ -48,6 +50,7 @@ export function useBotOverlays(
   const [overlay, setOverlay] = useState<Overlay | null>(
     initial === null ? null : { kind: initial },
   );
+  const [busy, setBusy] = useState(false);
   const close = useCallback(() => setOverlay(null), []);
   const openModels = useCallback(() => setOverlay({ kind: "models" }), []);
   const openKeys = useCallback(
@@ -75,6 +78,7 @@ export function useBotOverlays(
         <Onboarding
           bot={bot}
           leaveLabel={leaveLabel}
+          onBusy={setBusy}
           onFinish={() => {
             if (onOnboarded === undefined) {
               void goOn();
@@ -91,7 +95,7 @@ export function useBotOverlays(
       );
       break;
     case "settings":
-      step = <BotSettingsStep bot={bot} onClose={close} />;
+      step = <BotSettingsStep bot={bot} onBusy={setBusy} onClose={close} />;
       break;
     case "models":
       sheet = (
@@ -124,5 +128,13 @@ export function useBotOverlays(
       break;
   }
 
-  return { openModels, openKeys, openSettings, startOnboarding, step, sheet };
+  return {
+    openModels,
+    openKeys,
+    openSettings,
+    startOnboarding,
+    busy,
+    step,
+    sheet,
+  };
 }

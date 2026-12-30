@@ -57,6 +57,20 @@ export const ON_OLD_DEFAULT = {
   defaultUpdated: true,
 } as Partial<BotSettingsView>;
 
+function waitOn(waits: Map<string, Promise<void>>, name: string): () => void {
+  let release = () => {};
+  waits.set(
+    name,
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  return () => {
+    waits.delete(name);
+    release();
+  };
+}
+
 type Call = Readonly<{ name: string; data: unknown }>;
 
 /**
@@ -73,6 +87,8 @@ class Backend {
   sent: Call[] = [];
   readonly #failures = new Map<string, unknown[]>();
   readonly #gates = new Map<string, Promise<void>>();
+  readonly #lost = new Set<string>();
+  readonly #delays = new Map<string, Promise<void>>();
 
   reset() {
     this.conversation = new FakeConversationServer([]);
@@ -88,21 +104,23 @@ class Backend {
     this.sent = [];
     this.#failures.clear();
     this.#gates.clear();
+    this.#lost.clear();
+    this.#delays.clear();
   }
 
   /** Holds the answers of that name back until the returned function is called. */
   hold(name: string): () => void {
-    let release = () => {};
-    this.#gates.set(
-      name,
-      new Promise<void>((resolve) => {
-        release = resolve;
-      }),
-    );
-    return () => {
-      this.#gates.delete(name);
-      release();
-    };
+    return waitOn(this.#gates, name);
+  }
+
+  /** The same for the way back: what is answered is decided before the wait. */
+  delay(name: string): () => void {
+    return waitOn(this.#delays, name);
+  }
+
+  /** The next call of that name is carried out, and its answer never comes. */
+  lose(name: string) {
+    this.#lost.add(name);
   }
 
   /** The next call of that name fails, once per call of this. */
@@ -121,7 +139,10 @@ class Backend {
     await this.#gates.get(name);
     const failure = this.#failures.get(name)?.shift();
     if (failure !== undefined) throw failure;
-    return act();
+    const answer = await act();
+    await this.#delays.get(name);
+    if (this.#lost.delete(name)) throw new TypeError("Failed to fetch");
+    return answer;
   }
 
   get status(): BotSettingsStatusView {
@@ -249,7 +270,10 @@ export const fakeActions = {
       } as Partial<BotSettingsView>),
   ),
   resetSystemPromptFn: act("resetSystemPrompt", (data: OverVersion) =>
-    saveSettings(data, { systemPrompt: { kind: "default" } }),
+    saveSettings(data, {
+      systemPrompt: { kind: "default" },
+      defaultUpdated: false,
+    } as Partial<BotSettingsView>),
   ),
 };
 

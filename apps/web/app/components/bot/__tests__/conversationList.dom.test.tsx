@@ -239,15 +239,23 @@ describe("beginning the bot", () => {
 
   it("does only what is left when enabling fails: the key is kept", async () => {
     const { router } = await start();
+    const release = backend.hold("enableBot");
     backend.fail("enableBot", systemFailure());
     enterKey(RAW_KEY);
     press("登録して有効化");
     await inDialog("同意して続ける");
+    await screen.findByText("bot を有効にしています…");
+    const settings = within(
+      screen.getByRole("complementary"),
+    ).getByRole<HTMLButtonElement>("button", { name: "bot の設定" });
+    expect(settings.disabled).toBe(true);
+    release();
     expect(
       await screen.findByText(
         "通信エラーで bot を有効にできませんでした。登録済みのキーでやり直せます。",
       ),
     ).toBeDefined();
+    expect(settings.disabled).toBe(false);
     expect(await registered()).toEqual(["anthropic"]);
     expect(screen.queryByLabelText("API キー")).toBeNull();
     press("有効にし直す");
@@ -371,59 +379,222 @@ describe("the bot's settings", () => {
     ]);
   });
 
-  describe("whose answer was lost", () => {
-    const lost = (name: string) =>
-      backend.fail(name, new TypeError("Failed to fetch"));
+  describe("whose answer did not come", () => {
+    const writePrompt = (text: string) => {
+      press("全文を編集");
+      fireEvent.change(
+        screen.getByRole("textbox", { name: "プロンプトを編集" }),
+        { target: { value: text } },
+      );
+    };
+    const settingsClosed = () => screen.findByText("まだ会話はありません");
 
-    it("are sent again even when set back, and shown as they came to be saved", async () => {
+    it("are saved when they are found to be, with what was still to be sent", async () => {
       await openSettings();
       fireEvent.click(mode("確認しない"));
-      lost("changeApprovalMode");
+      writePrompt("敬語で");
+      backend.lose("changeApprovalMode");
+      backend.lose("changeSystemPrompt");
+      press("保存する");
+      expect(await screen.findByText("bot の設定を保存しました")).toBeDefined();
+      expect(backend.inputsOf("changeApprovalMode")).toEqual([
+        { expectedVersion: 4, approvalMode: "neverAsk" },
+      ]);
+      expect(backend.inputsOf("changeSystemPrompt")).toEqual([
+        { expectedVersion: 5, text: "敬語で" },
+      ]);
+    });
+
+    it("keep the user's own words once, when it was that which was found", async () => {
+      backend.changeSettings(ON_OLD_DEFAULT);
+      await keepKey();
+      await open();
+      settingsFromNotice();
+      press("変更点を見る");
+      backend.lose("changeSystemPrompt");
+      press("自分の文のまま保存");
+      await settingsClosed();
+      expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(1);
+    });
+
+    it("are shown as another screen left them, when it saved since", async () => {
+      await openSettings();
+      fireEvent.click(mode("確認しない"));
+      backend.fail("changeApprovalMode", systemFailure());
+      const release = backend.hold("getBotSettings");
+      press("保存する");
+      await waitFor(() =>
+        expect(backend.inputsOf("getBotSettings")).toHaveLength(1),
+      );
+      backend.changeSettings({
+        ...ON_OLD_DEFAULT,
+        approvalMode: "neverAsk",
+      });
+      release();
+      await screen.findByText(/^別の画面で設定が更新されました。/);
+      expect(screen.getByText("自分の指示")).toBeDefined();
+      expect(button("保存する").disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
+    });
+
+    it("are another screen's too when only what was asked before is", async () => {
+      await openSettings();
+      fireEvent.click(mode("確認しない"));
+      backend.fail("changeApprovalMode", systemFailure());
+      const release = backend.hold("getBotSettings");
+      press("保存する");
+      await waitFor(() =>
+        expect(backend.inputsOf("getBotSettings")).toHaveLength(1),
+      );
+      backend.changeSettings({ approvalMode: "askDeletesOnly" });
+      release();
+      await screen.findByText(/^別の画面で設定が更新されました。/);
+      expect(mode("削除時のみ確認").checked).toBe(true);
+    });
+
+    it("leave only what was not saved to be saved again", async () => {
+      await openSettings();
+      fireEvent.click(mode("確認しない"));
+      writePrompt("敬語で");
+      backend.lose("changeApprovalMode");
+      backend.fail("changeSystemPrompt", systemFailure());
       press("保存する");
       await screen.findByText("設定を保存できませんでした。");
-      backend.changeSettings({ approvalMode: "neverAsk" });
-      fireEvent.click(mode("毎回確認"));
-      expect(button("保存する").disabled).toBe(false);
-      press("再試行");
-      await screen.findByText(/^別の画面で設定が更新されました。/);
+      press("標準の指示に戻す");
       expect(mode("確認しない").checked).toBe(true);
       expect(button("保存する").disabled).toBe(true);
     });
 
-    it("are saved by trying again when nothing had been", async () => {
-      await openSettings();
-      fireEvent.click(mode("確認しない"));
-      lost("changeApprovalMode");
+    it("are not sent again for nothing once set back, when they were not saved", async () => {
+      backend.changeSettings(ON_OLD_DEFAULT);
+      await keepKey();
+      await open();
+      settingsFromNotice();
+      writePrompt("敬語で");
+      backend.fail("changeSystemPrompt", systemFailure());
       press("保存する");
       await screen.findByText("設定を保存できませんでした。");
-      fireEvent.click(mode("毎回確認"));
-      press("再試行");
-      await screen.findByText("まだ会話はありません");
-      expect(backend.inputsOf("changeApprovalMode")).toEqual([
-        { expectedVersion: 4, approvalMode: "neverAsk" },
-        { expectedVersion: 4, approvalMode: "askEveryWrite" },
-      ]);
-    });
-
-    it("are not taken for saved when it was the instructions' answer", async () => {
-      await openSettings();
-      press("全文を編集");
       fireEvent.change(
         screen.getByRole("textbox", { name: "プロンプトを編集" }),
-        { target: { value: "敬語で" } },
+        { target: { value: "自分の指示" } },
       );
+      expect(button("保存する").disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: "再試行" })).toBeNull();
       fireEvent.click(mode("確認しない"));
-      lost("changeSystemPrompt");
       press("保存する");
-      await screen.findByText("設定を保存できませんでした。");
-      press("標準の指示に戻す");
-      press("再試行");
-      await screen.findByText("まだ会話はありません");
-      expect(backend.inputsOf("changeApprovalMode")).toHaveLength(1);
-      expect(backend.inputsOf("resetSystemPrompt")).toEqual([
-        { expectedVersion: 5 },
-      ]);
+      await settingsClosed();
+      expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(1);
+      expect(screen.getByText("標準の指示が更新されました")).toBeDefined();
     });
+
+    describe("and cannot be read either", () => {
+      const saveUnreadably = async () => {
+        backend.fail("getBotSettings", systemFailure());
+        press("保存する");
+        await screen.findByText("設定を保存できませんでした。");
+      };
+
+      it("are read before anything is sent again", async () => {
+        await openSettings();
+        fireEvent.click(mode("確認しない"));
+        writePrompt("敬語で");
+        backend.lose("changeApprovalMode");
+        await saveUnreadably();
+        fireEvent.click(mode("毎回確認"));
+        press("再試行");
+        await settingsClosed();
+        expect(backend.inputsOf("changeApprovalMode")).toEqual([
+          { expectedVersion: 4, approvalMode: "neverAsk" },
+          { expectedVersion: 5, approvalMode: "askEveryWrite" },
+        ]);
+        expect(backend.inputsOf("changeSystemPrompt")).toEqual([
+          { expectedVersion: 6, text: "敬語で" },
+        ]);
+      });
+
+      it("can be saved though set back, for they may have been saved", async () => {
+        await openSettings();
+        fireEvent.click(mode("確認しない"));
+        backend.lose("changeApprovalMode");
+        await saveUnreadably();
+        fireEvent.click(mode("毎回確認"));
+        press("保存する");
+        await settingsClosed();
+        expect(backend.settings.approvalMode).toBe("askEveryWrite");
+      });
+
+      it("are no longer in doubt once they were read", async () => {
+        await openSettings();
+        fireEvent.click(mode("確認しない"));
+        backend.fail("changeApprovalMode", systemFailure());
+        await saveUnreadably();
+        backend.fail("changeApprovalMode", systemFailure());
+        press("再試行");
+        await screen.findByText("設定を保存できませんでした。");
+        fireEvent.click(mode("毎回確認"));
+        expect(button("保存する").disabled).toBe(true);
+      });
+
+      it("keep the user's own words once, when they had been", async () => {
+        backend.changeSettings(ON_OLD_DEFAULT);
+        await keepKey();
+        await open();
+        settingsFromNotice();
+        press("変更点を見る");
+        backend.lose("changeSystemPrompt");
+        backend.fail("getBotSettings", systemFailure());
+        press("自分の文のまま保存");
+        await screen.findByText("設定を保存できませんでした。");
+        press("再試行");
+        await settingsClosed();
+        expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(1);
+      });
+
+      it("are shown as another screen left them, and in doubt no more", async () => {
+        await openSettings();
+        fireEvent.click(mode("確認しない"));
+        backend.fail("changeApprovalMode", systemFailure());
+        await saveUnreadably();
+        backend.changeSettings({ approvalMode: "askDeletesOnly" });
+        press("再試行");
+        await screen.findByText(/^別の画面で設定が更新されました。/);
+        expect(mode("削除時のみ確認").checked).toBe(true);
+        expect(button("保存する").disabled).toBe(true);
+      });
+
+      it("are read as the settings open again", async () => {
+        await openSettings();
+        fireEvent.click(mode("確認しない"));
+        backend.lose("changeApprovalMode");
+        await saveUnreadably();
+        press("戻る");
+        backend.fail("getBotSettings", systemFailure());
+        press("bot の設定");
+        await screen.findByText("最新の設定を読み込めませんでした。");
+        press("再読み込み");
+        await waitFor(() => expect(mode("確認しない").checked).toBe(true));
+        expect(screen.queryByText(/別の画面/)).toBeNull();
+        press("戻る");
+        press("bot の設定");
+        await browserRead();
+        expect(backend.inputsOf("getBotSettings")).toHaveLength(3);
+      });
+    });
+  });
+
+  it("let nothing else open from the rail until the answer is shown", async () => {
+    await openSettings();
+    const rail = within(screen.getByRole("complementary"));
+    const others = () =>
+      rail.getAllByRole<HTMLButtonElement>("button").map((b) => b.disabled);
+    fireEvent.click(mode("確認しない"));
+    const release = backend.hold("changeApprovalMode");
+    backend.fail("changeApprovalMode", systemFailure());
+    press("保存する");
+    await waitFor(() => expect(new Set(others())).toEqual(new Set([true])));
+    release();
+    await screen.findByText("設定を保存できませんでした。");
+    expect(new Set(others())).toEqual(new Set([false]));
   });
 
   describe("saved elsewhere first", () => {
@@ -475,6 +646,18 @@ describe("the bot's settings", () => {
       press("再読み込み");
       await waitFor(() => expect(mode("削除時のみ確認").checked).toBe(true));
       expect(backend.inputsOf("changeApprovalMode")).toHaveLength(1);
+    });
+
+    it("are read as the settings open again when that failed", async () => {
+      await openSettings();
+      fireEvent.click(mode("確認しない"));
+      backend.changeSettings({ approvalMode: "askDeletesOnly" });
+      backend.fail("getBotSettings", systemFailure());
+      press("保存する");
+      await screen.findByText(/最新の設定を読み込めませんでした。$/);
+      press("戻る");
+      press("bot の設定");
+      await waitFor(() => expect(mode("削除時のみ確認").checked).toBe(true));
     });
   });
 });
