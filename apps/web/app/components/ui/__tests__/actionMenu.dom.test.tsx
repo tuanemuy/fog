@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import { textColorOf } from "@/components/__tests__/textColor";
 import {
   ActionMenu,
   ActionMenuItem,
@@ -72,15 +73,15 @@ describe("ActionMenu", () => {
     ).toEqual(["edit", "delete"]);
   });
 
-  it("writes the destructive action in red and the ordinary one in ink", () => {
+  it("writes the destructive action in red and the ordinary one in ink, each with its icon", () => {
     render(<MemoMenu />);
     open();
-    expect(screen.getByText("削除").classList.contains("text-urgent")).toBe(
-      true,
-    );
-    expect(screen.getByText("編集").classList.contains("text-urgent")).toBe(
-      false,
-    );
+    const colors = (name: string) => [
+      textColorOf(screen.getByText(name)),
+      textColorOf(screen.getByRole("button", { name }).querySelector("svg")),
+    ];
+    expect(colors("削除")).toEqual(["text-urgent", "text-urgent"]);
+    expect(colors("編集")).toEqual(["text-ink", "text-ink"]);
   });
 
   it("runs the chosen action once focus is back on the trigger, and closes", () => {
