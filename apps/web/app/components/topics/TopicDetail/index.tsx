@@ -24,6 +24,7 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { trashTopicFn, updateTopicFn } from "../actions";
 import { RelatedMemos } from "../RelatedMemos";
@@ -33,6 +34,10 @@ import { type TopicDraft, TopicForm } from "../TopicForm";
 import { TOPIC_TRASHED_MESSAGE, TrashTopicDialog } from "../TrashTopicDialog";
 
 type Failure = Readonly<{ message: string; retry: () => void }>;
+
+const SAVED: MadeHere<ReadonlyMap<string, TopicView>> = {
+  initial: new Map(),
+};
 
 /**
  * P-07. The topic's own changes are in-item ones, so they run here: 完了 shows
@@ -54,11 +59,12 @@ export function TopicDetail({ detail }: Readonly<{ detail: TopicDetailView }>) {
   const [switching, startSwitch] = useTransition();
   const [deleting, startDelete] = useTransition();
   // What the last save answered, until the refetched topic has caught up.
-  const [saved, setSaved] = useState<TopicView | null>(null);
+  const [made, setMade] = useMadeHere(SAVED);
+  const setSaved = (answer: TopicView) =>
+    setMade((known) => new Map(known).set(answer.id, answer));
+  const saved = made.get(detail.topic.id);
   const topic =
-    saved !== null &&
-    saved.id === detail.topic.id &&
-    saved.version > detail.topic.version
+    saved !== undefined && saved.version > detail.topic.version
       ? saved
       : detail.topic;
   const [done, showDone] = useOptimistic(topic.status === "archived");

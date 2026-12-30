@@ -1,6 +1,7 @@
 import type { AiClientConnectionView } from "@repo/core/application/identity/view";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import { AiConnectionsPanel } from "@/components/settings/AiConnectionsPanel";
@@ -36,12 +37,16 @@ const connection = (
   ...overrides,
 });
 
+const drawConnections = (list: readonly AiClientConnectionView[]) => (
+  <AiConnectionsPanel connections={list} />
+);
+
 const drawPanel = (
   connections: readonly AiClientConnectionView[] = [connection("conn-1")],
 ) =>
   renderWithRouter(
     <TodayProvider today="2026-06-20">
-      {withToasts(<AiConnectionsPanel connections={connections} />)}
+      {withToasts(arriving(connections, drawConnections).element)}
     </TodayProvider>,
     { path: "/password-reset/done" },
   );
@@ -111,11 +116,11 @@ describe("AiConnectionsPanel", () => {
     await revokeAll();
     const running = await screen.findByRole("button", { name: "解除中…" });
     expect((running as HTMLButtonElement).disabled).toBe(true);
-    settle({ revokedCount: 1, failedCount: 0 });
+    settle({ revokedCount: 0, failedCount: 1 });
     await screen.findByRole("button", { name: REVOKE_ALL });
   });
 
-  it("revokes everything, reconciles, and says how many in a toast with nothing left on the screen", async () => {
+  it("revokes everything, reconciles, and says how many in a toast with nothing left on the screen, even if the reload brings no new list", async () => {
     mocks.revokeAllAiClientConnectionsFn.mockResolvedValue({
       revokedCount: 3,
       failedCount: 0,
@@ -126,8 +131,33 @@ describe("AiConnectionsPanel", () => {
     await waitFor(() =>
       expect(toastsShown()).toEqual(["3件の接続を解除しました"]),
     );
-    expect(invalidate).toHaveBeenCalled();
+    await waitFor(() => expect(invalidate).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(await screen.findByText("有効な接続はありません。")).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("leaves nothing on the screen either when a list read before it comes last", async () => {
+    mocks.revokeAllAiClientConnectionsFn.mockResolvedValue({
+      revokedCount: 1,
+      failedCount: 0,
+    });
+    const { element, arrive } = arriving<readonly AiClientConnectionView[]>(
+      [connection("conn-1")],
+      drawConnections,
+    );
+    await renderWithRouter(
+      <TodayProvider today="2026-06-20">{withToasts(element)}</TodayProvider>,
+      { path: "/password-reset/done" },
+    );
+    await revokeAll();
+    await screen.findByText("有効な接続はありません。");
+    // The second one was allowed too late for this screen to have shown it.
+    arrive([connection("conn-1"), connection("conn-2")]);
+    expect(screen.queryByRole("list")).toBeNull();
+    // Allowed again since: the load that began after it says so.
+    arrive([connection("conn-3")], Date.now());
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
   // A partial failure is split — the part that went through is a toast, the
@@ -156,7 +186,7 @@ describe("AiConnectionsPanel", () => {
         "1件の接続を解除しました",
       ]),
     );
-    await screen.findByRole("button", { name: "すべての接続を解除" });
+    expect(await screen.findByText("有効な接続はありません。")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(mocks.revokeAllAiClientConnectionsFn).toHaveBeenCalledTimes(2);
   });

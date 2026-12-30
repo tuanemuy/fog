@@ -13,8 +13,8 @@ import { noStoreMiddleware } from "./noStoreMiddleware";
  * `_auth/_authenticated`), `noStoreMiddleware` on this function is what puts
  * `Cache-Control: no-store` on every route under those layouts.
  *
- * Referenced only from route modules, which the RSC manifest already sees;
- * no side-effect import in `__root.tsx` is needed.
+ * Referenced from the layouts' route modules, which the RSC manifest already
+ * sees; no side-effect import in `__root.tsx` is needed.
  */
 export const readAuthStateFn = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware, noStoreMiddleware])

@@ -7,10 +7,12 @@ import { type FormFailure, formFailure } from "@/components/auth/failure";
 import { Button } from "@/components/ui/Button";
 import { FormGroup } from "@/components/ui/FormGroup";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { useLoadedAt } from "@/components/ui/Loaded";
 import { TEXT_INPUT_CLASS } from "@/components/ui/TextField/styles";
 import { useToast } from "@/components/ui/Toast";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { toDisplayError } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { changeTrashRetentionDaysFn } from "../actions";
 import {
@@ -42,6 +44,11 @@ function refusesValue(failure: unknown): boolean {
   );
 }
 
+/** The last value saved here, for the lists of settings read before it. */
+const SAVED: MadeHere<Readonly<{ retentionDays: number; at: number }>> = {
+  initial: { retentionDays: 0, at: Number.NEGATIVE_INFINITY },
+};
+
 /**
  * P-13's retention setting (S-ST-01). A value out of range says so under the
  * field and cannot be saved; a failed save keeps what was typed. The domain
@@ -52,7 +59,11 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
   const router = useRouter();
   const change = useServerFn(changeTrashRetentionDaysFn);
   const toast = useToast();
-  const [draft, setDraft] = useState(String(retentionDays));
+  const loadedAt = useLoadedAt();
+  const [saved, setSaved] = useMadeHere(SAVED);
+  const current = saved.at > loadedAt ? saved.retentionDays : retentionDays;
+  const [typed, setTyped] = useState<string | null>(null);
+  const draft = typed ?? String(current);
   const [refused, setRefused] = useState<string | null>(null);
   const [error, setError] = useState<FormFailure | null>(null);
   const [pending, setPending] = useState(false);
@@ -71,6 +82,8 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
         isRetentionSavedResult,
         "changeTrashRetentionDaysFn",
       );
+      const answer = { retentionDays: Number(draft), at: Date.now() };
+      setSaved(() => answer);
       toast(RETENTION_SAVED_MESSAGE);
       await router.invalidate();
     } catch (failure) {
@@ -110,7 +123,7 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
               step={1}
               value={draft}
               onChange={(event) => {
-                setDraft(event.target.value);
+                setTyped(event.target.value);
                 setRefused(null);
               }}
               readOnly={pending}
