@@ -461,6 +461,7 @@ describe("leaving the screen the editor was opened over", () => {
             <>
               <h1>検索</h1>
               <Row />
+              <Row memoId="m2" />
             </>
           ),
         }),
@@ -520,6 +521,83 @@ describe("leaving the screen the editor was opened over", () => {
     await waitFor(() => expect(toastsShown()).toEqual(["メモを保存しました"]));
     expect(dialog()).toBeNull();
   });
+
+  it.each([
+    ["another memo's editor", "saved", "m2", SAVED],
+    ["the same memo's editor, opened again", "saved", "m1", SAVED],
+    [
+      "the editor",
+      "answered as unchanged",
+      "m2",
+      { result: "unchanged", memo: MEMO, conflict: null },
+    ],
+  ])(
+    "leaves %s as it is when an earlier save is %s",
+    async (_, __, next, late) => {
+      mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
+      const saving = deferred<unknown>();
+      mocks.editMemoFn.mockReturnValue(saving.promise);
+      const router = await drawScreens();
+      press();
+      fireEvent.change(await editor(), { target: { value: "書き直した" } });
+      fireEvent.click(submit());
+      await back(router);
+      await act(() => router.navigate({ href: "/search" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: `${next}の抜粋` }),
+      );
+      fireEvent.change(await editor(), { target: { value: "書きかけ" } });
+      saving.resolve(late);
+      await settle();
+      await settle();
+      expect((await editor()).value).toBe("書きかけ");
+      expect(submit().disabled).toBe(false);
+    },
+  );
+
+  it.each([
+    ["a failure", () => Promise.reject(new Error("x"))],
+    [
+      "a conflict",
+      () =>
+        Promise.resolve({
+          result: "conflict",
+          memo: MEMO,
+          conflict: {
+            currentBody: "x",
+            currentVersion: 9,
+            latestRevision: {
+              id: "r9",
+              revisionNumber: 9,
+              actor: { kind: "user" },
+              createdAt: MEMO.postedAt,
+              summary: null,
+            },
+          },
+        }),
+    ],
+  ])(
+    "keeps %s of an earlier save out of the editor opened since",
+    async (_, end) => {
+      mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
+      const saving = deferred<void>();
+      mocks.editMemoFn.mockImplementation(() => saving.promise.then(end));
+      const router = await drawScreens();
+      press();
+      fireEvent.change(await editor(), { target: { value: "書き直した" } });
+      fireEvent.click(submit());
+      await back(router);
+      await act(() => router.navigate({ href: "/search" }));
+      fireEvent.click(await screen.findByRole("button", { name: "m2の抜粋" }));
+      fireEvent.change(await editor(), { target: { value: "書きかけ" } });
+      saving.resolve();
+      await settle();
+      await settle();
+      expect((await editor()).value).toBe("書きかけ");
+      expect(within(dialog() as HTMLElement).queryByRole("alert")).toBeNull();
+      expect(submit("保存").disabled).toBe(false);
+    },
+  );
 
   it("closes when a navigation already under way arrives", async () => {
     mocks.loadMemoToEditFn.mockResolvedValue(FOUND);

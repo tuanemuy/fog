@@ -46,6 +46,9 @@ export function useOpenMemo(): OpenMemo {
   return open;
 }
 
+/** One time a memo was opened: the same memo opened again is another. */
+type Opening = Readonly<{ turn: number; memoId: string }>;
+
 /**
  * 「メモを編集」 for the screens that show a memo without being its list: the
  * search, a topic, a document, a memo's history. The shell hosts it, so what is
@@ -55,26 +58,32 @@ export function MemoOpenerProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const router = useRouter();
-  const [memoId, setMemoId] = useState<string | null>(null);
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const turns = useRef(0);
   const pressed = useRef<FocusPlace | null>(null);
   const open = useCallback<OpenMemo>((id, opener) => {
     pressed.current = focusPlaceOf(opener);
     // Safari leaves the focus where it was when a button is pressed, and the
     // dialog hands it back to whatever held it.
     opener.focus({ preventScroll: true });
-    setMemoId((opened) => opened ?? id);
+    turns.current += 1;
+    const next = { turn: turns.current, memoId: id };
+    setOpening((opened) => opened ?? next);
   }, []);
-  const close = useCallback(() => setMemoId(null), []);
+  // A save that outlives its editor closes nothing else.
+  const close = useCallback((turn: number) => {
+    setOpening((opened) => (opened?.turn === turn ? null : opened));
+  }, []);
   const leave = useCallback(() => {
     pressed.current = null;
-    setMemoId(null);
+    setOpening(null);
   }, []);
 
   // The row may be gone when the editor closes, or go with the refetch that
   // follows. After a move the focus is the next screen's to place.
   useEffect(() => {
     const place = pressed.current;
-    if (memoId !== null || place === null) return;
+    if (opening !== null || place === null) return;
     pressed.current = null;
     const release = holdFocusPlace(place);
     const unsubscribe = router.subscribe("onBeforeNavigate", (move) => {
@@ -84,12 +93,17 @@ export function MemoOpenerProvider({
       release();
       unsubscribe();
     };
-  }, [memoId, router]);
+  }, [opening, router]);
   return (
     <Opener.Provider value={open}>
       {children}
-      {memoId === null ? null : (
-        <OpenedMemo memoId={memoId} onClose={close} onMove={leave} />
+      {opening === null ? null : (
+        <OpenedMemo
+          key={opening.turn}
+          opening={opening}
+          onClose={close}
+          onMove={leave}
+        />
       )}
     </Opener.Provider>
   );
@@ -101,12 +115,12 @@ type Reading =
   | Readonly<{ kind: "found"; memo: MemoView }>;
 
 function OpenedMemo({
-  memoId,
+  opening: { turn, memoId },
   onClose,
   onMove,
 }: Readonly<{
-  memoId: string;
-  onClose: () => void;
+  opening: Opening;
+  onClose: (turn: number) => void;
   /** The reader went to another address, and the editor stays behind. */
   onMove: () => void;
 }>) {
@@ -116,6 +130,7 @@ function OpenedMemo({
   const [reading, setReading] = useState<Reading>({ kind: "loading" });
   // An answer that comes after the editor was closed opens nothing.
   const latest = useRef(0);
+  const close = useCallback(() => onClose(turn), [onClose, turn]);
 
   const read = useCallback(async () => {
     latest.current += 1;
@@ -146,11 +161,11 @@ function OpenedMemo({
       flushSync(() => setReading({ kind: "found", memo }));
       return;
     }
-    onClose();
+    close();
     toast(MISSING_MEMO_TOAST[answer.state]);
     // The screen still shows the memo as if it were there.
     await router.invalidate();
-  }, [load, memoId, onClose, router, toast]);
+  }, [load, memoId, close, router, toast]);
 
   useEffect(() => {
     void read();
@@ -181,7 +196,7 @@ function OpenedMemo({
   const area = useFocusKept<HTMLDivElement>(reading.kind === "loading");
 
   if (reading.kind === "found") {
-    return <MemoEditDialog memo={reading.memo} onClose={onClose} />;
+    return <MemoEditDialog memo={reading.memo} onClose={close} />;
   }
   return (
     <EditorDialog
@@ -190,7 +205,7 @@ function OpenedMemo({
       submitDisabled
       pending={false}
       onSubmit={() => {}}
-      onClose={onClose}
+      onClose={close}
     >
       <div
         ref={area}
