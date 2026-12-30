@@ -13,7 +13,7 @@
 | A-7 | `spec/handoff.md` に残っていない項目 | `spec/` の差分と `testcases.md` |
 | A-8 | `spec/`、`docs/` | 差分 |
 | A-9 | | biome・typecheck・unit・integration・`vite build` が通る |
-| A-10 | `components/settings/AiConnectionsList`、`AiConnectionsPanel` | `aiConnectionsList.dom.test.tsx`、`aiConnectionsPanel.dom.test.tsx`、`passwordResetDoneFeed.dom.test.tsx`。実ブラウザは未観測 |
+| A-10 | `apps/web/app/components/settings/AiConnectionsList`・`AiConnectionsPanel`、`application/bot/getBotSettings.ts` | `aiConnectionsList.dom.test.tsx`、`aiConnectionsPanel.dom.test.tsx`、`passwordResetDoneFeed.dom.test.tsx`、解除すると bot が無効になることは `botSettings.integration.test.ts`。実ブラウザは未観測 |
 
 パスは断りがなければ `packages/core/src/` から。
 
@@ -24,6 +24,7 @@
 | 接続とスキーマの版 | 14 | 14 | |
 | AI 操作のディスパッチャと公開面 | 25 | 25 | |
 | 会話・設定のユースケースとリポジトリ | 57 | 56 | 1 つは結果が変わらない書き換えだった |
+| 接続の一覧の表示（A-10）と、移し終える前の最終利用日時（A-2） | 9 | 9 | |
 
 ## ブラウザ側
 

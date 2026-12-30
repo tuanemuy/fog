@@ -70,6 +70,11 @@ PR の列は A がサーバー側、B がブラウザ側。番号の頭文字が
 - A-7: `BotSettingsView` の組／失敗の分類／1 件の発言の RPC の大きさ／`saveDigest` の存在の担保／最終利用日時を進める時点／`getBotSettings` が返す 2 つ／`ToolCallError.code` の 64 文字超／返事の途中の発言を指す再生成／出力が無い AI 操作の結果／rewindConversation の 3 行目／`Conversation` が受ける射影型／形の合わない会話 ID／出典のメモの引き方
 - B-9: 残りの 17 件（`90cff80` の `spec/handoff.md` の「bot」の節から、A-7 の項目を除いたもの）
 
+## 画面の文言（A）
+
+- 読み手: パスワードを再設定した利用者（P-03）と、AI の接続を見る利用者（P-13）
+- 決まりの出どころ: `spec/pages/index.md` の P-03・P-13。種類の呼び名の正本は `apps/web/app/components/settings/connectionKind.ts`
+
 ## 画面の文言（B）
 
 - 読み手: ログイン済みの利用者（fog の「書く人」）。画面は P-15 と、入口になる P-04（投稿したメモの下の「このメモをbotと整理する」と操作メニューの「この投稿について相談」）・ナビゲーション

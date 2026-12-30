@@ -172,12 +172,15 @@ describe("an object v1 left connections in", () => {
   it("authorizes, revokes and enables the bot before migrate-bulk has run", async () => {
     const { container, userId, list } = await v1User(THREE);
     await migrateLeavingRows(userId);
+    const before = (await list()).find((c) => c.connectionId === "a");
     expect(
       await authorizeAiClient({
         container,
         input: { userId, connectionId: "a" },
       }),
     ).toMatchObject({ clientName: "client a" });
+    const used = (await list()).find((c) => c.connectionId === "a");
+    expect(used?.lastUsedAt).not.toEqual(before?.lastUsedAt);
     expect(
       await authorizeAiClient({
         container,
