@@ -56,7 +56,7 @@ OG画像の地の色を今のデザインの `#efedec` にそろえ、Androidの
 変異で赤になることを確かめた（`publicAssets.test.ts`）:
 
 - OG画像: 変更前の画像に戻す／高さを 629 にする／無地にする／地を `#eeeceb` にする／「o」を消す／「g」の穴を前の色にする／橙の点を黒くする／2px ずらす／全体を透明にする
-- manifest とアイコン: maskable の項目を消す／ロゴを安全域の外まで拡大する／アイコンの角を透明にする／manifest の寸法を画像と食い違わせる
+- manifest とアイコン: maskable の項目を消す／ロゴを安全域の外まで拡大する／アイコンの角を透明にする／manifest の寸法を画像と食い違わせる／maskable の `type` を `image/foo` にする
 
 OG画像を 16bit や RGBA で保存し直した場合と、manifest の項目の順を逆にして `"purpose": "any"` を明記した場合は緑のまま。
 

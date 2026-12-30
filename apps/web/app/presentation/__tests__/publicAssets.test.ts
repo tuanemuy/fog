@@ -110,9 +110,10 @@ describe("site.webmanifest icons", () => {
     expect(sizes(maskable)).toEqual(["192x192", "512x512"]);
   });
 
-  it.each(icons)("$src is $sizes", async ({ src, sizes }) => {
-    const { width, height } = await readImage(src);
+  it.each(icons)("$src is $type of $sizes", async ({ src, sizes, type }) => {
+    const { width, height, format } = await sharp(publicPath(src)).metadata();
     expect(`${width}x${height}`).toBe(sizes);
+    expect(`image/${format}`).toBe(type);
   });
 
   // https://www.w3.org/TR/appmanifest/#icon-masks — a mask may cut anything
