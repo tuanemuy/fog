@@ -19,31 +19,18 @@ function codeOf(fn: () => unknown): string | null {
 }
 
 describe("normalizeJumpToDate", () => {
-  it("fills in the limit and folds a blank keyword to null", () => {
+  it("fills in the limit", () => {
     expect(
       normalizeJumpToDate({
         userId: "user-1",
         date: DAY,
         dayEnd: DAY_END,
-        keyword: "   ",
       }),
     ).toEqual({
       date: DAY,
       dayEnd: DAY_END,
       limit: TIMELINE_DEFAULT_LIMIT,
-      keyword: null,
     });
-  });
-
-  it("keeps a trimmed keyword so a jump under a filter stays filtered", () => {
-    expect(
-      normalizeJumpToDate({
-        userId: "user-1",
-        date: DAY,
-        dayEnd: DAY_END,
-        keyword: " 買い物 ",
-      }).keyword,
-    ).toBe("買い物");
   });
 
   it("accepts the limit bounds and rejects what falls outside them", () => {
@@ -106,7 +93,7 @@ describe("normalizeJumpToDate", () => {
 });
 
 describe("jumpToDate", () => {
-  it("hands the day and the filter to the user's Durable Object", async () => {
+  it("hands the day and the limit to the user's Durable Object", async () => {
     const calls: [string, JumpToDateDto][] = [];
     const container = memoContainer({
       jumpToDate: async (userId, input) => {
@@ -122,13 +109,12 @@ describe("jumpToDate", () => {
           userId: "user-1",
           date: DAY,
           dayEnd: DAY_END,
-          keyword: "買い物",
           limit: 20,
         },
       }),
     ).resolves.toEqual(EMPTY_WINDOW);
     expect(calls).toEqual([
-      ["user-1", { date: DAY, dayEnd: DAY_END, limit: 20, keyword: "買い物" }],
+      ["user-1", { date: DAY, dayEnd: DAY_END, limit: 20 }],
     ]);
   });
 });
