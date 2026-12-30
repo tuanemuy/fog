@@ -14,7 +14,8 @@ const searchSchema = timelineSearchSchema.extend(accountSearchSchema.shape);
 
 /**
  * The timeline around its list: what the URL alone decides. A route of its own,
- * so that a sheet opened or a word typed here outlasts the wait for the list.
+ * so that a sheet opened or a month turned to here outlasts the wait for the
+ * list.
  */
 export const Route = createFileRoute("/_app/_timeline")({
   staticData: { header: { kind: "top", title: "タイムライン" }, rail: true },

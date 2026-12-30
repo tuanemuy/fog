@@ -66,7 +66,11 @@ async function draw(
     load,
     check,
     pendingMs = 10,
-  }: { load: () => Page; check?: () => Promise<void>; pendingMs?: number },
+  }: {
+    load: (deps: unknown) => Page;
+    check?: () => Promise<void>;
+    pendingMs?: number;
+  },
 ) {
   let loadId = 0;
   const root = createRootRoute();
@@ -93,7 +97,10 @@ async function draw(
     getParentRoute: () => frame,
     path: "/",
     loaderDeps,
-    loader: () => ({ ...load(), loadId: ++loadId }),
+    loader: ({ deps }: { deps: unknown }) => ({
+      ...load(deps),
+      loadId: ++loadId,
+    }),
     component,
   } as never);
   const topics = createRoute({
@@ -117,38 +124,39 @@ async function draw(
   return router;
 }
 
-const keyword = () =>
-  within(screen.getByRole("banner")).getByRole<HTMLInputElement>("textbox", {
-    name: "タイムラインを絞り込む",
+const controls = () =>
+  within(screen.getByRole("banner")).getByRole("button", {
+    name: "日付を指定",
   });
 const calendar = () => screen.getByRole("button", { name: "前の月" });
+const day = (of: number) => screen.getByRole("button", { name: `6月${of}日` });
+const pressed = (of: number) => day(of).getAttribute("aria-pressed");
 const skeleton = () => document.querySelector("[data-skeleton]");
 
 describe("the timeline's route", () => {
   it("waits and fails where the memos stand, and leaves out a rail card that did not come", async () => {
     let page = waiting();
-    await draw("/?q=喫茶", { load: () => page });
+    await draw("/?date=2026-06-12", { load: () => page });
     expect(skeleton()).not.toBeNull();
-    expect(keyword().value).toBe("喫茶");
-    expect(calendar()).toBeTruthy();
+    expect(controls()).toBeTruthy();
+    expect(pressed(12)).toBe("true");
 
     page = failed();
-    fireEvent.change(keyword(), { target: { value: "散歩" } });
-    fireEvent.submit(keyword().closest("form") as HTMLFormElement);
+    fireEvent.click(day(13));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("読み込めませんでした");
-    expect(keyword().value).toBe("散歩");
-    expect(calendar()).toBeTruthy();
+    expect(controls()).toBeTruthy();
+    expect(pressed(13)).toBe("true");
     expect(screen.queryByText("最近のドキュメント")).toBeNull();
 
-    page = answered("散歩のメモ");
+    page = answered("13日のメモ");
     fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
-    expect(await screen.findByText("散歩のメモ")).toBeTruthy();
+    expect(await screen.findByText("13日のメモ")).toBeTruthy();
     expect(await screen.findByText("最近のドキュメント")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("starts another keyword from the skeleton, and keeps the list through a refetch of this one", async () => {
+  it("starts another day from the skeleton, and keeps the list through a refetch of this one", async () => {
     let page = answered("最初の一覧");
     const router = await draw("/", { load: () => page });
     expect(await screen.findByText("最初の一覧")).toBeTruthy();
@@ -159,7 +167,10 @@ describe("the timeline's route", () => {
     expect(skeleton()).toBeNull();
 
     await act(async () => {
-      await router.navigate({ to: "/", search: { q: "喫茶" } } as never);
+      await router.navigate({
+        to: "/",
+        search: { date: "2026-06-12" },
+      } as never);
     });
     expect(screen.queryByText("最初の一覧")).toBeNull();
     expect(skeleton()).not.toBeNull();
@@ -168,7 +179,7 @@ describe("the timeline's route", () => {
   // spec/pages/index.md P-02
   it("says once that the account was created, and keeps the list while the URL drops the mark", async () => {
     let page = answered("一覧");
-    const router = await draw("/?q=喫茶&account=created", {
+    const router = await draw("/?date=2026-06-12&account=created", {
       load: () => {
         const current = page;
         page = waiting();
@@ -180,7 +191,7 @@ describe("the timeline's route", () => {
     );
     expect(ACCOUNT_CREATED_MESSAGE).toBe("アカウントを作成しました");
     await waitFor(() =>
-      expect(router.state.location.search).toEqual({ q: "喫茶" }),
+      expect(router.state.location.search).toEqual({ date: "2026-06-12" }),
     );
     expect(router.history.length).toBe(1);
     expect(screen.getByText("一覧")).toBeTruthy();
@@ -207,7 +218,7 @@ describe("the timeline's route", () => {
     expect(toastsShown()).toEqual([]);
   });
 
-  it("keeps the field and the calendar while the session check is on the way", async () => {
+  it("keeps the header and the calendar while the session check is on the way", async () => {
     let check = () => Promise.resolve();
     const router = await draw("/", {
       load: () => answered("一覧"),
@@ -216,26 +227,32 @@ describe("the timeline's route", () => {
     expect(await screen.findByText("一覧")).toBeTruthy();
 
     check = () => new Promise(() => {});
-    void router.navigate({ to: "/", search: { q: "喫茶" } } as never);
+    void router.navigate({
+      to: "/",
+      search: { date: "2026-06-12" },
+    } as never);
     await waitFor(() => expect(skeleton()).not.toBeNull());
-    expect(keyword().value).toBe("喫茶");
+    expect(controls()).toBeTruthy();
     expect(calendar()).toBeTruthy();
   });
 
-  it("keeps the focus in the field from one keyword to the next, and follows the browser's back", async () => {
-    const router = await draw("/?q=喫茶", { load: () => answered("一覧") });
-    const input = keyword();
-    input.focus();
-    fireEvent.change(input, { target: { value: "散歩" } });
-    fireEvent.submit(input.closest("form") as HTMLFormElement);
-    await waitFor(() =>
-      expect(router.state.location.search).toEqual({ q: "散歩" }),
-    );
-    expect(keyword()).toBe(input);
-    expect(document.activeElement).toBe(input);
+  // The timeline could once be filtered by the `q` of its URL.
+  it.each([
+    ["/?q=喫茶", {}],
+    ["/?q=喫茶&date=2026-06-12", { date: "2026-06-12" }],
+    ["/?q=喫茶&memo=m1", { memo: "m1" }],
+  ])("opens %s as if it carried no keyword", async (path, own) => {
+    const load = vi.fn((_deps: unknown) => answered("すべてのメモ"));
+    const router = await draw(path, { load });
+    expect(await screen.findByText("すべてのメモ")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(load.mock.calls).toEqual([[own]]);
 
-    act(() => router.history.back());
-    await waitFor(() => expect(input.value).toBe("喫茶"));
+    fireEvent.click(day(13));
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ date: "2026-06-13" }),
+    );
   });
 });
 
@@ -256,17 +273,6 @@ describe("a move made while another part loads", () => {
       void router.navigate({ to: "/", search } as never);
   const leave: Step = (router) => void router.navigate({ to: "/topics" });
   const back: Step = (router) => router.history.back();
-  const filter: Step = () => {
-    const open = screen.queryByRole("button", {
-      name: "タイムラインを絞り込む",
-    });
-    if (open !== null) fireEvent.click(open);
-    fireEvent.change(keyword(), { target: { value: "散歩" } });
-    fireEvent.submit(keyword().closest("form") as HTMLFormElement);
-  };
-  const close: Step = () => {
-    fireEvent.click(screen.getByRole("button", { name: "絞り込みを閉じる" }));
-  };
 
   /** Every step after the first is made with the first screen still there. */
   async function drawAndMove(path: string, before: Step[], steps: Step[]) {
@@ -306,9 +312,7 @@ describe("a move made while another part loads", () => {
 
   const ON_18 = { date: "2026-06-18" };
   const ON_13 = { date: "2026-06-13" };
-  const Q = { q: "散歩" };
   const from18 = "/?date=2026-06-18";
-  const filtered18 = "/?q=散歩&date=2026-06-18";
 
   // The last column: the list that was never left does not start over, so it
   // is asked for its day. One that was drawn anew goes there by itself.
@@ -371,40 +375,15 @@ describe("a move made while another part loads", () => {
       ON_18,
       "1",
     ],
-    ["a memo", from18, [], [pick(13), go({ memo: "m1" })], { memo: "m1" }, "0"],
     [
-      "another day under a new filter",
+      "the day it left for a memo in a URL that names the day too",
       from18,
       [],
-      [filter, pick(13)],
-      { ...Q, ...ON_13 },
-      "0",
-    ],
-    [
-      "a filter over a new day",
-      from18,
-      [],
-      [pick(13), filter],
-      { ...Q, ...ON_13 },
-      "0",
-    ],
-    ["no filter over a new day", filtered18, [], [pick(13), close], ON_13, "0"],
-    [
-      "the same day without its filter",
-      filtered18,
-      [],
-      [close, pick(18)],
-      ON_18,
-      "0",
-    ],
-    [
-      "no filter, closed before it came",
-      from18,
-      [],
-      [filter, close],
+      [go({ memo: "m1", ...ON_18 }), pick(18)],
       ON_18,
       "1",
     ],
+    ["a memo", from18, [], [pick(13), go({ memo: "m1" })], { memo: "m1" }, "0"],
   ])("ends on %s", async (_name, path, before, steps, search, times) => {
     const end = await drawAndMove(path, before, steps);
     expect(end.search).toEqual(search);
@@ -415,19 +394,5 @@ describe("a move made while another part loads", () => {
     expect(
       await drawAndMove(from18, [], [pick(13), pick(13), pick(13)]),
     ).toEqual({ search: ON_13, asked: "asked 0 times", entered: 1 });
-  });
-
-  it("loads nothing when a filter is closed before it was used", async () => {
-    const load = vi.fn(() => answered("一覧"));
-    const router = await draw(from18, { load });
-    await screen.findByText("一覧");
-    fireEvent.click(
-      screen.getByRole("button", { name: "タイムラインを絞り込む" }),
-    );
-    const { latestLocation } = router;
-    close(router);
-    await act(async () => {});
-    expect(router.latestLocation).toBe(latestLocation);
-    expect(load).toHaveBeenCalledTimes(1);
   });
 });

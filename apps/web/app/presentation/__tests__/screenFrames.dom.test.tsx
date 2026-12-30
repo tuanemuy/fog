@@ -150,19 +150,6 @@ describe("the timeline, when the list comes after a slow session check", () => {
     );
   });
 
-  it("keeps the filter's field with what was typed in it and the focus", async () => {
-    const router = await open("/trash");
-    const arrive = await goSlowly(() => toTimeline(router));
-    press("タイムラインを絞り込む");
-    const input = field("タイムラインを絞り込む");
-    fireEvent.change(input, { target: { value: "散歩" } });
-
-    await arrive("Timeline");
-    expect(field("タイムラインを絞り込む")).toBe(input);
-    expect(input.value).toBe("散歩");
-    expect(document.activeElement).toBe(input);
-  });
-
   it("keeps the month the rail's calendar was turned to", async () => {
     const router = await open("/trash");
     const arrive = await goSlowly(() => toTimeline(router));
@@ -173,19 +160,12 @@ describe("the timeline, when the list comes after a slow session check", () => {
     expect(screen.getByText("2026年 5月")).toBeTruthy();
   });
 
-  it("keeps the sheet and the field while the timeline goes to another day, slowly or not", async () => {
+  it("keeps the sheet while the timeline goes to another day, slowly or not", async () => {
     const router = await open("/");
     await loaded("Timeline");
-    press("タイムラインを絞り込む");
-    const input = field("タイムラインを絞り込む");
-    fireEvent.change(input, { target: { value: "散歩" } });
     press("日付を指定");
     const sheet = screen.getByRole("dialog");
-    const kept = () => {
-      expect(screen.getByRole("dialog")).toBe(sheet);
-      expect(field("タイムラインを絞り込む")).toBe(input);
-      expect(input.value).toBe("散歩");
-    };
+    const kept = () => expect(screen.getByRole("dialog")).toBe(sheet);
     const goTo = (date: string) =>
       router.navigate({ to: "/", search: { date } });
 
@@ -199,16 +179,12 @@ describe("the timeline, when the list comes after a slow session check", () => {
     kept();
   });
 
-  it("starts with the sheet and the field closed when it is opened again", async () => {
+  it("starts with the sheet closed when it is opened again", async () => {
     const router = await open("/");
     await loaded("Timeline");
-    press("タイムラインを絞り込む");
     press("日付を指定");
     expect(screen.getByRole("dialog")).toBeTruthy();
-    const closed = () => {
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(screen.queryByRole("textbox")).toBeNull();
-    };
+    const closed = () => expect(screen.queryByRole("dialog")).toBeNull();
 
     await leave(router);
     closed();
