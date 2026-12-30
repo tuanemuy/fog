@@ -1,8 +1,9 @@
 /**
- * The ref of the control a dialog opens on. `showModal()` focuses the first
- * focusable element — a sheet's × — unless one carries `autofocus`, and React
- * runs its `autoFocus` prop as a `focus()` before the dialog opens instead of
- * writing the attribute. A ref is attached before the effect that opens it.
+ * The ref of the control a dialog opens on, for one that is there to be typed
+ * into; without it the dialog opens on itself. React runs its `autoFocus` prop
+ * as a `focus()` before the dialog opens, which `showModal()` then overrides,
+ * so the attribute `showModal()` reads is written here. A ref is attached
+ * before the effect that opens it.
  */
 export function opensDialogOn(node: HTMLElement | null): void {
   node?.setAttribute("autofocus", "");

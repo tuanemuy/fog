@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { StrictMode, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { type ReactNode, StrictMode, useEffect, useRef, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog, type DialogLayout } from "@/components/ui/Dialog";
 import { opensDialogOn } from "@/components/ui/Dialog/autofocus";
@@ -98,31 +98,6 @@ describe("Dialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  // `showModal()` picks the first focusable element, a sheet's ×, unless one
-  // carries the attribute by then.
-  it("opens on the control that asks for it, marked before it opens", () => {
-    // jsdom has no `showModal`, so the browser's part is stood in for.
-    const openedOn = vi.fn();
-    const prototype = HTMLDialogElement.prototype;
-    prototype.showModal = function () {
-      openedOn(this.querySelector("[autofocus]")?.getAttribute("aria-label"));
-    };
-    render(
-      <Dialog
-        layout="sheet"
-        locked={false}
-        labelledBy="title"
-        onClose={() => {}}
-      >
-        <button type="button">閉じる</button>
-        <h2 id="title">見出し</h2>
-        <input aria-label="名前" ref={opensDialogOn} />
-      </Dialog>,
-    );
-    Reflect.deleteProperty(prototype, "showModal");
-    expect(openedOn).toHaveBeenCalledExactlyOnceWith("名前");
-  });
-
   // The production client entry renders under `StrictMode`.
   it("gives the focus back to what opened it", () => {
     function Screen() {
@@ -153,6 +128,131 @@ describe("Dialog", () => {
     // Where the reader had scrolled to is not the dialog's to change.
     expect(focused).toHaveBeenLastCalledWith({ preventScroll: true });
   });
+});
+
+// jsdom has no `showModal`, so the browser's part is stood in for: it focuses
+// what carries `autofocus` or, failing that, the first control.
+describe("where a dialog opens", () => {
+  const prototype = HTMLDialogElement.prototype;
+  const CONTROL =
+    "button:not(:disabled), input:not(:disabled), textarea:not(:disabled)";
+
+  beforeEach(() => {
+    prototype.showModal = function () {
+      if (this.open) return;
+      this.setAttribute("open", "");
+      const chosen =
+        this.querySelector<HTMLElement>("[autofocus]") ??
+        this.querySelector<HTMLElement>(CONTROL);
+      chosen?.focus();
+    };
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(prototype, "showModal");
+  });
+
+  /** The focus is in the dialog, on no control, and Tab goes to `first`. */
+  const expectAheadOf = (first: HTMLElement) => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) throw new Error("no focus");
+    expect(screen.getByRole("dialog").contains(active)).toBe(true);
+    expect(active.matches(CONTROL)).toBe(false);
+    expect(active.tabIndex).toBe(-1);
+    expect(active.querySelector(CONTROL)).toBe(first);
+    expect(active.classList.contains("outline-none")).toBe(true);
+  };
+
+  const confirmation = (
+    <ConfirmDialog
+      open
+      title="ログアウトしますか？"
+      description="もう一度ログインできます。"
+      confirmLabel="ログアウト"
+      pendingLabel="ログアウト中"
+      onConfirm={() => {}}
+      onCancel={() => {}}
+    />
+  );
+  const sheet = (children: ReactNode) => (
+    <SheetDialog title="題" onClose={() => {}}>
+      {children}
+    </SheetDialog>
+  );
+
+  it.each([
+    ["a sheet", sheet(<p>中身</p>), "閉じる"],
+    ["a confirmation", confirmation, "キャンセル"],
+  ])(
+    "opens %s on itself, one Tab ahead of its first control",
+    (_, ui, first) => {
+      render(ui, { wrapper: StrictMode });
+      expectAheadOf(screen.getByRole("button", { name: first }));
+    },
+  );
+
+  it("opens on the field that asks for it", () => {
+    render(sheet(<input aria-label="名前" ref={opensDialogOn} />), {
+      wrapper: StrictMode,
+    });
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "名前" }),
+    );
+  });
+
+  it("leaves the focus where its owner puts it on opening", () => {
+    function Editor() {
+      const field = useRef<HTMLTextAreaElement>(null);
+      useEffect(() => field.current?.focus(), []);
+      return (
+        <EditorDialog
+          title="メモを書く"
+          submitLabel="投稿する"
+          submitDisabled={false}
+          pending={false}
+          onSubmit={() => {}}
+          onClose={() => {}}
+        >
+          <textarea ref={field} aria-label="メモの本文" />
+        </EditorDialog>
+      );
+    }
+    render(<Editor />, { wrapper: StrictMode });
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "メモの本文" }),
+    );
+  });
+
+  it("comes back the same way when the browser closed it regardless", () => {
+    render(sheet(<p>中身</p>));
+    const dialog = screen.getByRole("dialog");
+    screen.getByRole("button", { name: "閉じる" }).focus();
+    dialog.removeAttribute("open");
+    fireEvent(dialog, new Event("close"));
+    expect(dialog.hasAttribute("open")).toBe(true);
+    expectAheadOf(screen.getByRole("button", { name: "閉じる" }));
+  });
+});
+
+// What the classes come to on a screen is a browser check; this holds which
+// width each layout is held to.
+describe("the width of a dialog", () => {
+  it.each([
+    ["card", "sm:max-w-confirm"],
+    ["sheet", "sm:max-w-menu"],
+  ] as const)(
+    "keeps a %s to the gutters of a phone and caps it from there up",
+    (layout, cap) => {
+      render(
+        <Dialog layout={layout} labelledBy="title" onClose={() => {}}>
+          <h2 id="title">見出し</h2>
+        </Dialog>,
+      );
+      const widths = [...screen.getByRole("dialog").classList].filter(
+        (utility) => /(^|:)(max-)?w-/.test(utility),
+      );
+      expect(widths).toEqual(["w-floating", "max-w-none", cap]);
+    },
+  );
 });
 
 describe("ConfirmDialog", () => {
