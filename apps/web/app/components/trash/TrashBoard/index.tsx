@@ -119,6 +119,11 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const [extra, setExtra] = useState<readonly LoadedPage[]>([]);
   // `router.invalidate()` hands in a fresh page: the local view re-bases on it.
   const [seed, setSeed] = useState(initial);
+  // The first page the next ones follow on.
+  const base = useRef(initial);
+  useEffect(() => {
+    base.current = initial;
+  }, [initial]);
   if (seed !== initial) {
     setSeed(initial);
     setExtra([]);
@@ -168,14 +173,18 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const focusList = () => section.current?.focus({ preventScroll: true });
 
   /** Takes out what left with `item`, which may have more than is listed. */
-  const drop = (item: TrashItemView, keys: readonly string[]) => {
+  const drop = (
+    item: TrashItemView,
+    keys: readonly string[],
+    foundGone = false,
+  ) => {
     const known = new Map(items.map((row) => [keyOf(row), row.trashedAt]));
     const trashedAt = new Map(
       keys.map((key) => [key, (known.get(key) ?? item.trashedAt).getTime()]),
     );
     setChanges((done) => [
       ...done,
-      { kind: "removed", at: Date.now(), trashedAt },
+      { kind: "removed", at: Date.now(), trashedAt, foundGone },
     ]);
     // The counts it told are no longer the list's.
     setNotice(null);
@@ -183,7 +192,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
 
   // The answer is the same for a restored item and an erased one.
   const vanished = (item: TrashItemView) => {
-    drop(item, [keyOf(item)]);
+    drop(item, [keyOf(item)], true);
     setNotice({
       message: "項目は別の画面で復元されたか、完全に削除されました。",
       retry: () => {
@@ -395,7 +404,9 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
         isTrashList,
         "listTrashFn",
       );
-      setExtra((pages) => [...pages, { list: next, loadedAt }]);
+      // The list was read anew meanwhile: this is no longer what follows on it.
+      if (base.current === initial)
+        setExtra((pages) => [...pages, { list: next, loadedAt }]);
       setMore("idle");
     } catch {
       setMore("failed");

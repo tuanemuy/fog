@@ -16,6 +16,8 @@ export type TrashChange =
       at: number;
       /** Row key → when the deletion that was undone or made final was made. */
       trashedAt: ReadonlyMap<string, number>;
+      /** The server no longer had it: something else had taken it out. */
+      foundGone?: boolean;
     }>
   /** `left` could not be erased; the answer does not say which they are. */
   | Readonly<{ kind: "emptied"; at: number; left: number }>;
@@ -39,11 +41,13 @@ export function withChanges(
   const counted = new Set<string>();
   let items: readonly TrashItemView[] = page.items;
   let totalCount = page.totalCount;
+  let partlyEmptied = false;
   for (const change of changes) {
     if (change.at <= loadedAt) continue;
     if (change.kind === "emptied") {
       totalCount = change.left;
       if (change.left === 0) items = [];
+      partlyEmptied = change.left > 0;
       continue;
     }
     const listed = new Map(items.map((item) => [keyOf(item), item] as const));
@@ -54,8 +58,10 @@ export function withChanges(
         ? !whole
         : item.trashedAt.getTime() <= trashedAt;
     });
+    // The emptying may have been what took it out, and `left` is without it.
+    const uncounted = partlyEmptied && change.foundGone === true;
     for (const [key] of left) {
-      if (!counted.has(key)) totalCount -= 1;
+      if (!uncounted && !counted.has(key)) totalCount -= 1;
       counted.add(key);
     }
     items = items.filter((item) => !left.some(([key]) => key === keyOf(item)));
