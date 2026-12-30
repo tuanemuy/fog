@@ -109,20 +109,33 @@ export function MemoEntry({
 
 type MemoBodyProps = Readonly<{ body: string; onEdit: () => void }>;
 
-/** Whether any of the text inside `element` is selected. */
+/**
+ * Whether any of the text inside `element` is selected. A selection that only
+ * reaches its edge does not count: a triple click on the line before it ends
+ * at its first character.
+ */
 function hasSelectionIn(element: Element): boolean {
   const selection = window.getSelection();
-  return (
-    selection !== null &&
-    !selection.isCollapsed &&
-    selection.getRangeAt(0).intersectsNode(element)
-  );
+  if (selection === null || selection.isCollapsed) return false;
+  const range = selection.getRangeAt(0).cloneRange();
+  if (element.contains(range.commonAncestorContainer)) return true;
+  const inside = document.createRange();
+  inside.selectNodeContents(element);
+  if (range.compareBoundaryPoints(Range.START_TO_START, inside) < 0) {
+    range.setStart(inside.startContainer, inside.startOffset);
+  }
+  if (range.compareBoundaryPoints(Range.END_TO_END, inside) > 0) {
+    range.setEnd(inside.endContainer, inside.endOffset);
+  }
+  // The line breaks between the elements of a list are text too.
+  return range.toString().trim() !== "";
 }
 
 /**
  * The body, which opens the edit where it is pressed. A press that belongs to
  * something else does not: one on a link, one that selects text or lets a
- * selection go, one with a modifier key.
+ * selection go, one with a modifier key. The first press of a double click
+ * opens it, so a word is selected by a drag or a long press.
  */
 function MemoBody({ body, onEdit }: MemoBodyProps) {
   // The browser drops the selection between the press and its click.
@@ -143,9 +156,12 @@ function MemoBody({ body, onEdit }: MemoBodyProps) {
     // biome-ignore lint/a11y/useKeyWithClickEvents: see above
     // biome-ignore lint/a11y/noStaticElementInteractions: see above
     <div
+      data-pressable=""
       className="cursor-pointer"
       onPointerDown={(event) => {
-        pressedSelection.current = hasSelectionIn(event.currentTarget);
+        // Only the primary button's press has a click to follow it.
+        pressedSelection.current =
+          event.button === 0 && hasSelectionIn(event.currentTarget);
       }}
       onClick={onClick}
     >

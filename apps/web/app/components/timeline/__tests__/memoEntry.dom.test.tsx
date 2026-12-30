@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type {
   EditMemoView,
   TimelineItemView,
@@ -442,6 +445,22 @@ describe("MemoEntry edit", () => {
   });
 });
 
+const INDEX_CSS = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), "../../../styles/index.css"),
+  "utf8",
+);
+
+/** The selector `index.css` writes `declaration` under. */
+function selectorOf(declaration: string): string {
+  const found = [
+    ...INDEX_CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(
+      /([^{};]+)\{([^{}]*)\}/g,
+    ),
+  ].filter(([, , declarations]) => declarations.includes(declaration));
+  expect(found, declaration).toHaveLength(1);
+  return found[0][1].trim();
+}
+
 describe("MemoEntry body", () => {
   const item = {
     ...memo(
@@ -458,6 +477,7 @@ describe("MemoEntry body", () => {
     fireEvent.pointerDown(element);
     return fireEvent.click(element);
   };
+  const textIn = (element: Element) => element.firstChild as Text;
 
   it("opens the edit on a press anywhere in it", async () => {
     await draw({ memo: item });
@@ -512,6 +532,78 @@ describe("MemoEntry body", () => {
     window.getSelection()?.selectAllChildren(screen.getByText("古い設計"));
     press(text());
     expect(dialog()).not.toBeNull();
+  });
+
+  it("opens over a selection outside it that only reaches its edge", async () => {
+    await draw({ memo: { ...item, body: "- 朝の散歩\n- 夜の読書" } });
+    const selection = window.getSelection() as Selection;
+    const time = textIn(screen.getByText("23:05"));
+    const after = textIn(screen.getByText("古い設計"));
+    const first = textIn(screen.getByText("朝の散歩"));
+    const last = textIn(screen.getByText("夜の読書"));
+
+    selection.setBaseAndExtent(time, 0, first, 0);
+    press(screen.getByText("朝の散歩"));
+    expect(dialog()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+
+    selection.setBaseAndExtent(last, last.length, after, after.length);
+    press(screen.getByText("朝の散歩"));
+    expect(dialog()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+
+    // One character further in, and there is text of the body to let go.
+    selection.setBaseAndExtent(time, 0, first, 1);
+    press(screen.getByText("朝の散歩"));
+    expect(dialog()).toBeNull();
+    selection.setBaseAndExtent(last, last.length - 1, after, after.length);
+    press(screen.getByText("朝の散歩"));
+    expect(dialog()).toBeNull();
+  });
+
+  it("does not open over a selection of nothing but a space inside it", async () => {
+    await draw({ memo: { ...item, body: "morning walk" } });
+    const words = screen.getByText("morning walk");
+    window.getSelection()?.setBaseAndExtent(textIn(words), 7, textIn(words), 8);
+    press(words);
+    expect(dialog()).toBeNull();
+  });
+
+  it("opens on a click with no press of its own after a right click on a selection", async () => {
+    await draw({ memo: item });
+    const selection = window.getSelection() as Selection;
+    selection.selectAllChildren(text());
+    fireEvent.pointerDown(text(), { button: 2 });
+    selection.removeAllRanges();
+    fireEvent.click(text());
+    expect(dialog()).not.toBeNull();
+  });
+
+  // A browser gives no click for a press on a disabled control, and jsdom,
+  // which applies no CSS, does. So what is asked is whether the rule that sends
+  // the press on to the body reaches the checkbox, not whether a click on it
+  // opens the edit.
+  it("lets a press on a task's checkbox through to it, and keeps a link's", async () => {
+    await draw({
+      memo: { ...item, body: "- [ ] [牛乳](https://example.com/milk)を買う" },
+    });
+    const checkbox = screen.getByRole("checkbox") as HTMLInputElement;
+    expect(checkbox.disabled).toBe(true);
+    const passedOn = selectorOf("pointer-events: none");
+    expect(checkbox.matches(passedOn)).toBe(true);
+    expect(screen.getByRole("link", { name: "牛乳" }).matches(passedOn)).toBe(
+      false,
+    );
+    press(checkbox.parentElement as Element);
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("is a pressable surface without the browser's tap square", async () => {
+    await draw({ memo: item });
+    // The property is inherited, so the rule may sit on what is around it.
+    const cleared = selectorOf("-webkit-tap-highlight-color: transparent");
+    expect(text().closest(cleared)).not.toBeNull();
+    expect(screen.getByText("23:05").closest(cleared)).toBeNull();
   });
 
   it.each(["metaKey", "ctrlKey", "shiftKey", "altKey"])(
