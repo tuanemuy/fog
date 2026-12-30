@@ -1,6 +1,7 @@
+import type { Versioned } from "@repo/core/domain/common/transactionalRepository";
 import type { Actor } from "@repo/core/domain/identity/valueObject";
 import { UserId } from "@repo/core/domain/identity/valueObject";
-import { Document } from "@repo/core/domain/knowledge/entity";
+import { Document, type LiveTopic } from "@repo/core/domain/knowledge/entity";
 import { TopicId } from "@repo/core/domain/knowledge/valueObject";
 import { MemoId } from "@repo/core/domain/memo/valueObject";
 import { NotFoundError } from "../errors";
@@ -46,6 +47,27 @@ export async function createDocument({
   });
 }
 
+/** The topic and the source memos a document is about to point at; anything missing or trashed throws. */
+export function requireTopicAndSources(
+  ctx: UserDataUnitOfWorkContext,
+  input: Pick<CreateDocumentDto, "topicId" | "sourceMemoIds">,
+): { topic: Versioned<LiveTopic>; memoIds: readonly MemoId[] } {
+  const topic = ctx.topicRepository.findById(TopicId.create(input.topicId));
+  if (topic === null) throw topicNotFound();
+  const memoIds = [...new Set(input.sourceMemoIds)].map((id) =>
+    MemoId.create(id),
+  );
+  if (memoIds.length > 0) {
+    const active = new Set(
+      ctx.memoRepository.listActiveByIds(memoIds).map((m) => m.entity.id),
+    );
+    if (memoIds.some((id) => !active.has(id))) {
+      throw new NotFoundError("MEMO_NOT_FOUND", "A source memo was not found");
+    }
+  }
+  return { topic, memoIds };
+}
+
 /**
  * Inside the DO. The topic is read with its OCC token and touched
  * (`version` + 1, content unchanged) so that a writer holding an older
@@ -60,28 +82,14 @@ export function createDocumentProcedure(
   ids: { documentId: string; revisionId: string },
   now: Date,
 ): CreateDocumentView {
-  const topicId = TopicId.create(input.topicId);
-  const topic = ctx.topicRepository.findById(topicId);
-  if (topic === null) throw topicNotFound();
-
-  const memoIds = [...new Set(input.sourceMemoIds)].map((id) =>
-    MemoId.create(id),
-  );
-  if (memoIds.length > 0) {
-    const active = new Set(
-      ctx.memoRepository.listActiveByIds(memoIds).map((m) => m.entity.id),
-    );
-    if (memoIds.some((id) => !active.has(id))) {
-      throw new NotFoundError("MEMO_NOT_FOUND", "A source memo was not found");
-    }
-  }
+  const { topic, memoIds } = requireTopicAndSources(ctx, input);
 
   const { document, revision, sourceLinks } = Document.create(
     {
       id: ids.documentId,
       revisionId: ids.revisionId,
       userId: UserId.create(input.userId),
-      topicId,
+      topicId: topic.entity.id,
       title: input.title,
       body: input.body,
       actor: rebuildActor(input.actor),

@@ -1,6 +1,10 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { createDeliveryTuning } from "@repo/core/application/delivery/tuning";
+import type { UserDataUnitOfWorkContext } from "@repo/core/application/execution/unitOfWork";
 import { createIdentityTuning } from "@repo/core/application/identity/tuning";
+import { SystemClock } from "@repo/core/application/ports/clock";
+import { UuidV7Generator } from "@repo/core/application/ports/idGenerator";
+import { createAiOperationGateway } from "../aiOperationGateway";
 import {
   createMappingKeyring,
   INITIAL_DIRECTORY_BUCKET_COUNT,
@@ -17,6 +21,7 @@ import { createKnowledgeGateway } from "../knowledgeGateway";
 import { createMemoGateway } from "../memoGateway";
 import { createSearchGateway } from "../searchGateway";
 import { createTrashGateway } from "../trashGateway";
+import { createUserDataUnitOfWorkProvider } from "../unitOfWork";
 import type { UserDataDurableObject } from "../userDataDurableObject";
 
 let sequence = 0;
@@ -62,6 +67,7 @@ export function createTestGateways(now: () => Date = () => new Date()) {
       clock: { now },
       tuning: identityTuning,
     }),
+    aiOperationGateway: createAiOperationGateway(bindings),
     memoGateway: createMemoGateway(bindings),
     knowledgeGateway: createKnowledgeGateway(bindings),
     searchGateway: createSearchGateway(bindings),
@@ -93,6 +99,23 @@ export function inUserDataStorage<T>(
 ): Promise<T> {
   return runInDurableObject(userDataStubOf(userId), (instance, state) =>
     fn(state.storage.sql, instance as UserDataDurableObject, state),
+  );
+}
+
+/** Runs `fn` in a unit of work of the given User Data DO: for what no entry exposes by itself. */
+export function withUserDataContext<T>(
+  userId: string,
+  fn: (
+    ctx: UserDataUnitOfWorkContext,
+  ) => T extends Promise<unknown> ? never : T,
+): Promise<T> {
+  return inUserDataStorage(userId, (_sql, _instance, state) =>
+    createUserDataUnitOfWorkProvider({
+      storage: state.storage,
+      clock: SystemClock,
+      idGenerator: UuidV7Generator,
+      selfLocator: userId,
+    }).run(fn),
   );
 }
 

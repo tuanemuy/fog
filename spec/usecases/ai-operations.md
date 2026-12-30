@@ -26,11 +26,11 @@ AI 操作の名前から本体への対応を定める。AI 側の入口（MCP /
 | `list_topics` | knowledge の `listTopics`（`includeArchived: true` 固定） | — | — |
 | `recent_memos` | memo の `recent_memos` | — | — |
 | `post_memo` | memo の `post_memo` | — | — |
-| `update_memo` | memo の `update_memo` | 入力の `memoId` のメモ | `memoId` のメモ |
+| `update_memo` | memo の `update_memo` | 入力の `id` のメモ | `id` のメモ |
 | `create_topic` | knowledge の `createTopic` | — | — |
-| `update_topic` | knowledge の `updateTopic` | 入力の `topicId` のトピック | `topicId` のトピック |
+| `update_topic` | knowledge の `updateTopic` | 入力の `id` のトピック | `id` のトピック |
 | `create_document` | knowledge の `createDocument` | — | `topicId` のトピック、`sourceMemoIds` のメモ |
-| `edit_document` | knowledge の `editDocumentByAi` | 入力の `documentId` のドキュメント | `documentId` のドキュメント |
+| `edit_document` | knowledge の `editDocumentByAi` | 入力の `id` のドキュメント | `id` のドキュメント |
 | `delete` | `type: "memo"` → memo の `delete` / `type: "document"` → knowledge の `trashDocument` / `type: "topic"` → knowledge の `trashTopic` | 入力の `type` と `id` が指す項目 | `type` と `id` が指す項目 |
 
 ## 承認待ちで照合する対象の読み方
@@ -55,7 +55,7 @@ readReferencedItems<N extends AiOperationName>(
 ```
 
 - 利用者が承認する書き込みの対象を見分けるために、bot の入口が承認待ちのツール呼び出しを返すときに使う（[bot.md](./bot.md)「共通出力射影」）。AI 操作の出力にもモデルへ返す結果にも入らない
-- 表の「入力が指す項目」を、入力に並ぶ順に返す。「—」の操作は空を返す。各リポジトリの `findById` で引いた現在の値で、`bodyHead` はメモの本文の先頭 `REFERENCED_MEMO_HEAD_LENGTH`（200 文字）である
+- 表の「入力が指す項目」を、入力に並ぶ順に返す。`sourceMemoIds` に同じ ID が重なるときは、本体と同じく1件にまとめる。「—」の操作は空を返す。各リポジトリの `findById` で引いた現在の値で、`bodyHead` はメモの本文の先頭 `REFERENCED_MEMO_HEAD_LENGTH`（200 文字）である
 - 見つからない項目（ゴミ箱・不在・値オブジェクトの規則に反する ID）は、投げずに `null` を入れて返す
 
 ## 記録済みの入力の再水和

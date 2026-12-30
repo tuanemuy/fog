@@ -4,7 +4,6 @@ import type {
   DocumentDetailView,
   DocumentDiffView,
   DocumentRevisionsView,
-  EditDocumentByAiView,
   EditDocumentView,
   ReferencingDocumentsView,
   RollbackDocumentView,
@@ -40,19 +39,6 @@ export type CreateDocumentDto = Readonly<{
   sourceMemoIds: readonly string[];
   /** `null` lets the application supply 「作成」. */
   changeReason: string | null;
-}>;
-
-export type EditDocumentByAiDto = Readonly<{
-  actor: ActorDto;
-  documentId: string;
-  edit:
-    | Readonly<{
-        mode: "patch";
-        patches: readonly Readonly<{ oldText: string; newText: string }>[];
-      }>
-    | Readonly<{ mode: "replaceAll"; body: string }>;
-  /** Already checked non-blank on the request side; the value object rules apply inside. */
-  changeReason: string;
 }>;
 
 export type EditDocumentDto = Readonly<{
@@ -94,11 +80,6 @@ export interface KnowledgeGateway {
     userId: string,
     input: EditDocumentDto,
   ): Promise<EditDocumentView>;
-  /** MCP `edit_document`: patch or replaceAll, reason required. */
-  editDocumentByAi(
-    userId: string,
-    input: EditDocumentByAiDto,
-  ): Promise<EditDocumentByAiView>;
   rollbackDocument(
     userId: string,
     input: RollbackDocumentDto,

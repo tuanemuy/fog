@@ -1,5 +1,5 @@
 import { createAiTokenCodec } from "@repo/core/adapters/webcrypto/aiTokenCodec";
-import { trippingMemoGateway } from "@repo/core/application/__tests__/fakes";
+import type { ExecuteAiOperationDto } from "@repo/core/application/ai/gateway";
 import type { RequestContainer } from "@repo/core/application/di/types";
 import {
   NotFoundError,
@@ -25,13 +25,22 @@ type Overrides = Parameters<typeof recordingGateway>[1];
 
 function container(
   identity: Overrides = {},
-  memo: Parameters<typeof trippingMemoGateway>[1] = {},
+  operations: Partial<
+    Record<string, (dto: ExecuteAiOperationDto) => unknown>
+  > = {},
 ): RequestContainer {
   // The session codec is the one request-side piece no AI handler touches.
   return makeContainer(recordingGateway([], identity), {
-    memoGateway: trippingMemoGateway((name) => {
-      throw new Error(`unexpected memo gateway call: ${name}`);
-    }, memo),
+    aiOperationGateway: {
+      executeAiOperation: async (userId, dto) => {
+        const run = operations[dto.name];
+        if (run === undefined) {
+          throw new Error(`unexpected AI operation: ${dto.name}`);
+        }
+        expect(userId).toBe(dto.actor.userId);
+        return run(dto);
+      },
+    },
   }) as RequestContainer;
 }
 
@@ -181,21 +190,14 @@ describe("POST /mcp", () => {
   it("tools/call runs the tool with the AI actor, answers a business failure as isError, a system one as -32000", async () => {
     const posted: unknown[] = [];
     const c = container(activeClient, {
-      postMemo: async (userId, input) => {
-        posted.push([userId, input]);
-        return {
-          id: "m1",
-          body: input.body,
-          postedAt: NOW,
-          updatedAt: NOW,
-          latestRevisionNumber: 1,
-          version: 0,
-        };
+      post_memo: (dto) => {
+        posted.push(dto);
+        return { memo: { id: "m1", body: "hello", postedAt: NOW } };
       },
-      getMemo: async () => {
+      get: () => {
         throw new NotFoundError("MEMO_NOT_FOUND", "The memo was not found");
       },
-      recentMemos: async () => {
+      recent_memos: () => {
         throw new SystemError(
           SystemErrorCode.DatabaseError,
           "SQLITE_BUSY on memos",
@@ -216,10 +218,10 @@ describe("POST /mcp", () => {
     expect(ok.result.structuredContent).toMatchObject({
       memo: { id: "m1", body: "hello" },
     });
-    expect(posted[0]).toEqual([
-      "user-1",
+    expect(posted).toEqual([
       {
-        body: "hello",
+        name: "post_memo",
+        input: { body: "hello" },
         actor: {
           kind: "aiClient",
           userId: "user-1",
@@ -271,11 +273,7 @@ describe("POST /mcp", () => {
 
     const system = (await (
       await handleMcp(
-        rpc(
-          "tools/call",
-          { name: "recent_memos", arguments: {} },
-          await bearer(),
-        ),
+        rpc("tools/call", { name: "recent_memos" }, await bearer()),
         deps(c),
       )
     ).json()) as { error: { code: number; message: string } };
@@ -287,8 +285,8 @@ describe("POST /mcp", () => {
 describe("POST /api/ai/<tool>", () => {
   it("maps a result to 200, failures to their status, unknown tools to 404, and 401 without a token", async () => {
     const c = container(activeClient, {
-      recentMemos: async () => ({ items: [] }),
-      getMemo: async () => {
+      recent_memos: () => ({ items: [] }),
+      get: () => {
         throw new NotFoundError("MEMO_NOT_FOUND", "no");
       },
     });

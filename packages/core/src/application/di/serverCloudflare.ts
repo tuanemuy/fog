@@ -1,3 +1,4 @@
+import { createAiOperationGateway } from "@repo/core/adapters/cloudflare/aiOperationGateway";
 import type { DurableObjectBindings } from "@repo/core/adapters/cloudflare/doStubs";
 import { createExportGateway } from "@repo/core/adapters/cloudflare/exportGateway";
 import { createIdentityGateway } from "@repo/core/adapters/cloudflare/identityGateway";
@@ -136,6 +137,7 @@ export function createRequestContainer(
       tuning: identityTuning,
     }),
     identityTuning,
+    aiOperationGateway: createAiOperationGateway(bindings),
     memoGateway: createMemoGateway(bindings),
     knowledgeGateway: createKnowledgeGateway(bindings),
     searchGateway: createSearchGateway(bindings),

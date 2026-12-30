@@ -2,13 +2,10 @@ import { Memo } from "@repo/core/domain/memo/entity";
 import { MemoId } from "@repo/core/domain/memo/valueObject";
 import type { UserDataUnitOfWorkContext } from "../execution/unitOfWork";
 import { type AiClientActorDto, rebuildActor } from "../identity/actorDto";
-import type { Needs, ServiceArgs } from "../types";
 import { memoNotFound } from "./editMemo";
-import type { UpdateMemoByAiDto } from "./gateway";
 import type { UpdateMemoByAiView } from "./view";
 
 export type UpdateMemoByAiInput = Readonly<{
-  userId: string;
   memoId: string;
   body: string;
   actor: AiClientActorDto;
@@ -20,23 +17,9 @@ export type UpdateMemoByAiInput = Readonly<{
  * UI; whatever it overwrites stays in the history for the human to roll
  * back. A trashed memo does not exist here.
  */
-export async function updateMemoByAi({
-  container,
-  input,
-}: ServiceArgs<
-  UpdateMemoByAiInput,
-  Needs<"memoGateway">
->): Promise<UpdateMemoByAiView> {
-  return container.memoGateway.updateMemoByAi(input.userId, {
-    memoId: MemoId.create(input.memoId),
-    body: input.body,
-    actor: input.actor,
-  });
-}
-
 export function updateMemoByAiProcedure(
   ctx: UserDataUnitOfWorkContext,
-  input: UpdateMemoByAiDto,
+  input: UpdateMemoByAiInput,
   now: Date,
 ): UpdateMemoByAiView {
   const found = ctx.memoRepository.findById(MemoId.create(input.memoId));

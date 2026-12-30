@@ -1,3 +1,5 @@
+import { dispatchAiOperation } from "@repo/core/application/ai/dispatcher";
+import type { ExecuteAiOperationDto } from "@repo/core/application/ai/gateway";
 import type { RpcEnvelope } from "@repo/core/application/delivery/types";
 import { SystemError, SystemErrorCode } from "@repo/core/application/errors";
 import type { UserDataUnitOfWorkContext } from "@repo/core/application/execution/unitOfWork";
@@ -60,12 +62,10 @@ import { createDocumentProcedure } from "@repo/core/application/knowledge/create
 import { createTopicProcedure } from "@repo/core/application/knowledge/createTopic";
 import { diffDocumentRevisionsProcedure } from "@repo/core/application/knowledge/diffDocumentRevisions";
 import { editDocumentProcedure } from "@repo/core/application/knowledge/editDocument";
-import { editDocumentByAiProcedure } from "@repo/core/application/knowledge/editDocumentByAi";
 import type {
   CreateDocumentDto,
   CreateTopicDto,
   DiffDocumentRevisionsDto,
-  EditDocumentByAiDto,
   EditDocumentDto,
   ListTopicsDto,
   RollbackDocumentDto,
@@ -86,7 +86,6 @@ import type {
   DocumentDetailView,
   DocumentDiffView,
   DocumentRevisionsView,
-  EditDocumentByAiView,
   EditDocumentView,
   ReferencingDocumentsView,
   RollbackDocumentView,
@@ -103,33 +102,26 @@ import type {
   EditMemoDto,
   JumpToDateDto,
   PostMemoDto,
-  RecentMemosDto,
   RollbackMemoDto,
   ShowMemoDto,
   TimelineQueryDto,
-  UpdateMemoByAiDto,
 } from "@repo/core/application/memo/gateway";
-import { getMemoProcedure } from "@repo/core/application/memo/getMemo";
 import { getTimelineProcedure } from "@repo/core/application/memo/getTimeline";
 import { jumpToDateProcedure } from "@repo/core/application/memo/jumpToDate";
 import { listMemoRevisionsProcedure } from "@repo/core/application/memo/listMemoRevisions";
 import { postMemoProcedure } from "@repo/core/application/memo/postMemo";
-import { recentMemosProcedure } from "@repo/core/application/memo/recentMemos";
 import { rollbackMemoProcedure } from "@repo/core/application/memo/rollbackMemo";
 import { showMemoInTimelineProcedure } from "@repo/core/application/memo/showMemoInTimeline";
 import { softDeleteMemoProcedure } from "@repo/core/application/memo/softDeleteMemo";
-import { updateMemoByAiProcedure } from "@repo/core/application/memo/updateMemoByAi";
 import type {
   EditMemoView,
   MemoRevisionsView,
   MemoView,
   MemoWindowView,
-  RecentMemosView,
   RevisionDiffView,
   RollbackMemoView,
   TimelinePageView,
   TimelineWindowView,
-  UpdateMemoByAiView,
 } from "@repo/core/application/memo/view";
 import { SystemClock } from "@repo/core/application/ports/clock";
 import { UuidV7Generator } from "@repo/core/application/ports/idGenerator";
@@ -550,6 +542,25 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
     });
   }
 
+  /** The MCP / REST entry to the AI operations; the bot's opens a unit of work of its own. */
+  async executeAiOperation({
+    name,
+    input,
+    actor,
+  }: ExecuteAiOperationDto): Promise<RpcEnvelope<unknown>> {
+    return this.envelope(() => {
+      const call = {
+        userId: this.requireSelfLocator(),
+        actor,
+        now: this.config.clock.now(),
+        nextId: () => this.config.idGenerator.next(),
+      };
+      return this.runUnitOfWork<unknown>((ctx) =>
+        dispatchAiOperation(ctx, name, input, call),
+      );
+    });
+  }
+
   async changeTrashRetentionDays(input: {
     retentionDays: number;
   }): Promise<RpcEnvelope<void>> {
@@ -723,31 +734,6 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
     });
   }
 
-  async updateMemoByAi(
-    input: UpdateMemoByAiDto,
-  ): Promise<RpcEnvelope<UpdateMemoByAiView>> {
-    return this.envelope(() => {
-      const now = this.config.clock.now();
-      return this.runUnitOfWork((ctx) =>
-        updateMemoByAiProcedure(ctx, input, now),
-      );
-    });
-  }
-
-  async recentMemos(
-    input: RecentMemosDto,
-  ): Promise<RpcEnvelope<RecentMemosView>> {
-    return this.envelope(() =>
-      this.runUnitOfWork((ctx) => recentMemosProcedure(ctx, input)),
-    );
-  }
-
-  async getMemo(memoId: string): Promise<RpcEnvelope<MemoView>> {
-    return this.envelope(() =>
-      this.runUnitOfWork((ctx) => getMemoProcedure(ctx, memoId)),
-    );
-  }
-
   async softDeleteMemo(memoId: string): Promise<RpcEnvelope<void>> {
     return this.envelope(() => {
       const now = this.config.clock.now();
@@ -827,18 +813,6 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
       const now = this.config.clock.now();
       return this.runUnitOfWork((ctx) =>
         editDocumentProcedure(ctx, input, revisionId, now),
-      );
-    });
-  }
-
-  async editDocumentByAi(
-    input: EditDocumentByAiDto,
-  ): Promise<RpcEnvelope<EditDocumentByAiView>> {
-    return this.envelope(() => {
-      const revisionId = this.config.idGenerator.next();
-      const now = this.config.clock.now();
-      return this.runUnitOfWork((ctx) =>
-        editDocumentByAiProcedure(ctx, input, revisionId, now),
       );
     });
   }

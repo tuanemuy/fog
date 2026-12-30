@@ -12,3 +12,15 @@ export function codePointLength(value: string): number {
   for (const _ of value) count++;
   return count;
 }
+
+/** The first `max` code points: the cut that matches {@link codePointLength}. */
+export function headOfCodePoints(value: string, max: number): string {
+  let count = 0;
+  let end = 0;
+  for (const char of value) {
+    if (count === max) return value.slice(0, end);
+    count += 1;
+    end += char.length;
+  }
+  return value;
+}

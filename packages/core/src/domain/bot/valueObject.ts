@@ -1,4 +1,7 @@
-import { codePointLength } from "@repo/core/domain/common/text";
+import {
+  codePointLength,
+  headOfCodePoints,
+} from "@repo/core/domain/common/text";
 import { BusinessRuleError, RehydrationError } from "@repo/core/domain/error";
 import {
   AiOperation,
@@ -53,17 +56,6 @@ function nonBlankText<T>(
     fail(codes.tooLong, `${label} must be at most ${max} characters`);
   }
   return raw as T;
-}
-
-function headOfCodePoints(value: string, max: number): string {
-  let count = 0;
-  let end = 0;
-  for (const char of value) {
-    if (count === max) return value.slice(0, end);
-    count += 1;
-    end += char.length;
-  }
-  return value;
 }
 
 /** The longest head within `maxBytes` of UTF-8, cut on a code-point boundary. */
