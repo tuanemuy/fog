@@ -1178,28 +1178,43 @@ describe("who can talk to the bot", () => {
     await reads(3);
   });
 
+  const readStatusBySaving = async (enabled: boolean, name: string) => {
+    backend.botEnabled = enabled;
+    await chooseFromMenu("bot の設定");
+    fireEvent.click(screen.getByRole("radio", { name }));
+    backend.lose("changeApprovalMode");
+    press("保存する");
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "bot の設定" })).toBeNull(),
+    );
+  };
+
   it("forgets that it was not enabled once it is found to be", async () => {
     backend.botEnabled = false;
     await open(...TALK);
     backend.fail("enableBot", systemFailure());
     press("有効にし直す");
     await screen.findByText("bot を有効にできませんでした。");
-    const readStatusBySaving = async (enabled: boolean, name: string) => {
-      backend.botEnabled = enabled;
-      await chooseFromMenu("bot の設定");
-      fireEvent.click(screen.getByRole("radio", { name }));
-      backend.lose("changeApprovalMode");
-      press("保存する");
-      await waitFor(() =>
-        expect(screen.queryByRole("form", { name: "bot の設定" })).toBeNull(),
-      );
-    };
     await readStatusBySaving(false, "削除時のみ確認");
     expect(screen.getByText("bot を有効にできませんでした。")).toBeDefined();
     await readStatusBySaving(true, "確認しない");
     expect(screen.queryByText("bot は無効です")).toBeNull();
     await readStatusBySaving(false, "毎回確認");
     expect(screen.getByText("bot は無効です")).toBeDefined();
+    expect(screen.queryByText("bot を有効にできませんでした。")).toBeNull();
+  });
+
+  it("does not keep a failure to enable it that comes once it was found to be", async () => {
+    backend.botEnabled = false;
+    await open(...TALK);
+    const answer = backend.delay("enableBot");
+    backend.lose("enableBot");
+    press("有効にし直す");
+    await readStatusBySaving(true, "確認しない");
+    answer();
+    await browserRead();
+    await readStatusBySaving(false, "毎回確認");
+    expect(button("有効にし直す").disabled).toBe(false);
     expect(screen.queryByText("bot を有効にできませんでした。")).toBeNull();
   });
 

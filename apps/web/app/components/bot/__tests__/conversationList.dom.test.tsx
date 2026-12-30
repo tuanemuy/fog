@@ -420,6 +420,29 @@ describe("the bot's settings", () => {
       expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(1);
     });
 
+    it("are not taken for the user's own words kept when only the rest was saved since", async () => {
+      backend.changeSettings(ON_OLD_DEFAULT);
+      await keepKey();
+      await open();
+      settingsFromNotice();
+      press("変更点を見る");
+      backend.fail("changeSystemPrompt", systemFailure());
+      const answer = backend.hold("getBotSettings");
+      press("自分の文のまま保存");
+      await waitFor(() =>
+        expect(backend.inputsOf("getBotSettings")).toHaveLength(1),
+      );
+      backend.changeSettings({ approvalMode: "neverAsk" });
+      backend.changeSettings({ approvalMode: "askEveryWrite" });
+      answer();
+      expect(
+        await screen.findByText(
+          "別の画面で設定が更新されました。最新の設定から編集し直してください。",
+        ),
+      ).toBeDefined();
+      expect(screen.getByText("標準の指示が更新されました")).toBeDefined();
+    });
+
     it("are shown as another screen left them, when it saved since", async () => {
       await openSettings();
       fireEvent.click(mode("確認しない"));
@@ -632,6 +655,7 @@ describe("the bot's settings", () => {
     backend.fail("changeApprovalMode", systemFailure());
     press("保存する");
     await waitFor(() => expect(new Set(others())).toEqual(new Set([true])));
+    expect(button("保存しています…").getAttribute("aria-busy")).toBe("true");
     release();
     await screen.findByText("設定を保存できませんでした。");
     expect(new Set(others())).toEqual(new Set([false]));
@@ -686,7 +710,7 @@ describe("the bot's settings", () => {
       const answer = backend.hold("getBotSettings");
       press("再読み込み");
       expect(await screen.findByText("設定を読み込んでいます…")).toBeDefined();
-      expect(screen.queryByText("保存しています…")).toBeNull();
+      expect(button("保存する").hasAttribute("aria-busy")).toBe(false);
       answer();
       await waitFor(() => expect(mode("削除時のみ確認").checked).toBe(true));
       expect(screen.queryByText("設定を読み込んでいます…")).toBeNull();

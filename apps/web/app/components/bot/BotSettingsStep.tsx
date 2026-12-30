@@ -74,7 +74,10 @@ type Change =
   | Readonly<{ kind: "mode"; approvalMode: ApprovalMode }>
   | Readonly<{ kind: "prompt"; prompt: PromptDraft }>;
 
-/** Whether `latest` says what `over` says with that change made. */
+/**
+ * Whether `latest` says what `over` says with that change made. Whatever is
+ * saved for the prompt is on the present default.
+ */
 const isMadeBy = (
   latest: BotSettingsView,
   over: BotSettingsView,
@@ -82,8 +85,9 @@ const isMadeBy = (
 ) =>
   latest.approvalMode ===
     (change.kind === "mode" ? change.approvalMode : over.approvalMode) &&
-  promptOf(latest) ===
-    (change.kind === "prompt" ? change.prompt : promptOf(over));
+  (change.kind === "prompt"
+    ? promptOf(latest) === change.prompt && !latest.defaultUpdated
+    : promptOf(latest) === promptOf(over));
 
 function failureText(failure: Failure, unanswered: boolean): string {
   switch (failure.kind) {
@@ -106,6 +110,9 @@ function refusalOf(prompt: PromptDraft): string | null {
     : null;
 }
 
+/** What the form waits for: a save, or only a read. */
+type Waiting = "saving" | "reading" | null;
+
 /** The settings are being read before they are shown, or could not be. */
 type Unread = "reading" | Readonly<{ error: unknown }>;
 
@@ -126,9 +133,9 @@ export function BotSettingsStep({
   const [unread, setUnread] = useState<Unread | null>(
     bot.settingsInDoubt ? "reading" : null,
   );
-  const [pending, setPending] = useState(false);
+  const [waiting, setWaiting] = useState<Waiting>(null);
   const kept = useFocusKept<HTMLFormElement & HTMLDivElement>(
-    pending || unread === "reading",
+    waiting !== null || unread === "reading",
   );
 
   const read = async () => {
@@ -148,10 +155,10 @@ export function BotSettingsStep({
   return unread === null ? (
     <SettingsForm
       bot={bot}
-      pending={pending}
-      onPending={(waits) => {
-        setPending(waits);
-        onBusy(waits);
+      waiting={waiting}
+      onWaiting={(next) => {
+        setWaiting(next);
+        onBusy(next !== null);
       }}
       onClose={onClose}
       ref={kept}
@@ -182,14 +189,14 @@ export function BotSettingsStep({
  */
 function SettingsForm({
   bot,
-  pending,
-  onPending,
+  waiting,
+  onWaiting,
   onClose,
   ref,
 }: Readonly<{
   bot: Bot;
-  pending: boolean;
-  onPending: (pending: boolean) => void;
+  waiting: Waiting;
+  onWaiting: (waiting: Waiting) => void;
   onClose: () => void;
   ref: Ref<HTMLFormElement>;
 }>) {
@@ -205,28 +212,27 @@ function SettingsForm({
   const [failure, setFailure] = useState<Failure | null>(null);
   /** Sent, and neither its answer nor the settings since could be read. */
   const [unanswered, setUnanswered] = useState<Change | null>(null);
-  /** What is waited for is only a read. */
-  const [rereading, setRereading] = useState(false);
   const inFlight = useRef(false);
   const modeName = useId();
   const promptId = useId();
   const promptLimitId = `${promptId}-limit`;
   const promptErrorId = `${promptId}-error`;
 
+  const pending = waiting !== null;
   const refusal = refusalOf(prompt);
   const changed =
     mode !== settings.approvalMode ||
     prompt !== promptOf(settings) ||
     unanswered !== null;
 
-  const run = async (act: () => Promise<void>) => {
+  const run = async (waits: NonNullable<Waiting>, act: () => Promise<void>) => {
     if (inFlight.current) return;
     inFlight.current = true;
-    onPending(true);
+    onWaiting(waits);
     setFailure(null);
     await act();
     inFlight.current = false;
-    onPending(false);
+    onWaiting(null);
   };
 
   const take = (latest: BotSettingsView) => {
@@ -338,15 +344,15 @@ function SettingsForm({
     if (failure.kind === "elsewhereUnread") {
       return {
         label: "再読み込み",
-        onRetry: () => {
-          setRereading(true);
-          void run(reread).then(() => setRereading(false));
-        },
+        onRetry: () => void run("reading", reread),
       };
     }
     const { keepsPrompt } = failure;
     return refusal === null && (changed || keepsPrompt)
-      ? { label: "再試行", onRetry: () => void run(() => save(keepsPrompt)) }
+      ? {
+          label: "再試行",
+          onRetry: () => void run("saving", () => save(keepsPrompt)),
+        }
       : undefined;
   };
 
@@ -363,7 +369,7 @@ function SettingsForm({
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           const keepsPrompt = failure?.kind === "save" && failure.keepsPrompt;
-          if (refusal === null) void run(() => save(keepsPrompt));
+          if (refusal === null) void run("saving", () => save(keepsPrompt));
         }}
       >
         <section aria-labelledby={modeName}>
@@ -441,7 +447,7 @@ function SettingsForm({
                 <Button
                   variant="secondary"
                   disabled={pending || prompt === null || refusal !== null}
-                  onClick={() => void run(() => save(true))}
+                  onClick={() => void run("saving", () => save(true))}
                 >
                   自分の文のまま保存
                 </Button>
@@ -499,7 +505,7 @@ function SettingsForm({
             <FieldError id={promptErrorId}>{refusal}</FieldError>
           )}
         </section>
-        {rereading ? <LoadingRow label={READING} /> : null}
+        {waiting === "reading" ? <LoadingRow label={READING} /> : null}
         {failure === null ? null : (
           <InlineAlert retry={retryOf(failure)}>
             {failureText(failure, unanswered !== null)}
@@ -520,9 +526,9 @@ function SettingsForm({
             variant="primary"
             type="submit"
             disabled={pending || refusal !== null || !changed}
-            busy={pending}
+            busy={waiting === "saving"}
           >
-            {pending && !rereading ? "保存しています…" : "保存する"}
+            {waiting === "saving" ? "保存しています…" : "保存する"}
           </Button>
         </div>
       </form>
