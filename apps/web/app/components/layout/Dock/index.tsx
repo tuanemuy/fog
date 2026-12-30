@@ -8,6 +8,7 @@ export type DockProps = Readonly<{ pathname: string; onWrite: () => void }>;
 
 const ITEM_CLASS =
   "flex h-dock-item-h w-dock-item-w cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-surface";
+const IDLE_CLASS = "text-dock-idle hover:text-surface";
 
 function Tab({ tab, current }: Readonly<{ tab: DockTab; current: boolean }>) {
   return (
@@ -15,7 +16,7 @@ function Tab({ tab, current }: Readonly<{ tab: DockTab; current: boolean }>) {
       to={tab.to}
       aria-label={tab.label}
       aria-current={current ? "page" : undefined}
-      className={`${ITEM_CLASS} ${current ? "text-surface" : "text-dock-idle hover:text-surface"}`}
+      className={`${ITEM_CLASS} ${current ? "text-surface" : IDLE_CLASS}`}
     >
       <Icon name={tab.icon} size="dock" />
     </Link>
@@ -25,7 +26,7 @@ function Tab({ tab, current }: Readonly<{ tab: DockTab; current: boolean }>) {
 /**
  * The narrow screen's navigation: a dark pill at the foot of the screen with
  * the tabs as icons and, in the middle, 「メモを書く」, which opens the memo
- * editor over whichever tab is on.
+ * editor over whichever tab is on and is never the current one itself.
  */
 export function Dock({ pathname, onWrite }: DockProps) {
   return (
@@ -39,7 +40,7 @@ export function Dock({ pathname, onWrite }: DockProps) {
       <button
         type="button"
         aria-label="メモを書く"
-        className={`${ITEM_CLASS} text-surface hover:text-dock-idle`}
+        className={`${ITEM_CLASS} ${IDLE_CLASS}`}
         onClick={onWrite}
       >
         <Icon name="plus" size="dock" />

@@ -117,6 +117,14 @@ describe("MemoEntry", () => {
     ).toBe(false);
   });
 
+  it("writes the time in the grey of supplementary text", async () => {
+    await draw({ memo: memo("body", new Date("2026-01-01T14:05:00Z")) });
+    const look = screen.getByText("23:05").closest("p")?.classList;
+    expect(look?.contains("text-meta")).toBe(true);
+    expect(look?.contains("text-muted")).toBe(true);
+    expect(look?.contains("font-semibold")).toBe(false);
+  });
+
   it("reads the same whether the memo was ever edited or not", async () => {
     const written = memo("body", new Date("2026-01-01T14:05:00Z"));
     const text = (container: HTMLElement) =>
@@ -246,6 +254,19 @@ describe("MemoEntry edit", () => {
     fireEvent.change(textarea, { target: { value: " \n　" } });
     expect(save().disabled).toBe(true);
     expect(mocks.editMemoFn).not.toHaveBeenCalled();
+  });
+
+  it("writes the placeholder of an emptied body in the grey of every other field", async () => {
+    await draw({ memo: item });
+    const { textarea } = startEditing();
+    fireEvent.change(textarea, { target: { value: "" } });
+    expect(textarea.value).toBe("");
+    expect(textarea.placeholder).toBe("メモを入力");
+    expect(
+      textarea.className
+        .split(" ")
+        .filter((name) => name.startsWith("placeholder:")),
+    ).toEqual(["placeholder:text-muted"]);
   });
 
   it("saves with the version it started from, reports the memo, closes and says so", async () => {
