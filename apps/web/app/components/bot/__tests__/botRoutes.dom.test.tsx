@@ -104,6 +104,13 @@ const awaitingWrite = () =>
     botMessage(2, "", [WRITE("awaitingApproval")]),
   );
 
+const memoGone = () =>
+  new AppServerError({
+    kind: "notFound",
+    code: "ATTACHED_MEMO_NOT_FOUND",
+    message: "gone",
+  } as never);
+
 /** Opens the timeline and then a conversation, so that the router holds the first. */
 const openFromTimeline = async () => {
   const router = await open("/");
@@ -111,6 +118,36 @@ const openFromTimeline = async () => {
   await go(router, "/bot/c1");
   return router;
 };
+
+it("the bot does nothing more once the user has moved to a screen that still loads", async () => {
+  hold(
+    userMessage(1, "書いて"),
+    botMessage(2, "", [WRITE("requested"), WRITE("requested")]),
+  );
+  const router = await open("/bot/c1");
+  await browserRead();
+  const answer = backend.hold("executeToolCall");
+  press("続ける");
+  await waitFor(() =>
+    expect(backend.inputsOf("executeToolCall")).toHaveLength(1),
+  );
+  const conversation = button("停止");
+  const release = holdFeed("Trash");
+  act(() => void router.navigate({ to: "/trash" }));
+  // The conversation is still there, behind what says that the next one loads.
+  await waitFor(() =>
+    expect(
+      conversation.isConnected && conversation.closest("[style*=none]"),
+    ).toBeTruthy(),
+  );
+  answer();
+  await browserRead();
+  await browserRead();
+  expect(backend.inputsOf("executeToolCall")).toHaveLength(1);
+  expect(backend.providers.replyTurns).toHaveLength(0);
+  release();
+  expect(await screen.findByText("Trash 2")).toBeDefined();
+});
 
 describe("the screens the router holds", () => {
   it("are loaded anew once the bot has written to fog", async () => {
@@ -536,6 +573,26 @@ describe("what is loaded again is taken", () => {
     );
   });
 
+  it("in a conversation, once it is answered whether to save an edit", async () => {
+    hold(
+      userMessage(1, "書いて"),
+      botMessage(2, "書きました", [
+        { tool: "post_memo", state: completedWith("{}") },
+      ]),
+    );
+    const router = await open("/bot/c1");
+    await browserRead();
+    press("このメッセージを編集");
+    write("やっぱり");
+    press("編集を保存して送信");
+    const dialog = await screen.findByRole("dialog");
+    addElsewhere();
+    await reload(router);
+    expect(screen.queryByText("別の画面の返事")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+    expect(await screen.findByText("別の画面の返事")).toBeDefined();
+  });
+
   it("in a conversation, before an earlier message is edited, asking about what is written since", async () => {
     const conversation = hold(
       userMessage(1, "最初"),
@@ -615,14 +672,7 @@ describe("what is loaded again is taken", () => {
     const router = await open("/bot/new?memo=m1");
     await browserRead();
     write("整理して");
-    backend.fail(
-      "startConversation",
-      new AppServerError({
-        kind: "notFound",
-        code: "ATTACHED_MEMO_NOT_FOUND",
-        message: "gone",
-      } as never),
-    );
+    backend.fail("startConversation", memoGone());
     press("送信");
     await screen.findByText("メモが見つかりません");
     attachment.memo = { ...attachment.memo };
@@ -630,6 +680,24 @@ describe("what is loaded again is taken", () => {
     expect(screen.getByText("メモの本文")).toBeDefined();
     expect(screen.queryByText("メモが見つかりません")).toBeNull();
     expect(composer().value).toBe("整理して");
+  });
+
+  it("on /bot/new, the memo, which was gone by the answer to the words", async () => {
+    attachment.memo = {
+      id: "m1",
+      body: "メモの本文",
+      postedAt: new Date("2026-06-18T01:24:00.000Z"),
+    };
+    const router = await open("/bot/new?memo=m1");
+    await browserRead();
+    write("整理して");
+    const answer = backend.hold("startConversation");
+    backend.fail("startConversation", memoGone());
+    press("送信");
+    attachment.memo = { ...attachment.memo };
+    await reload(router);
+    answer();
+    expect(await screen.findByText("メモが見つかりません")).toBeDefined();
   });
 
   it("on /bot/new, and still tells which conversations there were before the words went out", async () => {

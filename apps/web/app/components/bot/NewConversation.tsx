@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
@@ -42,6 +42,10 @@ export function NewConversation({
   const server = useConversationStartServer();
   const bot = useBot({ loaded, messages: [] });
   const overlays = useBotOverlays(bot, { leaveLabel: "新しい会話に戻る" });
+  const latestAttached = useRef(attached);
+  useLayoutEffect(() => {
+    latestAttached.current = attached;
+  });
   /** The attachment as it was loaded when sending found its memo gone. */
   const [missedIn, setMissedIn] = useState<Attachment | null>(null);
   const [detached, setDetached] = useState(false);
@@ -83,7 +87,7 @@ export function NewConversation({
       case "found":
         break;
       case "memoMissing":
-        setMissedIn(attached);
+        setMissedIn(latestAttached.current);
         setSending(false);
         return;
       case "failed":

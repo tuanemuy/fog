@@ -1133,6 +1133,38 @@ describe("editing and making again", () => {
     expect(await screen.session.leavesWritesAfter("m9")).toBe(false);
   });
 
+  it("finds nothing by a read that failed, also when the latest page holds it", async () => {
+    const { server, open } = setUp([...answered, userMessage(3, "次")]);
+    server.pageSize = 1;
+    const screen = open();
+    server.pageSize = 100;
+    server.fail("getConversation", { error: systemFailure() });
+    expect(await screen.session.leavesWritesAfter("m1")).toBeNull();
+    expect(screen.state().messages).toHaveLength(3);
+    expect(screen.state().halt?.kind).toBe("requestFailed");
+  });
+
+  it("finds nothing once it is stopped", async () => {
+    const { server, open } = setUp([
+      ...answered,
+      userMessage(3, "次"),
+      botMessage(4, "次の返事"),
+    ]);
+    server.pageSize = 1;
+    const screen = open();
+    const release = server.hold("getConversation");
+    const reading = screen.session.leavesWritesAfter("m1");
+    await screen.until(() => server.count("getConversation") === 1);
+    screen.session.stop();
+    release();
+    expect(await reading).toBeNull();
+    expect(server.count("getConversation")).toBe(1);
+    expect(screen.state()).toMatchObject({
+      activity: { kind: "idle" },
+      halt: null,
+    });
+  });
+
   it("does not tell of the writes when they could not be read", async () => {
     const { server, open } = setUp([...answered, userMessage(3, "次")]);
     server.pageSize = 1;

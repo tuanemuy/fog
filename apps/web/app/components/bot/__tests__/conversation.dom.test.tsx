@@ -919,6 +919,141 @@ describe("changing what was said", () => {
     ]);
   });
 
+  it("still says that an edit was not saved when its next try is given up", async () => {
+    await open(userMessage(1, "投稿して"), written);
+    press("このメッセージを編集");
+    write("やっぱり");
+    backend.fail("editUserMessage", systemFailure());
+    press("編集を保存して送信");
+    await inDialog("保存");
+    await screen.findByText("編集内容を保存できませんでした。");
+    press("再試行");
+    await inDialog("キャンセル");
+    expect(screen.getByText("編集内容を保存できませんでした。")).toBeDefined();
+    expect(button("再試行").disabled).toBe(false);
+  });
+
+  it("still says that a message was not saved when a new reply is given up", async () => {
+    await open(
+      userMessage(1, "投稿して"),
+      written,
+      botMessage(3, "投稿しました"),
+    );
+    backend.fail("appendUserMessage", systemFailure());
+    write("大事な話");
+    press("送信");
+    await screen.findByText("メッセージを保存できませんでした。");
+    press("この返事を再生成");
+    await inDialog("キャンセル");
+    expect(
+      screen.getByText("メッセージを保存できませんでした。"),
+    ).toBeDefined();
+    expect(button("再送信").disabled).toBe(false);
+  });
+
+  it("says that it could not read back, in place of what failed before", async () => {
+    const server = hold(
+      userMessage(1, "投稿して"),
+      written,
+      botMessage(3, "投稿しました"),
+    );
+    server.pageSize = 1;
+    await open();
+    backend.fail("appendUserMessage", systemFailure());
+    write("大事な話");
+    press("送信");
+    await screen.findByText("メッセージを保存できませんでした。");
+    backend.fail("getConversation", systemFailure());
+    press("この返事を再生成");
+    expect(
+      await screen.findByText("会話を読み込めませんでした。"),
+    ).toBeDefined();
+    expect(screen.queryByText("メッセージを保存できませんでした。")).toBeNull();
+  });
+
+  it("says that an edit was not saved when it cannot read back to it", async () => {
+    const server = hold(
+      userMessage(1, "投稿して"),
+      written,
+      botMessage(3, "投稿しました"),
+    );
+    await open();
+    press("このメッセージを編集");
+    write("やっぱり");
+    server.pageSize = 1;
+    server.changeElsewhere(() => {});
+    backend.fail("renameConversation", systemFailure());
+    await chooseFromMenu("会話の名前を変更");
+    fireEvent.change(await screen.findByRole("textbox", { name: "会話名" }), {
+      target: { value: "散歩" },
+    });
+    await inDialog("保存");
+    await waitFor(() => expect(screen.queryAllByText("投稿して")).toEqual([]));
+    await inDialog("閉じる");
+    backend.fail("getConversation", systemFailure());
+    press("編集を保存して送信");
+    expect(
+      await screen.findByText("編集内容を保存できませんでした。"),
+    ).toBeDefined();
+    expect(button("再試行").disabled).toBe(false);
+  });
+
+  it.each([
+    [
+      "編集を保存しますか？",
+      "編集を保存して送信",
+      "会話の名前を変更",
+      "会話名",
+    ],
+    [
+      "返事を再生成しますか？",
+      "この返事を再生成",
+      "API キーを管理",
+      "API キー",
+    ],
+  ])(
+    "asks %s only after what was opened while it read back",
+    async (title, name, opened, label) => {
+      const server = hold(
+        userMessage(1, "投稿して"),
+        written,
+        botMessage(3, "投稿しました"),
+      );
+      await open();
+      const editing = name === "編集を保存して送信";
+      if (editing) {
+        press("このメッセージを編集");
+        write("やっぱり");
+      }
+      server.pageSize = 1;
+      server.changeElsewhere(() => {});
+      backend.fail("renameConversation", systemFailure());
+      // The failed name shows the latest page alone.
+      await chooseFromMenu("会話の名前を変更");
+      fireEvent.change(await screen.findByRole("textbox", { name: "会話名" }), {
+        target: { value: "散歩" },
+      });
+      await inDialog("保存");
+      await waitFor(() =>
+        expect(screen.queryAllByText("投稿して")).toEqual([]),
+      );
+      await inDialog("閉じる");
+
+      const answer = backend.hold("getConversation");
+      press(name);
+      await chooseFromMenu(opened);
+      const field = await screen.findByLabelText<HTMLInputElement>(label);
+      fireEvent.change(field, { target: { value: "書きかけ" } });
+      answer();
+      await browserRead();
+      await browserRead();
+      expect(field.isConnected && field.value).toBe("書きかけ");
+      expect(screen.queryByText(title)).toBeNull();
+      await inDialog("閉じる");
+      expect(await screen.findByText(title)).toBeDefined();
+    },
+  );
+
   it("makes a reply again, asking first only when writes stay behind", async () => {
     await open(...TALK);
     press("この返事を再生成");
@@ -940,6 +1075,7 @@ describe("changing what was said", () => {
     press("この返事を再生成");
     await inDialog("再生成");
     expect(await screen.findByText("返事")).toBeDefined();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(backend.inputsOf("rewindConversation")).toHaveLength(1);
   });
 });

@@ -251,7 +251,7 @@ export class ConversationSession {
     return from && holdsCompletedWrite(from);
   }
 
-  /** The reply a bot message belongs to; `null` when it could not be read. */
+  /** The reply a bot message belongs to; `null` when it was not read. */
   async findReply(messageId: string): Promise<FoundReply | null> {
     const from = await this.#readFrom((messages) => {
       const end = messages.findIndex(
@@ -271,8 +271,8 @@ export class ConversationSession {
 
   /**
    * The messages from where `startIn` finds it on, read back to there; none
-   * when it is nowhere, and `null` when that could not be read. A reload waits
-   * on: what is found is what the user is asked about.
+   * when it is nowhere, and `null` when that could not be read or was stopped.
+   * A reload waits on: what is found is what the user is asked about.
    */
   async #readFrom(
     startIn: (messages: readonly MessageView[]) => number,
@@ -280,14 +280,16 @@ export class ConversationSession {
     const operation = this.#begin();
     if (operation === null) return null;
     const start = () => startIn(this.#state.messages);
+    const { stop } = operation;
     const read = await this.#guard(operation, () =>
-      this.#loadBackUntil(() => start() !== -1),
+      this.#loadBackUntil(() => stop.aborted || start() !== -1),
     );
     if (operation.screen.aborted) return null;
     this.#update({ activity: { kind: "idle" } });
-    if (start() !== -1) return this.#state.messages.slice(start());
+    const known = read && !stop.aborted;
+    if (known && start() !== -1) return this.#state.messages.slice(start());
     this.#settleReload();
-    return read ? [] : null;
+    return known ? [] : null;
   }
 
   async regenerate({ firstMessageId, firstSeq }: FoundReply): Promise<void> {

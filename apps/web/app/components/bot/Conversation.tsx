@@ -61,11 +61,14 @@ import { useBotOverlays } from "./useBotOverlays";
 import { useConversationServer } from "./useConversationServer";
 import { useStickToBottom } from "./useStickToBottom";
 
-type Asking =
+type Opened =
   | Readonly<{ kind: "rename" | "delete" | "summary" }>
-  | Readonly<{ kind: "edit" }>
-  | Readonly<{ kind: "regenerate"; reply: FoundReply }>
   | Readonly<{ kind: "approval"; toolCallId: string; sheet: ApprovalSheet }>;
+
+/** Asked once the conversation is read back, over what is opened by then. */
+type Question =
+  | Readonly<{ kind: "edit" }>
+  | Readonly<{ kind: "regenerate"; reply: FoundReply }>;
 
 /**
  * P-15's conversation at `/bot/:id`. Mount it once per conversation: from
@@ -117,7 +120,9 @@ export function Conversation({
     session.getState,
     session.getState,
   );
-  useEffect(() => session.enter(), [session]);
+  // React hides a screen that waits for the next one, and then undoes only
+  // the layout effects.
+  useLayoutEffect(() => session.enter(), [session]);
 
   const { messages, activity, halt, conversation } = state;
   const last = messages.at(-1);
@@ -142,16 +147,19 @@ export function Conversation({
         )
       : [];
   const first = waiting[0];
-  const [asked, setAsking] = useState<Asking | null>(null);
-  // What was asked of a call goes with it.
-  const asking =
-    asked?.kind === "approval" && asked.toolCallId !== first?.toolCallId
+  const [lastOpened, setOpened] = useState<Opened | null>(null);
+  // What was opened over a call goes with it.
+  const opened =
+    lastOpened?.kind === "approval" &&
+    lastOpened.toolCallId !== first?.toolCallId
       ? null
-      : asked;
+      : lastOpened;
+  const [question, setQuestion] = useState<Question | null>(null);
+  const asking = opened === null && overlays.sheet === null ? question : null;
   // A question is answered about the conversation it was asked of.
   useEffect(() => {
-    if (asking === null) session.takeReload(page);
-  }, [asking, page, session]);
+    if (opened === null && question === null) session.takeReload(page);
+  }, [opened, question, page, session]);
   const [older, setOlder] = useState<"idle" | "loading" | "failed">("idle");
   const composer = useRef<HTMLTextAreaElement>(null);
   const region = useFocusKept<HTMLDivElement>(!idle);
@@ -159,9 +167,19 @@ export function Conversation({
 
   /** What the session holds from here on is no longer about the text written. */
   const begin = (next: SessionAct) => {
-    setAsking(null);
+    setQuestion(null);
     setAct(next);
     setUnsaved(false);
+  };
+  /** Reads back to what a question is about; only its failure is told in place of an earlier one. */
+  const readBack = async <T,>(act: SessionAct, read: () => Promise<T>) => {
+    const { halt: told } = session.getState();
+    const found = await read();
+    if (session.getState().halt !== told) {
+      setAct(act);
+      setUnsaved(act === "edit");
+    }
+    return found;
   };
   const resume = () => {
     begin("resume");
@@ -200,16 +218,14 @@ export function Conversation({
   };
   const submitEdit = async () => {
     if (editing === null) return;
-    begin("edit");
     setSaving(true);
-    const leavesWrites = await session.leavesWritesAfter(
-      editing.message.messageId,
+    const leavesWrites = await readBack("edit", () =>
+      session.leavesWritesAfter(editing.message.messageId),
     );
     setSaving(false);
-    if (leavesWrites === null) {
-      setUnsaved(true);
-    } else if (leavesWrites) {
-      setAsking({ kind: "edit" });
+    if (leavesWrites === null) return;
+    if (leavesWrites) {
+      setQuestion({ kind: "edit" });
     } else {
       void submit("edit");
     }
@@ -221,17 +237,17 @@ export function Conversation({
     void session.regenerate(reply);
   };
   const askToRegenerate = async (messageId: string) => {
-    begin("read");
-    const reply = await session.findReply(messageId);
+    const reply = await readBack("read", () => session.findReply(messageId));
     if (reply === null) return;
     if (reply.leavesWrites) {
-      setAsking({ kind: "regenerate", reply });
+      setQuestion({ kind: "regenerate", reply });
     } else {
       regenerate(reply);
     }
   };
 
   const compact = () => {
+    setOpened(null);
     begin("compact");
     void session.compact();
   };
@@ -283,7 +299,10 @@ export function Conversation({
   const composes = canAct && (editing !== null || last?.role !== "user");
   const canSubmit = composes && isSendable(editing?.text ?? draft);
   const unsavedAlert =
-    unsaved && halt?.kind === "requestFailed" && !state.reloadFailed ? (
+    unsaved &&
+    !saving &&
+    halt?.kind === "requestFailed" &&
+    !state.reloadFailed ? (
       <InlineAlert
         retry={
           canSubmit
@@ -314,13 +333,13 @@ export function Conversation({
               <ActionMenu label="会話の操作" placement="round">
                 <ActionMenuItem
                   icon="edit"
-                  onSelect={() => setAsking({ kind: "rename" })}
+                  onSelect={() => setOpened({ kind: "rename" })}
                 >
                   会話の名前を変更
                 </ActionMenuItem>
                 <ActionMenuItem
                   icon="history"
-                  onSelect={() => setAsking({ kind: "summary" })}
+                  onSelect={() => setOpened({ kind: "summary" })}
                 >
                   会話を要約する
                 </ActionMenuItem>
@@ -339,7 +358,7 @@ export function Conversation({
                 <ActionMenuItem
                   icon="delete"
                   tone="danger"
-                  onSelect={() => setAsking({ kind: "delete" })}
+                  onSelect={() => setOpened({ kind: "delete" })}
                 >
                   会話を削除
                 </ActionMenuItem>
@@ -389,9 +408,9 @@ export function Conversation({
                 first === undefined || !idle ? null : (
                   <ApprovalCard
                     call={first}
-                    open={asking?.kind === "approval" ? asking.sheet : null}
+                    open={opened?.kind === "approval" ? opened.sheet : null}
                     onOpen={(sheet) =>
-                      setAsking(
+                      setOpened(
                         sheet && {
                           kind: "approval",
                           toolCallId: first.toolCallId,
@@ -525,15 +544,15 @@ export function Conversation({
           </div>
         </>
       )}
-      {asking?.kind === "rename" ? (
+      {opened?.kind === "rename" ? (
         <RenameSheet
           name={conversationName(conversation)}
           onRename={(title) => session.rename(title)}
-          onClose={() => setAsking(null)}
+          onClose={() => setOpened(null)}
         />
       ) : null}
-      {asking?.kind === "summary" ? (
-        <SheetDialog title="会話の要約" onClose={() => setAsking(null)}>
+      {opened?.kind === "summary" ? (
+        <SheetDialog title="会話の要約" onClose={() => setOpened(null)}>
           <div className="flex flex-col gap-lg">
             <p className="text-body font-medium text-muted">
               {session.canCompact()
@@ -557,7 +576,7 @@ export function Conversation({
         confirmLabel="保存"
         pendingLabel="保存しています…"
         onConfirm={() => void submit("edit")}
-        onCancel={() => setAsking(null)}
+        onCancel={() => setQuestion(null)}
       />
       <ConfirmDialog
         open={asking?.kind === "regenerate"}
@@ -568,10 +587,10 @@ export function Conversation({
         onConfirm={() => {
           if (asking?.kind === "regenerate") regenerate(asking.reply);
         }}
-        onCancel={() => setAsking(null)}
+        onCancel={() => setQuestion(null)}
       />
       <ConfirmDialog
-        open={asking?.kind === "delete"}
+        open={opened?.kind === "delete"}
         title="会話を削除しますか？"
         description="ゴミ箱には移動しません。削除した会話は元に戻せません。"
         confirmLabel="削除する"
@@ -579,7 +598,7 @@ export function Conversation({
         pending={deleting}
         onConfirm={() => void deleteIt()}
         onCancel={() => {
-          setAsking(null);
+          setOpened(null);
           setDeleteError(null);
         }}
       >
