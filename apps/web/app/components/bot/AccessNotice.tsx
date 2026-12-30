@@ -22,6 +22,7 @@ export function AccessNotice({
   overlays,
   notStarted,
   asksForModel = true,
+  waiting = false,
 }: Readonly<{
   bot: Bot;
   overlays: Pick<BotOverlays, "openModels" | "openKeys" | "startOnboarding">;
@@ -29,6 +30,8 @@ export function AccessNotice({
   notStarted: Readonly<{ title: string; text: string; action: string }>;
   /** A list needs no model. */
   asksForModel?: boolean;
+  /** Operations wait for an answer, which needs a model as well. */
+  waiting?: boolean;
 }>) {
   switch (bot.access) {
     case "unknown":
@@ -71,7 +74,9 @@ export function AccessNotice({
             </Button>
           }
         >
-          {READ_ONLY_TEXT}
+          {waiting
+            ? "操作を許可または拒否するには、モデルを選んでください。"
+            : READ_ONLY_TEXT}
         </NoticeCard>
       ) : null;
   }
@@ -103,7 +108,7 @@ function EnableAgain({ bot }: Readonly<{ bot: Bot }>) {
             busy={pending}
             onClick={() => void enable()}
           >
-            <ArrowText>もう一度有効にする</ArrowText>
+            <ArrowText>有効にし直す</ArrowText>
           </Button>
         }
       >

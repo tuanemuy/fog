@@ -145,6 +145,10 @@
   --radius-control: 0.92rem;
   --radius-lg: 1rem;
   --radius-xl: 1.25rem;
+  /* A message field one line high is a pill; it keeps its corners as it grows. */
+  --radius-composer: 1.6875rem;
+  /* The corner of a message on the side of whoever said it. */
+  --radius-tail: 0.25rem;
   --radius-full: 9999px;
 
   /* 強調の線 — 位置を指定して開いたメモの下線 */
@@ -195,6 +199,12 @@
 
   /* 本文欄の高さ */
   --size-editor-body: 9.75rem;
+  /* Where a message field stops growing and scrolls. */
+  --size-composer: 12rem;
+  /* The longest a message of the user's own runs across. */
+  --size-bubble: 85%;
+  /* The model in use, beside the message field. */
+  --size-model: 13rem;
   --size-document-body: 12.5rem;
 
   /* Shadow — 読み込みの失敗のように、画面の代わりに立つカードだけが持つ */

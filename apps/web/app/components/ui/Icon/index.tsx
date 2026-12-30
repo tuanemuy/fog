@@ -118,6 +118,12 @@ const ICONS = {
       <path d="M6.9 3.83L12.27 9.2L6.9 14.57" strokeWidth="1.15" {...stroke} />
     ),
   },
+  "chevron-down": {
+    viewBox: "0 0 18.4 18.4",
+    body: (
+      <path d="M3.83 6.9L9.2 12.27L14.57 6.9" strokeWidth="1.15" {...stroke} />
+    ),
+  },
   // The larger, lighter glass at the head of a keyword field.
   keyword: {
     viewBox: "0 0 20.8 20.8",

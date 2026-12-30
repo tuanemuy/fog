@@ -38,6 +38,9 @@ export const STUB_PATHS = [
   "/documents/$documentId/history",
   "/search",
   "/trash",
+  "/bot",
+  "/bot/new",
+  "/bot/$conversationId",
 ] as const;
 
 export type StubPath = (typeof STUB_PATHS)[number];

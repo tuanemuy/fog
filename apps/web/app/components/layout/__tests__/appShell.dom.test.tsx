@@ -85,6 +85,7 @@ describe("AppShell: the sidebar", () => {
       "タイムライン",
       "トピック",
       "検索",
+      "bot",
       "ゴミ箱",
       "設定",
     ]);
@@ -111,6 +112,8 @@ describe("AppShell: the sidebar", () => {
     ["/topics/$topicId", "トピック"],
     ["/documents/$documentId", "トピック"],
     ["/search", "検索"],
+    ["/bot", "bot"],
+    ["/bot/$conversationId", "bot"],
     ["/trash", "ゴミ箱"],
     ["/settings", "設定"],
     ["/settings/login-methods", "設定"],
@@ -134,7 +137,7 @@ describe("AppShell: the sidebar", () => {
   it("stands without the account when it could not be read", async () => {
     await draw("x", { account: null });
     expect(screen.queryByRole("link", { name: /^アカウント/ })).toBeNull();
-    expect(within(mainNav()).getAllByRole("link")).toHaveLength(5);
+    expect(within(mainNav()).getAllByRole("link")).toHaveLength(6);
     expect(writeEntries()).toHaveLength(2);
   });
 });
@@ -143,6 +146,7 @@ describe("AppShell: the dock", () => {
   it.each([
     ["/", "タイムライン"],
     ["/topics", "トピック"],
+    ["/bot", "チャット"],
     ["/settings", "設定"],
   ] as const)("stands on the tab %s, marked", async (path, current) => {
     await draw("x", { path });
@@ -158,7 +162,7 @@ describe("AppShell: the dock", () => {
     ).toEqual([current]);
     expect(
       [...nav.children].map((item) => item.getAttribute("aria-label")),
-    ).toEqual(["タイムライン", "トピック", "メモを書く", "設定"]);
+    ).toEqual(["タイムライン", "トピック", "メモを書く", "チャット", "設定"]);
   });
 
   it.each([
@@ -167,6 +171,8 @@ describe("AppShell: the dock", () => {
     "/topics/$topicId",
     "/documents/$documentId/edit",
     "/settings/password",
+    "/bot/new",
+    "/bot/$conversationId",
   ] as const)("is not on %s", async (path) => {
     await draw("x", { path });
     expect(dock()).toBeNull();

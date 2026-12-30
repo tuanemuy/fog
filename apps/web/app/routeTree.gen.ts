@@ -20,6 +20,7 @@ import { Route as AppTrashRouteImport } from './routes/_app/trash'
 import { Route as AppTopicsRouteImport } from './routes/_app/topics'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
+import { Route as AppBotRouteImport } from './routes/_app/bot'
 import { Route as AppSearchIndexRouteImport } from './routes/_app/search.index'
 import { Route as AppTopicsTopicIdRouteImport } from './routes/_app/topics_.$topicId'
 import { Route as AppSettingsRetentionRouteImport } from './routes/_app/settings_.retention'
@@ -28,6 +29,8 @@ import { Route as AppSettingsLoginMethodsRouteImport } from './routes/_app/setti
 import { Route as AppSettingsExportRouteImport } from './routes/_app/settings_.export'
 import { Route as AppSettingsAiClientsRouteImport } from './routes/_app/settings_.ai-clients'
 import { Route as AppDocumentsDocumentIdRouteImport } from './routes/_app/documents_.$documentId'
+import { Route as AppBotNewRouteImport } from './routes/_app/bot_.new'
+import { Route as AppBotConversationIdRouteImport } from './routes/_app/bot_.$conversationId'
 import { Route as AuthAuthenticatedPasswordResetDoneRouteImport } from './routes/_auth/_authenticated/password-reset.done'
 import { Route as AuthAuthenticatedAiClientsAuthorizeRouteImport } from './routes/_auth/_authenticated/ai-clients.authorize'
 import { Route as AppMemosMemoIdHistoryRouteImport } from './routes/_app/memos_.$memoId.history'
@@ -87,6 +90,11 @@ const AppSearchRoute = AppSearchRouteImport.update({
   path: '/search',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBotRoute = AppBotRouteImport.update({
+  id: '/bot',
+  path: '/bot',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSearchIndexRoute = AppSearchIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -127,6 +135,16 @@ const AppDocumentsDocumentIdRoute = AppDocumentsDocumentIdRouteImport.update({
   path: '/documents/$documentId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBotNewRoute = AppBotNewRouteImport.update({
+  id: '/bot_/new',
+  path: '/bot/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBotConversationIdRoute = AppBotConversationIdRouteImport.update({
+  id: '/bot_/$conversationId',
+  path: '/bot/$conversationId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AuthAuthenticatedPasswordResetDoneRoute =
   AuthAuthenticatedPasswordResetDoneRouteImport.update({
     id: '/password-reset/done',
@@ -165,6 +183,7 @@ const AppTopicsTopicIdDocumentsNewRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/bot': typeof AppBotRoute
   '/search': typeof AppSearchRouteWithChildren
   '/settings': typeof AppSettingsRoute
   '/topics': typeof AppTopicsRoute
@@ -172,6 +191,8 @@ export interface FileRoutesByFullPath {
   '/login': typeof AuthLoginRoute
   '/password-reset': typeof AuthPasswordResetRoute
   '/signup': typeof AuthSignupRoute
+  '/bot/$conversationId': typeof AppBotConversationIdRoute
+  '/bot/new': typeof AppBotNewRoute
   '/documents/$documentId': typeof AppDocumentsDocumentIdRoute
   '/settings/ai-clients': typeof AppSettingsAiClientsRoute
   '/settings/export': typeof AppSettingsExportRoute
@@ -189,12 +210,15 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
+  '/bot': typeof AppBotRoute
   '/settings': typeof AppSettingsRoute
   '/topics': typeof AppTopicsRoute
   '/trash': typeof AppTrashRoute
   '/login': typeof AuthLoginRoute
   '/password-reset': typeof AuthPasswordResetRoute
   '/signup': typeof AuthSignupRoute
+  '/bot/$conversationId': typeof AppBotConversationIdRoute
+  '/bot/new': typeof AppBotNewRoute
   '/documents/$documentId': typeof AppDocumentsDocumentIdRoute
   '/settings/ai-clients': typeof AppSettingsAiClientsRoute
   '/settings/export': typeof AppSettingsExportRoute
@@ -214,6 +238,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
+  '/_app/bot': typeof AppBotRoute
   '/_app/search': typeof AppSearchRouteWithChildren
   '/_app/settings': typeof AppSettingsRoute
   '/_app/topics': typeof AppTopicsRoute
@@ -223,6 +248,8 @@ export interface FileRoutesById {
   '/_auth/password-reset': typeof AuthPasswordResetRoute
   '/_auth/signup': typeof AuthSignupRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/bot_/$conversationId': typeof AppBotConversationIdRoute
+  '/_app/bot_/new': typeof AppBotNewRoute
   '/_app/documents_/$documentId': typeof AppDocumentsDocumentIdRoute
   '/_app/settings_/ai-clients': typeof AppSettingsAiClientsRoute
   '/_app/settings_/export': typeof AppSettingsExportRoute
@@ -242,6 +269,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/bot'
     | '/search'
     | '/settings'
     | '/topics'
@@ -249,6 +277,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/password-reset'
     | '/signup'
+    | '/bot/$conversationId'
+    | '/bot/new'
     | '/documents/$documentId'
     | '/settings/ai-clients'
     | '/settings/export'
@@ -266,12 +296,15 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/bot'
     | '/settings'
     | '/topics'
     | '/trash'
     | '/login'
     | '/password-reset'
     | '/signup'
+    | '/bot/$conversationId'
+    | '/bot/new'
     | '/documents/$documentId'
     | '/settings/ai-clients'
     | '/settings/export'
@@ -290,6 +323,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/_auth'
+    | '/_app/bot'
     | '/_app/search'
     | '/_app/settings'
     | '/_app/topics'
@@ -299,6 +333,8 @@ export interface FileRouteTypes {
     | '/_auth/password-reset'
     | '/_auth/signup'
     | '/_app/'
+    | '/_app/bot_/$conversationId'
+    | '/_app/bot_/new'
     | '/_app/documents_/$documentId'
     | '/_app/settings_/ai-clients'
     | '/_app/settings_/export'
@@ -399,6 +435,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSearchRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/bot': {
+      id: '/_app/bot'
+      path: '/bot'
+      fullPath: '/bot'
+      preLoaderRoute: typeof AppBotRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/search/': {
       id: '/_app/search/'
       path: '/'
@@ -453,6 +496,20 @@ declare module '@tanstack/react-router' {
       path: '/documents/$documentId'
       fullPath: '/documents/$documentId'
       preLoaderRoute: typeof AppDocumentsDocumentIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/bot_/new': {
+      id: '/_app/bot_/new'
+      path: '/bot/new'
+      fullPath: '/bot/new'
+      preLoaderRoute: typeof AppBotNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/bot_/$conversationId': {
+      id: '/_app/bot_/$conversationId'
+      path: '/bot/$conversationId'
+      fullPath: '/bot/$conversationId'
+      preLoaderRoute: typeof AppBotConversationIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_auth/_authenticated/password-reset/done': {
@@ -513,11 +570,14 @@ const AppSearchRouteWithChildren = AppSearchRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppBotRoute: typeof AppBotRoute
   AppSearchRoute: typeof AppSearchRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRoute
   AppTopicsRoute: typeof AppTopicsRoute
   AppTrashRoute: typeof AppTrashRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppBotConversationIdRoute: typeof AppBotConversationIdRoute
+  AppBotNewRoute: typeof AppBotNewRoute
   AppDocumentsDocumentIdRoute: typeof AppDocumentsDocumentIdRoute
   AppSettingsAiClientsRoute: typeof AppSettingsAiClientsRoute
   AppSettingsExportRoute: typeof AppSettingsExportRoute
@@ -532,11 +592,14 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppBotRoute: AppBotRoute,
   AppSearchRoute: AppSearchRouteWithChildren,
   AppSettingsRoute: AppSettingsRoute,
   AppTopicsRoute: AppTopicsRoute,
   AppTrashRoute: AppTrashRoute,
   AppIndexRoute: AppIndexRoute,
+  AppBotConversationIdRoute: AppBotConversationIdRoute,
+  AppBotNewRoute: AppBotNewRoute,
   AppDocumentsDocumentIdRoute: AppDocumentsDocumentIdRoute,
   AppSettingsAiClientsRoute: AppSettingsAiClientsRoute,
   AppSettingsExportRoute: AppSettingsExportRoute,

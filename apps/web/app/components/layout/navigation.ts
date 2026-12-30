@@ -1,7 +1,7 @@
 import type { IconName } from "@/components/ui/Icon";
 
 export type NavItem = Readonly<{
-  to: "/" | "/topics" | "/search" | "/trash" | "/settings";
+  to: "/" | "/topics" | "/search" | "/bot" | "/trash" | "/settings";
   label: string;
   icon: IconName;
   match: (path: string) => boolean;
@@ -9,9 +9,7 @@ export type NavItem = Readonly<{
 
 /**
  * The destinations of the common layout (`spec/pages/index.md`), in the order
- * the sidebar lists them. Every entry is a real route; a screen that does not
- * exist yet (bot, P-15) is not listed, so the shell never links into a 404.
- * `match` decides which item marks the current place.
+ * the sidebar lists them. `match` decides which item marks the current place.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   {
@@ -34,6 +32,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     match: (path) => path === "/search",
   },
   {
+    to: "/bot",
+    label: "bot",
+    icon: "chat",
+    match: (path) => path === "/bot" || path.startsWith("/bot/"),
+  },
+  {
     to: "/trash",
     label: "ゴミ箱",
     icon: "delete",
@@ -48,15 +52,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
 ];
 
 export type DockTab = Readonly<{
-  to: "/" | "/topics" | "/settings";
+  to: "/" | "/topics" | "/bot" | "/settings";
   label: string;
   icon: IconName;
 }>;
 
 /**
  * The tabs of the narrow screen's dock, on each side of 「メモを書く」. The
- * dock is drawn on exactly these screens; チャット (P-15) joins them with its
- * route.
+ * dock is drawn on exactly these screens.
  */
 export const DOCK_TABS: Readonly<{
   before: readonly DockTab[];
@@ -66,7 +69,10 @@ export const DOCK_TABS: Readonly<{
     { to: "/", label: "タイムライン", icon: "home" },
     { to: "/topics", label: "トピック", icon: "grid-outline" },
   ],
-  after: [{ to: "/settings", label: "設定", icon: "settings" }],
+  after: [
+    { to: "/bot", label: "チャット", icon: "chat" },
+    { to: "/settings", label: "設定", icon: "settings" },
+  ],
 };
 
 export const isDockScreen = (path: string): boolean =>
@@ -76,6 +82,7 @@ const FORM_SCREENS: readonly RegExp[] = [
   /^\/topics\/[^/]+\/documents\/new\/?$/,
   /^\/documents\/[^/]+\/edit\/?$/,
   /^\/settings\/password\/?$/,
+  /^\/bot\/[^/]+\/?$/,
 ];
 
 /** A screen that is a form: leaving it throws away what is typed in it. */
