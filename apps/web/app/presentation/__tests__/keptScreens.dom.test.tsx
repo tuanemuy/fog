@@ -19,6 +19,7 @@ import {
 const { ScreenHeader } = await import("@/components/layout/PageHeader");
 const { MemoEntry } = await import("@/components/timeline/MemoEntry");
 const { useLoadId } = await import("@/components/ui/Loaded");
+const { useOpenMemo } = await import("@/components/timeline/MemoOpener");
 const { requireSessionBeforeLoad } = await import("@/presentation/authGuard");
 const { AppServerError } = await import("@/presentation/errorResponse");
 const { useOpenChanged } = await import("@/presentation/useOpenChanged");
@@ -488,6 +489,126 @@ describe("再試行 in the notice", () => {
     await noNotice();
     expect(asked).toBe(2);
   });
+});
+
+describe("a memo edited over another screen", () => {
+  const MEMO = {
+    id: "m1",
+    body: "もとの本文",
+    postedAt: new Date("2026-06-18T01:24:00Z"),
+    updatedAt: new Date("2026-06-18T01:24:00Z"),
+    latestRevisionNumber: 1,
+    version: 1,
+    sourceDocuments: [],
+  };
+  function Row() {
+    const openMemo = useOpenMemo();
+    return (
+      <button type="button" onClick={(e) => openMemo("m1", e.currentTarget)}>
+        メモの行
+      </button>
+    );
+  }
+  const editor = () => screen.queryByRole("dialog", { name: "メモを編集" });
+  const press = (name: string) =>
+    act(async () => {
+      fireEvent.click(
+        within(editor() as HTMLElement).getByRole("button", { name }),
+      );
+    });
+
+  const openEditor = async (path: string) => {
+    if (path === "/topics/t1") {
+      page = () => (
+        <>
+          <ScreenHeader title="題" />
+          <Row />
+        </>
+      );
+    }
+    const router = await open(path);
+    fireEvent.click(await screen.findByRole("button", { name: "メモの行" }));
+    return router;
+  };
+  const body = () => screen.findByRole("textbox", { name: "メモの本文" });
+
+  beforeEach(() => {
+    page = () => <Row />;
+    mocks.loadMemo = async () => ({ state: "found", memo: MEMO });
+    mocks.saveMemo = async () => ({
+      result: "saved",
+      memo: { ...MEMO, body: "書きかけ", version: 2 },
+      conflict: null,
+    });
+  });
+
+  it.each(["/search?q=朝", "/topics/t1", "/documents/d1", "/memos/m1/history"])(
+    "stays with what is written while %s cannot be reloaded, and says so once closed",
+    async (path) => {
+      const router = await openEditor(path);
+      write(await body());
+      const dialog = editor();
+      cut = "the promise";
+      mocks.loadShell = () => Promise.reject(lost());
+      await reload(router);
+      await notice();
+      expect(editor()).toBe(dialog);
+      expect(screen.getByDisplayValue("書きかけ")).toBeTruthy();
+      // The save goes through, and only the reload after it does not.
+      await press("保存");
+      await waitFor(() => expect(editor()).toBeNull());
+      expect(screen.getByText("メモを保存しました")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "メモの行" })).toBeTruthy();
+      await notice();
+      cut = null;
+      mocks.loadShell = async () => ({ account: null, today: "2026-06-18" });
+      await retry();
+      await noNotice();
+    },
+  );
+
+  it("tells its own failure to open in itself, and not above the screen", async () => {
+    mocks.loadMemo = () => Promise.reject(lost());
+    await openEditor("/topics/t1");
+    expect(
+      await within(editor() as HTMLElement).findByText(
+        /^メモを読み込めませんでした。/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    mocks.loadMemo = async () => ({ state: "found", memo: MEMO });
+    await press("再試行");
+    expect((await body()).textContent).toBe("もとの本文");
+    expect(loads).toBe(1);
+  });
+
+  it.each([
+    ["while it is written in", false],
+    ["while its save is on its way", true],
+  ])(
+    "closes %s when the reload finds that the session has ended",
+    async (_when, saving) => {
+      const router = await openEditor("/topics/t1");
+      write(await body());
+      const answer = deferred();
+      const save = mocks.saveMemo;
+      mocks.saveMemo = () => answer.promise.then(save);
+      if (saving) await press("保存");
+      mocks.checkSession = vi
+        .fn(async () => ({ authenticated: false }))
+        .mockResolvedValueOnce({ authenticated: true });
+      cut = "a part of the tree";
+      undrawn = failedOnServer;
+      await reload(router);
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/login"),
+      );
+      expect(editor()).toBeNull();
+      await act(async () => answer.resolve());
+      expect(router.state.location.pathname).toBe("/login");
+      expect(screen.queryByText("メモを保存しました")).toBeNull();
+    },
+  );
 });
 
 describe("what was done on the screen is laid over the loads before it", () => {

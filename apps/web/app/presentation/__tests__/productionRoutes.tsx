@@ -18,6 +18,9 @@ const server = vi.hoisted(() => {
     loadShell: (): Promise<unknown> => Promise.resolve(),
     /** What `/ai-clients/authorize` is asked to allow. */
     readRequest: (): Promise<unknown> => Promise.resolve(),
+    /** 「メモを編集」 over another screen: what it opens on, and its save. */
+    loadMemo: (): Promise<unknown> => Promise.resolve(),
+    saveMemo: (): Promise<unknown> => Promise.resolve(),
     answer: (_feed: Feed): Promise<unknown> => Promise.resolve(),
   };
 });
@@ -60,6 +63,12 @@ vi.mock("@/presentation/authState", () => ({
 
 vi.mock("@/components/layout/shellData", () => ({
   loadShellFn: () => server.loadShell(),
+}));
+
+vi.mock("@/components/timeline/actions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/timeline/actions")>()),
+  loadMemoToEditFn: () => server.loadMemo(),
+  editMemoFn: () => server.saveMemo(),
 }));
 
 vi.mock("@/components/aiClients/actions", async (importOriginal) => ({

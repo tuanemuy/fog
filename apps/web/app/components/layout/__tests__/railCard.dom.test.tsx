@@ -1,7 +1,7 @@
-import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
-import { RailCard, RailLink } from "@/components/layout/RailCard";
+import { RailButton, RailCard, RailLink } from "@/components/layout/RailCard";
 
 describe("RailCard", () => {
   it("is a navigation named by its title, one line per link", async () => {
@@ -29,5 +29,20 @@ describe("RailCard", () => {
       ["ゴミ箱", "/trash"],
     ]);
     expectInternalHrefsToResolve();
+  });
+
+  it("holds a button for what opens over the screen", () => {
+    const onClick = vi.fn();
+    render(
+      <RailCard title="元のメモ">
+        <RailButton onClick={onClick}>6月18日 10:24</RailButton>
+      </RailCard>,
+    );
+    const button = within(
+      screen.getByRole("navigation", { name: "元のメモ" }),
+    ).getByRole("button", { name: "6月18日 10:24" });
+    expect(button.getAttribute("type")).toBe("button");
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
