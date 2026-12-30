@@ -6,6 +6,7 @@ import { searchPageSchema } from "@/components/search/search";
 import { Deferred } from "@/components/ui/Deferred";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { markLoadFailed, unawaited } from "@/presentation/failedLoads";
+import { reloadStateOf } from "@/presentation/reloadState";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 import { validateInput } from "@/presentation/validator";
 
@@ -37,10 +38,14 @@ export const Route = createFileRoute("/_app/search/")({
 function SearchPage() {
   const load = Route.useLoaderData();
   const { Search, loadId } = load;
+  const reloading = Route.useMatch({
+    select: (match) => reloadStateOf(match).reloading === true,
+  });
   return (
     <SearchLoad
       keyword={screen.useSearch().q}
       loadId={loadId}
+      reloading={reloading}
       onFail={() => markLoadFailed(load)}
     >
       <Deferred promise={Search} />

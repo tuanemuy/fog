@@ -109,7 +109,7 @@ export function LoadedTopics({
 /**
  * P-06 around its list: the header, the sheets and the delete, and the one
  * record of what they changed. All of it stands outside the list's boundary,
- * because the list comes and goes with its loads — it waits, fails and is
+ * because the list comes and goes with its first load — it waits, fails and is
  * drawn anew by 再試行 — and neither a draft, a delete on its way nor a change
  * already made may go with it.
  *

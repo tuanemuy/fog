@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/layout/AppShell";
 import { TopicList } from "@/components/topics/TopicList";
 import { RoutePendingFallback } from "@/components/ui/RoutePendingFallback";
+import { withKeptScreens } from "@/presentation/keptScreens";
 import { Route } from "@/routes/_app/topics";
 import { deferred, TODAY, topic, topicView } from "./fixtures";
 
@@ -85,13 +86,15 @@ async function draw({
     path: "/settings",
     component: () => <p>別の画面</p>,
   });
-  const router = createRouter({
-    routeTree: root.addChildren([app.addChildren([topics, elsewhere])]),
-    history: createMemoryHistory({ initialEntries: ["/topics"] }),
-    defaultPendingComponent: RoutePendingFallback,
-    defaultPendingMs: 10,
-    defaultPendingMinMs: 10,
-  });
+  const router = withKeptScreens(
+    createRouter({
+      routeTree: root.addChildren([app.addChildren([topics, elsewhere])]),
+      history: createMemoryHistory({ initialEntries: ["/topics"] }),
+      defaultPendingComponent: RoutePendingFallback,
+      defaultPendingMs: 10,
+      defaultPendingMinMs: 10,
+    }),
+  );
   await act(async () => {
     render(<RouterProvider router={router} />);
   });
@@ -234,7 +237,8 @@ const rename = async (name: string) =>
   fireEvent.change(await screen.findByLabelText("トピック名"), {
     target: { value: name },
   });
-const failedLoad = () => screen.findByText("読み込めませんでした");
+const failedReload = () =>
+  screen.findByText(/^最新の内容を読み込めませんでした。/);
 
 async function createTopic(name: string) {
   fireEvent.click(createButtons()[0] as HTMLElement);
@@ -268,14 +272,18 @@ describe("/topics when a reload after a change fails", () => {
     await showsCards("幽霊B", "既存");
     at.fails();
     await deleteTopic("幽霊B");
-    await failedLoad();
+    await failedReload();
+    expect(cards()).toEqual(["既存"]);
     // A second failure goes the same way.
     const failures = at.loads();
     await press("再試行");
     await waitFor(() => expect(at.loads()).toBe(failures + 1));
+    await failedReload();
+    expect(cards()).toEqual(["既存"]);
     at.works();
     await press("再試行");
-    await showsCards("既存");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(cards()).toEqual(["既存"]);
   });
 
   it("shows every kind of change after a failure and 再試行", async () => {
@@ -292,10 +300,12 @@ describe("/topics when a reload after a change fails", () => {
     await showsCards("新しい", "直した", "消える");
     at.fails();
     await deleteTopic("消える");
-    await failedLoad();
+    await failedReload();
+    expect(cards()).toEqual(["新しい", "直した"]);
     at.works();
     await press("再試行");
-    await showsCards("新しい", "直した");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(cards()).toEqual(["新しい", "直した"]);
   });
 
   it("carries a delete on its way through the failure, and tells how it ended", async () => {
@@ -308,10 +318,12 @@ describe("/topics when a reload after a change fails", () => {
     await showsCards("既存");
     at.fails();
     await act(async () => router.invalidate());
-    await failedLoad();
+    await failedReload();
+    expect(cards()).toEqual(["既存"]);
     at.works();
-    await act(async () => trash.reject(new TypeError("Failed to fetch")));
     await press("再試行");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await act(async () => trash.reject(new TypeError("Failed to fetch")));
     // Refused, it is still there, with the failure under it.
     await showsCards("既存", "消える");
     expect(screen.getByRole("alert").textContent).toContain(
@@ -329,7 +341,8 @@ describe("/topics when a reload after a change fails", () => {
     await rename("直した");
     at.fails();
     await act(async () => router.invalidate());
-    await failedLoad();
+    await failedReload();
+    expect(cards()).toEqual(["直す"]);
     expect(screen.getByLabelText<HTMLInputElement>("トピック名").value).toBe(
       "直した",
     );
