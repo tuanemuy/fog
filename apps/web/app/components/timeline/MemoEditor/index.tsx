@@ -78,7 +78,7 @@ export function MemoEditor({
           disabled={pending}
           maxLength={10_000}
           placeholder="メモを入力"
-          className="w-full flex-1 resize-none bg-transparent font-base text-lead font-medium text-ink outline-none placeholder:text-ink field-sizing-content"
+          className="w-full flex-1 resize-none bg-transparent font-base text-lead font-medium text-ink outline-none placeholder:text-muted field-sizing-content"
         />
       </div>
       {notice}
