@@ -67,7 +67,7 @@ export function MemoEntry({
       aria-current={highlighted ? "true" : undefined}
     >
       <div className="flex min-h-line-sm items-center justify-between gap-md">
-        <p className="whitespace-pre text-label font-semibold tracking-latin">
+        <p className="whitespace-pre text-meta font-regular text-muted">
           <time dateTime={memo.postedAt.toISOString()}>
             {formatTime(memo.postedAt)}
           </time>

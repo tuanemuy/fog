@@ -117,6 +117,14 @@ describe("MemoEntry", () => {
     ).toBe(false);
   });
 
+  it("writes the time in the grey of supplementary text", async () => {
+    await draw({ memo: memo("body", new Date("2026-01-01T14:05:00Z")) });
+    const look = screen.getByText("23:05").closest("p")?.classList;
+    expect(look?.contains("text-meta")).toBe(true);
+    expect(look?.contains("text-muted")).toBe(true);
+    expect(look?.contains("font-semibold")).toBe(false);
+  });
+
   it("says 編集済み from the second revision on", async () => {
     const postedAt = new Date("2026-01-01T14:05:00Z");
     const once = await draw({ memo: memo("body", postedAt) });
