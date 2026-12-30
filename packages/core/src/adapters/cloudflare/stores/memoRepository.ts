@@ -173,19 +173,15 @@ type PivotRow = Readonly<{ posted_at: number; id: string }>;
  * from it. Exported so the plan test reads the statements the repository
  * runs (`__tests__/memoTimelinePlan.integration.test.ts`).
  */
-export function pivotStatement(
-  kind: "memo" | "before" | "after",
-  keyword: boolean,
-): string {
-  const keywordClause = keyword ? ` AND ${KEYWORD_CLAUSE}` : "";
+export function pivotStatement(kind: "memo" | "before" | "after"): string {
   switch (kind) {
     case "memo":
-      return `SELECT posted_at, id FROM memos WHERE id = ? AND status = 'active'${keywordClause}`;
+      return `SELECT posted_at, id FROM memos WHERE id = ? AND status = 'active'`;
     case "before":
-      return `SELECT posted_at, id FROM memos WHERE status = 'active' AND posted_at < ?${keywordClause}
+      return `SELECT posted_at, id FROM memos WHERE status = 'active' AND posted_at < ?
        ORDER BY posted_at DESC, id DESC LIMIT 1`;
     case "after":
-      return `SELECT posted_at, id FROM memos WHERE status = 'active' AND posted_at >= ?${keywordClause}
+      return `SELECT posted_at, id FROM memos WHERE status = 'active' AND posted_at >= ?
        ORDER BY posted_at ASC, id ASC LIMIT 1`;
   }
 }
@@ -230,39 +226,22 @@ export function timelinePageStatement(shape: {
 function resolvePivot(
   sql: SqlStorage,
   anchor: TimelineAnchor,
-  keyword: string | null,
 ): KeysetPosition | null {
-  const keywordBindings: SqlStorageValue[] =
-    keyword === null ? [] : [keywordLikePattern(keyword)];
   const toPivot = (row: PivotRow | undefined): KeysetPosition | null =>
     row ? { p: row.posted_at, i: row.id } : null;
   if (anchor.kind === "memo") {
     return toPivot(
-      sql
-        .exec<PivotRow>(
-          pivotStatement("memo", keyword !== null),
-          anchor.memoId,
-          ...keywordBindings,
-        )
-        .toArray()[0],
+      sql.exec<PivotRow>(pivotStatement("memo"), anchor.memoId).toArray()[0],
     );
   }
   const from = anchor.from.getTime();
   const toExclusive = anchor.toExclusive.getTime();
   const before = sql
-    .exec<PivotRow>(
-      pivotStatement("before", keyword !== null),
-      toExclusive,
-      ...keywordBindings,
-    )
+    .exec<PivotRow>(pivotStatement("before"), toExclusive)
     .toArray()[0];
   if (before && before.posted_at >= from) return toPivot(before);
   const after = sql
-    .exec<PivotRow>(
-      pivotStatement("after", keyword !== null),
-      toExclusive,
-      ...keywordBindings,
-    )
+    .exec<PivotRow>(pivotStatement("after"), toExclusive)
     .toArray()[0];
   if (!before) return toPivot(after);
   if (!after) return toPivot(before);
@@ -452,7 +431,7 @@ export function createMemoRepository(
     },
 
     findTimelineAround(anchor, query): TimelineWindow {
-      const pivot = resolvePivot(sql, anchor, query.keyword);
+      const pivot = resolvePivot(sql, anchor);
       if (pivot === null) {
         return {
           items: [],
@@ -470,7 +449,7 @@ export function createMemoRepository(
           cursor: null,
           direction: "older",
           limit: olderLimit,
-          keyword: query.keyword,
+          keyword: null,
         },
         pivot,
         "older",
@@ -481,7 +460,7 @@ export function createMemoRepository(
           cursor: null,
           direction: "newer",
           limit: newerLimit,
-          keyword: query.keyword,
+          keyword: null,
         },
         pivot,
         "newer",

@@ -21,7 +21,6 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
   useServerFn: (fn: unknown) => fn,
 }));
 
-// The rail's `actorLabel` is the timeline's, whose module builds the real server functions.
 vi.mock("@/components/timeline/actions", () => ({
   editMemoFn: vi.fn(),
   softDeleteMemoFn: vi.fn(),

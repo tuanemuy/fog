@@ -66,7 +66,7 @@
   --weight-medium: 500;
   --weight-semibold: 600;
 
-  /* 字間 — latin は時刻・太い文字・見出し・チップ、title は確認や結果の題。
+  /* 字間 — latin は太い文字・見出し・チップ、title は確認や結果の題。
      ほかの段は字間を持たない */
   --tracking-latin: -0.02em;
   --tracking-title: -0.03em;
@@ -147,8 +147,6 @@
   --radius-xl: 1.25rem;
   --radius-full: 9999px;
 
-  /* 強調の線 — 位置を指定して開いたメモの下線 */
-  --border-mark: 2px;
   /* フォーカスのある入力欄の内側の線 */
   --border-field: 1.5px;
 

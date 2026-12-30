@@ -331,6 +331,20 @@ export function snapshot(userId: string): Promise<unknown> {
   );
 }
 
+/** The refusals the use cases answer themselves; the others are the domain's. */
+const ERROR_OF: Readonly<Record<string, string>> = {
+  ATTACHED_MEMO_NOT_FOUND: "NotFoundError",
+  BOT_NOT_ENABLED: "ForbiddenError",
+  CONVERSATION_NOT_FOUND: "NotFoundError",
+  MESSAGE_NOT_FOUND: "NotFoundError",
+  NOT_A_USER_MESSAGE: "ValidationError",
+  NOT_AN_ASSISTANT_MESSAGE: "ValidationError",
+  OPTIMISTIC_LOCK_FAILURE: "ConflictError",
+  TARGET_CHANGED_WHILE_AWAITING: "ConflictError",
+  TOOL_CALL_NOT_AWAITING_APPROVAL: "ConflictError",
+  TOOL_CALL_NOT_FOUND: "NotFoundError",
+};
+
 /** Runs `attempt`, which fails with `code`, and holds that no row changed. */
 export async function expectRefused(
   userId: string,
@@ -338,7 +352,10 @@ export async function expectRefused(
   code: string,
 ): Promise<void> {
   const before = await snapshot(userId);
-  await expect(attempt()).rejects.toMatchObject({ code });
+  await expect(attempt()).rejects.toMatchObject({
+    code,
+    name: ERROR_OF[code] ?? "BusinessRuleError",
+  });
   expect(await snapshot(userId)).toEqual(before);
 }
 

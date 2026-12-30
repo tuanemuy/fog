@@ -122,6 +122,16 @@ describe("SettingsMenu", () => {
     expectInternalHrefsToResolve();
   });
 
+  it("sets what a setting is now as close to its name as the account's own caption", async () => {
+    await draw();
+    const gap = (caption: string) =>
+      [...screen.getByText(caption).classList].filter((name) =>
+        name.startsWith("mt-"),
+      );
+    expect(gap("個人アカウント")).toEqual(["mt-xs"]);
+    expect(gap("45日")).toEqual(gap("個人アカウント"));
+  });
+
   it("leaves the settings themselves to those screens: logout is the one control", async () => {
     await draw();
     expect(

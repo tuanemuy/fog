@@ -41,14 +41,13 @@ async function walkBothWays(
   container: RequestContainer,
   userId: string,
   window: TimelineWindowView,
-  keyword: string | null = null,
 ): Promise<string[]> {
   const seen = ids(window.items);
   let older = window.olderCursor;
   while (older !== null) {
     const page = await getTimeline({
       container,
-      input: { userId, cursor: older, direction: "older", limit: 2, keyword },
+      input: { userId, cursor: older, direction: "older", limit: 2 },
     });
     seen.push(...ids(page.items));
     older = page.nextCursor;
@@ -57,7 +56,7 @@ async function walkBothWays(
   while (newer !== null) {
     const page = await getTimeline({
       container,
-      input: { userId, cursor: newer, direction: "newer", limit: 2, keyword },
+      input: { userId, cursor: newer, direction: "newer", limit: 2 },
     });
     seen.unshift(...ids(page.items));
     newer = page.nextCursor;
@@ -66,7 +65,7 @@ async function walkBothWays(
 }
 
 function day(container: RequestContainer, userId: string, ymd: string) {
-  return (extra: { limit?: number; keyword?: string | null } = {}) =>
+  return (extra: { limit?: number } = {}) =>
     jumpToDate({
       container,
       input: {
@@ -101,6 +100,36 @@ describe("getTimeline keyword: a LIKE substring with the wildcards escaped", () 
     expect(await filtered("\\")).toEqual([backslash.id]);
     expect(await filtered("hello")).toEqual([upper.id, lower.id].sort());
     expect(await filtered("カタカナ")).toEqual([]);
+  });
+
+  it("keeps to the matches across pages, both ways", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const at = (body: string, hour: string) =>
+      postAt(container, userId, body, jst(`2026-07-22T${hour}:00:00`));
+    const first = await at("買い物 1", "09");
+    await at("散歩", "10");
+    const second = await at("買い物 2", "11");
+    await at("喫茶", "12");
+    const third = await at("買い物 3", "13");
+
+    const page = (cursor: string | null, direction: "older" | "newer") =>
+      getTimeline({
+        container,
+        input: { userId, keyword: "買い物", cursor, direction, limit: 1 },
+      });
+    const newest = await page(null, "older");
+    const middle = await page(newest.nextCursor, "older");
+    const oldest = await page(middle.nextCursor, "older");
+    expect([newest, middle, oldest].flatMap(({ items }) => ids(items))).toEqual(
+      [third.id, second.id, first.id],
+    );
+    expect(oldest.nextCursor).toBeNull();
+    // `middle.nextCursor` is the middle match: what is newer than it is the
+    // newest one, past the memo in between that does not match.
+    const back = await page(middle.nextCursor, "newer");
+    expect(ids(back.items)).toEqual([third.id]);
+    expect(back.nextCursor).toBeNull();
   });
 });
 
@@ -196,46 +225,10 @@ describe("jumpToDate: the window around a day", () => {
     expect(future.olderCursor).not.toBeNull();
   });
 
-  it("(f) answers an empty window for an empty account and for a keyword with no match", async () => {
+  it("(f) answers an empty window for an empty account", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
     expect(await day(container, userId, "2026-07-22")()).toEqual(EMPTY_WINDOW);
-
-    await seed(container, userId);
-    expect(
-      await day(container, userId, "2026-07-22")({ keyword: "nothing" }),
-    ).toEqual(EMPTY_WINDOW);
-  });
-
-  it("(g) keeps the keyword filter while jumping", async () => {
-    const container = createTestContainer();
-    const { userId } = await registerTestUser(container);
-    const { b } = await seed(container, userId);
-    const k1 = await postAt(
-      container,
-      userId,
-      "買い物 1",
-      jst("2026-07-21T09:00:00"),
-    );
-    const k2 = await postAt(
-      container,
-      userId,
-      "買い物 2",
-      jst("2026-07-26T09:00:00"),
-    );
-
-    // 07-22 has only B, which does not match: the nearest match decides.
-    const window = await day(
-      container,
-      userId,
-      "2026-07-22",
-    )({ limit: 1, keyword: "買い物" });
-    expect(ids(window.items)).toEqual([k1.id]);
-    expect(ids(window.items)).not.toContain(b.id);
-    expect(await walkBothWays(container, userId, window, "買い物")).toEqual([
-      k2.id,
-      k1.id,
-    ]);
   });
 
   it("(h) validates the day and the limit before reaching the Durable Object", async () => {
@@ -287,6 +280,10 @@ describe("showMemoInTimeline: the window around a memo", () => {
       b.id,
       a.id,
     ]);
+    // With neighbours on both sides, one is the memo itself: what an editor reads.
+    const [target, ...rest] = (await show(b.id, 1)).items;
+    expect(rest).toEqual([]);
+    expect(target).toMatchObject({ id: b.id, body: "B", version: b.version });
 
     const head = await show(c.id, 1);
     expect(ids(head.items)).toEqual([c.id]);

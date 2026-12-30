@@ -1,8 +1,9 @@
 "use client";
 
 import type { RelatedMemoView } from "@repo/core/application/knowledge/view";
-import { Link, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { useOpenMemo } from "@/components/timeline/MemoOpener";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToday } from "@/components/ui/Today";
 import { formatDateTime } from "@/presentation/time";
@@ -13,14 +14,15 @@ export const RELATED_MEMOS_ID = "related-memos";
 const HEADING_ID = `${RELATED_MEMOS_ID}-heading`;
 
 /**
- * The memos the topic's documents came from (P-07), each leading to its place
- * on the timeline. One in the trash keeps its line and leads nowhere.
+ * The memos the topic's documents came from (P-07), each opening its
+ * edit. One in the trash keeps its line and opens nothing.
  */
 export function RelatedMemos({
   memos,
 }: Readonly<{ memos: readonly RelatedMemoView[] }>) {
   const today = useToday();
   const router = useRouter();
+  const openMemo = useOpenMemo();
   const section = useRef<HTMLElement>(null);
   // The section streams in after the navigation that asked for it, too late
   // for the browser or the router to scroll to the hash.
@@ -50,21 +52,22 @@ export function RelatedMemos({
             </li>
           ) : (
             <li key={memo.memoId}>
-              <Link
-                to="/"
-                search={{ memo: memo.memoId }}
-                className="block border-b border-line pt-xs pb-lg text-ink transition-colors hover:text-muted focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-focus"
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={(event) => openMemo(memo.memoId, event.currentTarget)}
+                className="block w-full cursor-pointer text-left border-b border-line pt-xs pb-lg text-ink transition-colors hover:text-muted focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-focus"
               >
                 <time
                   dateTime={memo.postedAt.toISOString()}
-                  className="flex min-h-line-sm items-center text-label font-semibold tracking-latin"
+                  className="flex min-h-line-sm items-center text-meta font-regular text-muted"
                 >
                   {formatDateTime(memo.postedAt, today)}
                 </time>
                 <span className="mt-sm block text-body font-medium wrap-anywhere">
                   {memo.snippet}
                 </span>
-              </Link>
+              </button>
             </li>
           ),
         )}

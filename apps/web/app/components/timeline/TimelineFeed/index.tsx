@@ -7,31 +7,17 @@ import { TimelineBoard, type TimelineBoardInitial } from "../TimelineBoard";
 
 const loadPage = serverData(
   () => import("@repo/core/application/memo/getTimeline"),
-  async (
-    { container },
-    { getTimeline },
-    userId: string,
-    keyword: string | null,
-  ) =>
-    getTimeline({
-      container,
-      input: { userId, limit: TIMELINE_PAGE_LIMIT, keyword },
-    }),
+  async ({ container }, { getTimeline }, userId: string) =>
+    getTimeline({ container, input: { userId, limit: TIMELINE_PAGE_LIMIT } }),
 );
 
 const loadDay = serverData(
   () => import("@repo/core/application/memo/jumpToDate"),
-  async (
-    { container },
-    { jumpToDate },
-    userId: string,
-    ymd: string,
-    keyword: string | null,
-  ) => {
+  async ({ container }, { jumpToDate }, userId: string, ymd: string) => {
     const { date, dayEnd } = dayRange(ymd);
     return jumpToDate({
       container,
-      input: { userId, date, dayEnd, keyword, limit: TIMELINE_PAGE_LIMIT },
+      input: { userId, date, dayEnd, limit: TIMELINE_PAGE_LIMIT },
     });
   },
 );
@@ -72,7 +58,7 @@ export async function loadTimelineWindow(
         target,
       };
     }
-    const page = await loadPage(userId, null);
+    const page = await loadPage(userId);
     return {
       items: page.items,
       pivotId: null,
@@ -82,10 +68,10 @@ export async function loadTimelineWindow(
     };
   }
   if (mode.kind === "date") {
-    const window = await loadDay(userId, mode.date, mode.keyword);
+    const window = await loadDay(userId, mode.date);
     return { ...window, target: null };
   }
-  const page = await loadPage(userId, mode.keyword);
+  const page = await loadPage(userId);
   return {
     items: page.items,
     pivotId: null,

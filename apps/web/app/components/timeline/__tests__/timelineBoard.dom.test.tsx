@@ -16,6 +16,7 @@ import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastRegion } from "@/components/__tests__/toastFrame";
 import { AppShell } from "@/components/layout/AppShell";
 import { SCREEN_SCROLL_SELECTOR } from "@/components/layout/screen";
+import { writeMemoDraft } from "@/components/timeline/MemoComposer/draftStore";
 import type { TimelineSearch } from "@/components/timeline/search";
 import type { TimelineBoardInitial } from "@/components/timeline/TimelineBoard";
 import {
@@ -103,6 +104,7 @@ beforeAll(() => {
 afterEach(() => {
   vi.clearAllMocks();
   observers.length = 0;
+  window.localStorage.clear();
 });
 
 // 23:00 JST on Jan 1 and 00:30 JST on Jan 2: 90 minutes apart in UTC, on
@@ -351,6 +353,31 @@ describe("TimelineBoard", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false);
+  });
+
+  it("has the kept draft on top of the plain list, and not of a day or a memo's place", async () => {
+    writeMemoDraft("u1", "書きかけ");
+    const drawn = (search: TimelineSearch) =>
+      renderWithRouter(
+        <AppShell
+          account={{ userId: "u1", email: "writer@example.com" }}
+          today={TODAY}
+        >
+          <TimelineBoard
+            initial={page([memo("m1", "existing", JAN_1_LATE)])}
+            search={search}
+          />
+        </AppShell>,
+      );
+    const { unmount } = await drawn({});
+    expect(await screen.findByText("書きかけ")).toBeTruthy();
+    unmount();
+    for (const search of [{ date: "2026-01-01" }, { memo: "m1" }]) {
+      const { unmount } = await drawn(search);
+      expect(screen.getByText("existing")).toBeTruthy();
+      expect(screen.queryByText("書きかけ")).toBeNull();
+      unmount();
+    }
   });
 
   it("groups memos under newest-first day headings", async () => {
@@ -604,8 +631,8 @@ describe("TimelineBoard infinite scroll", () => {
         newerCursor: "cursor-newer",
         target: null,
       },
-      { q: "memo" },
-      "/?q=memo",
+      { date: "2026-01-01" },
+      "/?date=2026-01-01",
     );
     await waitFor(() => expect(sentinel("newer")).toBeDefined());
     expect(sentinel("older")).toBeUndefined();
@@ -615,7 +642,7 @@ describe("TimelineBoard infinite scroll", () => {
         cursor: "cursor-newer",
         direction: "newer",
         limit: 50,
-        keyword: "memo",
+        keyword: null,
       },
     });
     await screen.findByText("読み込み中…");
@@ -685,19 +712,16 @@ describe("TimelineBoard: a memo edited", () => {
   const b = memo("b", "朝の市場", at(7));
   const c = memo("c", "朝の喫茶", at(6));
   const d = memo("d", "朝の電車", at(5));
-  const filtered = (initial: TimelineBoardInitial) =>
-    renderSwappable(initial, { q: "朝" }, "/?q=朝");
 
-  // spec/pages/index.md P-04: the filter shows the memos that match.
   it.each([
     ["first", a, [b, c]],
     ["middle", b, [a, c]],
     ["last", c, [a, b]],
   ])(
-    "leaves the filter with the window that no longer carries it: the %s match",
+    "leaves, once deleted elsewhere, with the window that no longer carries it: the %s one",
     async (_which, target, rest) => {
       savesEdits(a, b, c);
-      const { swap } = await filtered(page([a, b, c]));
+      const { swap } = await renderSwappable(page([a, b, c]));
       await editTo(target.id, "夜の雨");
       // Until the window is there, what was saved is what is shown.
       expect(bodies()).toEqual(
@@ -708,18 +732,18 @@ describe("TimelineBoard: a memo edited", () => {
     },
   );
 
-  it("leaves the no-match state behind when it was the only match", async () => {
+  it("leaves the invitation of an empty timeline behind when it was the only one", async () => {
     savesEdits(a);
-    const { swap } = await filtered(page([a]));
+    const { swap } = await renderSwappable(page([a]));
     await editTo("a", "夜の雨");
     swap(page([]));
-    expect(screen.getByText("「朝」は見つかりませんでした")).toBeTruthy();
+    expect(screen.getByText("最初のメモを書いてみよう")).toBeTruthy();
     expect(bodies()).toEqual([]);
   });
 
-  it("stays, with what was saved, while it still matches", async () => {
+  it("stays, with what was saved, in a window that carries it", async () => {
     savesEdits(a, b, c);
-    const { swap } = await filtered(page([a, b, c]));
+    const { swap } = await renderSwappable(page([a, b, c]));
     await editTo("a", "朝の長い散歩");
     await editTo("c", "朝の静かな喫茶");
     const saved = ["朝の長い散歩", "朝の市場", "朝の静かな喫茶"];
@@ -730,7 +754,7 @@ describe("TimelineBoard: a memo edited", () => {
 
   it("leaves a page scrolled in as well, whose other memos stay", async () => {
     savesEdits(a, b, c);
-    const { swap } = await filtered(page([a, b], "cursor-1"));
+    const { swap } = await renderSwappable(page([a, b], "cursor-1"));
     await loadOlder([c, d]);
     // The window reaches one further down each time, into the page.
     await editTo("b", "夜の雨");
@@ -743,7 +767,7 @@ describe("TimelineBoard: a memo edited", () => {
 
   it("does not come back with a later window that ends short of it", async () => {
     savesEdits(b);
-    const { swap } = await filtered(page([a, b], "cursor-1"));
+    const { swap } = await renderSwappable(page([a, b], "cursor-1"));
     await loadOlder([c, d]);
     await editTo("b", "夜の雨");
     swap(page([a, c], "cursor-2"));
@@ -753,14 +777,14 @@ describe("TimelineBoard: a memo edited", () => {
 
   it("stays on a page scrolled in that the window does not reach", async () => {
     savesEdits(d);
-    const { swap } = await filtered(page([a, b], "cursor-1"));
+    const { swap } = await renderSwappable(page([a, b], "cursor-1"));
     await loadOlder([c, d]);
     await editTo("d", "朝の遅い電車");
     swap(page([a, b], "cursor-1"));
     expect(bodies()).toEqual([a.body, b.body, c.body, "朝の遅い電車"]);
   });
 
-  it("leaves a filtered day too, which then says that it has none", async () => {
+  it("leaves the day a URL asks for too, which then says that it has none", async () => {
     const on = memo("on", "朝の一枚", JAN_2_EARLY);
     savesEdits(on);
     const day = (items: readonly TimelineItemView[], pivotId: string) => ({
@@ -769,8 +793,8 @@ describe("TimelineBoard: a memo edited", () => {
     });
     const { swap } = await renderSwappable(
       day([on, a], "on"),
-      { date: "2026-01-02", q: "朝" },
-      "/?date=2026-01-02&q=朝",
+      { date: "2026-01-02" },
+      "/?date=2026-01-02",
     );
     expect(screen.queryByText(/にメモがないため/)).toBeNull();
     await editTo("on", "夜の一枚");
@@ -782,24 +806,14 @@ describe("TimelineBoard: a memo edited", () => {
   });
 
   // The window then ends short of the memo and says nothing about it.
-  it.each<[string, TimelineSearch, `/?${string}` | undefined]>([
-    ["under a filter", { q: "朝" }, "/?q=朝"],
-    ["without one", {}, undefined],
-  ])(
-    "stays when a memo posted meanwhile pushes it out of the window, %s",
-    async (_how, search, path) => {
-      savesEdits(b);
-      const { swap } = await renderSwappable(
-        page([a, b], "cursor-1"),
-        search,
-        path,
-      );
-      await loadOlder([c]);
-      await editTo("b", "朝の大きな市場");
-      swap(page([n, a], "cursor-2"));
-      expect(bodies()).toEqual([n.body, a.body, "朝の大きな市場", c.body]);
-    },
-  );
+  it("stays when a memo posted meanwhile pushes it out of the window", async () => {
+    savesEdits(b);
+    const { swap } = await renderSwappable(page([a, b], "cursor-1"));
+    await loadOlder([c]);
+    await editTo("b", "朝の大きな市場");
+    swap(page([n, a], "cursor-2"));
+    expect(bodies()).toEqual([n.body, a.body, "朝の大きな市場", c.body]);
+  });
 
   it("shows what was saved at once for every memo, whatever was edited before", async () => {
     savesEdits(a, b, c, d);
@@ -808,17 +822,6 @@ describe("TimelineBoard: a memo edited", () => {
     await editTo("a", "一つめ");
     await editTo("b", "二つめ");
     expect(bodies()).toEqual(["一つめ", "二つめ", c.body, d.body]);
-  });
-});
-
-describe("TimelineBoard: filter", () => {
-  it("says that nothing matched, and invites no first memo", async () => {
-    await renderBoard(page([]), { q: "雪景色" }, "/?q=雪景色");
-    expect(screen.getByText("「雪景色」は見つかりませんでした")).toBeTruthy();
-    expect(
-      screen.getByText("別のキーワードで検索してみてください。"),
-    ).toBeTruthy();
-    expect(screen.queryByText("最初のメモを書いてみよう")).toBeNull();
   });
 });
 
@@ -1009,20 +1012,19 @@ describe("TimelineBoard: date jump", () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
-  it("does not scroll on the plain list or on a filter", async () => {
+  it("does not scroll on the plain list", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    await renderBoard(
-      { ...page([memo("m1", "x", JAN_1_LATE)]), pivotId: "m1" },
-      { q: "x" },
-      "/?q=x",
-    );
+    await renderBoard({
+      ...page([memo("m1", "x", JAN_1_LATE)]),
+      pivotId: "m1",
+    });
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
 
 describe("TimelineBoard: position-specified visit", () => {
-  it("highlights the found target and scrolls it into view", async () => {
+  it("scrolls the found target into view, drawn like any other memo", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     await renderBoard(
@@ -1036,13 +1038,12 @@ describe("TimelineBoard: position-specified visit", () => {
       { memo: "m1" },
       "/?memo=m1",
     );
-    expect(
-      document.getElementById("memo-m1")?.getAttribute("aria-current"),
-    ).toBe("true");
-    expect(
-      document.getElementById("memo-m2")?.hasAttribute("aria-current"),
-    ).toBe(false);
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    expect(scrollIntoView.mock.calls).toEqual([[{ block: "center" }]]);
+    expect(scrollIntoView.mock.contexts).toEqual([
+      document.getElementById("memo-m1"),
+    ]);
+    expect(document.querySelector("article[aria-current]")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(toastRegion().textContent).toBe("");
   });
 
@@ -1062,7 +1063,6 @@ describe("TimelineBoard: position-specified visit", () => {
       );
       await waitFor(() => expect(toastRegion().textContent).toBe(text));
       expect(within(toastRegion()).getAllByText(text)).toHaveLength(1);
-      expect(document.querySelector('article[aria-current="true"]')).toBeNull();
       expect(screen.getAllByRole("article")).toHaveLength(1);
       expect(screen.queryByRole("alert")).toBeNull();
     },
@@ -1234,5 +1234,23 @@ describe("TimelineBoard: delete is owned by the board", () => {
       ),
     );
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});
+
+describe("TimelineBoard: an edit opened from a memo's body", () => {
+  it("gives the focus back to the list without scrolling it", async () => {
+    await renderSwappable(page([memo("m1", "朝の散歩", JAN_1_LATE)]));
+    const list = screen.getByRole("region", { name: "メモ一覧" });
+    // A browser focuses the nearest focusable element around a press; jsdom
+    // does not.
+    act(() => list.focus());
+    fireEvent.click(screen.getByText("朝の散歩"));
+    const editor = await screen.findByRole("dialog", { name: "メモを編集" });
+    expect(document.activeElement).toBe(within(editor).getByRole("textbox"));
+
+    const focus = vi.spyOn(list, "focus");
+    fireEvent.click(within(editor).getByRole("button", { name: "キャンセル" }));
+    expect(document.activeElement).toBe(list);
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
   });
 });

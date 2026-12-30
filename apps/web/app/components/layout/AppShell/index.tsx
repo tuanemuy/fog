@@ -17,6 +17,7 @@ import {
   MemoComposerProvider,
   useMemoComposer,
 } from "@/components/timeline/MemoComposer";
+import { MemoOpenerProvider } from "@/components/timeline/MemoOpener";
 import { PageHeadingOwnerProvider } from "@/components/ui/PageHeading";
 import { ToastProvider, ToastRegion } from "@/components/ui/Toast";
 import { TodayProvider } from "@/components/ui/Today";
@@ -63,8 +64,9 @@ export type AppShellProps = Readonly<{
  * draws its own, so whatever stands in for that screen — a route error, a
  * 404 — is told that the heading is its to draw (`usePageHeadingOwner`).
  *
- * The shell also hosts what outlives a screen: the toasts, and the memo
- * editor, which opens over any of them (`useMemoComposer`).
+ * The shell also hosts what outlives a screen or its data: the toasts, and the
+ * memo editor, which opens over any screen for a new memo (`useMemoComposer`)
+ * and for one the screen names (`useOpenMemo`).
  */
 export function AppShell({ account, today, children }: AppShellProps) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -75,9 +77,11 @@ export function AppShell({ account, today, children }: AppShellProps) {
           draftOwner={account?.userId ?? null}
           scroller={scroller}
         >
-          <Frame account={account} scroller={scroller}>
-            {children}
-          </Frame>
+          <MemoOpenerProvider>
+            <Frame account={account} scroller={scroller}>
+              {children}
+            </Frame>
+          </MemoOpenerProvider>
         </MemoComposerProvider>
       </ToastProvider>
     </TodayProvider>
@@ -102,10 +106,9 @@ function Frame({
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
   const [railHidden, setRailHidden] = useState(false);
   const hasRail = railDeclared && !railHidden;
-  const [writeEntryHidden, setWriteEntryHidden] = useState(false);
   const write = () => composer.open();
-  const dockShown = isDockScreen(pathname) && !writeEntryHidden;
-  const canWrite = pathname !== "/search" && !writeEntryHidden;
+  const dockShown = isDockScreen(pathname);
+  const canWrite = pathname !== "/search";
 
   return (
     <div
@@ -139,7 +142,6 @@ function Frame({
               onHeaderTakeover={setTakenOver}
               rail={railSlot}
               scroller={scroller}
-              onHideWriteEntry={setWriteEntryHidden}
               onHideRail={setRailHidden}
             >
               <main

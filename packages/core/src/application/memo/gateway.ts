@@ -32,7 +32,6 @@ export type JumpToDateDto = Readonly<{
   date: Date;
   dayEnd: Date;
   limit: number;
-  keyword: string | null;
 }>;
 
 export type ShowMemoDto = Readonly<{ memoId: string; limit: number }>;

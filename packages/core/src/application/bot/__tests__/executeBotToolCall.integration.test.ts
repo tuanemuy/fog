@@ -1,6 +1,7 @@
 import { inUserDataStorage } from "@repo/core/adapters/cloudflare/__tests__/helpers";
 import { isNotFoundError, isSystemError } from "@repo/core/application/errors";
 import { softDeleteMemo } from "@repo/core/application/memo/softDeleteMemo";
+import { restoreMemo } from "@repo/core/application/trash/restoreMemo";
 import { describe, expect, it } from "vitest";
 import { document, topic } from "../../knowledge/__tests__/knowledgeFixtures";
 import {
@@ -114,6 +115,15 @@ describe("executeBotToolCall", () => {
       sql.exec("SELECT kind FROM jobs WHERE kind = 'purge-trash'").toArray(),
     );
     expect(jobs).toHaveLength(1);
+
+    await restoreMemo({
+      container: user.container,
+      input: { userId: user.userId, memoId: memo.id },
+    });
+    expect(await readMemoRow(user.userId, memo.id)).toMatchObject({
+      status: "active",
+      body: "消すメモ",
+    });
   });
 
   it("keeps an always-allowed operation to its operation and its conversation", async () => {

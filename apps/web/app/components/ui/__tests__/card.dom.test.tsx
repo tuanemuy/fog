@@ -1,11 +1,12 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { Avatar } from "@/components/ui/Avatar";
 import {
   CARD_META_CLASS,
   CARD_TITLE_CLASS,
   Card,
+  CardButton,
   CardLink,
 } from "@/components/ui/Card";
 import {
@@ -42,6 +43,22 @@ describe("CardLink", () => {
     const link = screen.getByRole("link", { name: "一覧" });
     expect(link.classList.contains("p-md")).toBe(false);
     expect(link.classList.contains("bg-surface")).toBe(true);
+  });
+});
+
+describe("CardButton", () => {
+  it("is one button as a whole, named by its text and ending in the arrow", () => {
+    const onClick = vi.fn();
+    render(
+      <CardButton onClick={onClick}>
+        <span className={CARD_META_CLASS}>朝の散歩と喫茶店</span>
+      </CardButton>,
+    );
+    const button = screen.getByRole("button", { name: "朝の散歩と喫茶店" });
+    expect(button.getAttribute("type")).toBe("button");
+    expect(glyphOf(button)).toBe("arrow");
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
 

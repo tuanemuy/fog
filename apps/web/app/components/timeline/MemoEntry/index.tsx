@@ -1,46 +1,23 @@
 "use client";
 
 import type {
-  ActorView,
-  ConflictView,
   MemoView,
   TimelineItemView,
 } from "@repo/core/application/memo/view";
-import { useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState } from "react";
+import { type MouseEvent, useRef, useState } from "react";
 import {
   ActionMenu,
   ActionMenuItem,
   ActionMenuLink,
 } from "@/components/ui/ActionMenu";
 import { Markdown } from "@/components/ui/Markdown";
-import { useToast } from "@/components/ui/Toast";
-import { useToday } from "@/components/ui/Today";
-import {
-  displayFailure,
-  isOptimisticLockFailure,
-} from "@/presentation/errorDisplay";
-import { readServerFnResult } from "@/presentation/serverFnResult";
-import {
-  formatDateTime,
-  formatPostedAt,
-  formatTime,
-} from "@/presentation/time";
-import { editMemoFn } from "../actions";
-import { MemoEditor } from "../MemoEditor";
+import { formatTime } from "@/presentation/time";
+import { MemoEditDialog } from "../MemoEditDialog";
+import { OpeningPress } from "../OpeningPress";
 import { SourceDocumentLinks } from "../SourceDocumentLinks";
-import { isEditMemoResult } from "../schema";
-
-/** The user reads as 「あなた」; an AI client by its name. */
-export function actorLabel(actor: ActorView): string {
-  return actor.kind === "user" ? "あなた" : actor.clientName;
-}
 
 export type MemoEntryProps = Readonly<{
   memo: TimelineItemView;
-  /** The memo a position-specified visit asked for (P-04). */
-  highlighted?: boolean;
   /** Asks the list owner to run the delete; the leaf never runs it itself. */
   onDelete: (memo: TimelineItemView) => void;
   /** The saved memo, for the owner to re-base its list onto. */
@@ -49,29 +26,23 @@ export type MemoEntryProps = Readonly<{
 
 /**
  * One memo on the timeline: its time and its `…` over the body and the
- * documents made from it. Editing is an in-item change, so the leaf owns it;
+ * documents made from it. A press on the body opens the edit, as 「編集」 does.
+ * Editing is an in-item change, so the leaf owns it;
  * deleting changes the list's membership, so it is handed up to the owner
  * (AGENTS.md, Frontend).
  */
-export function MemoEntry({
-  memo,
-  highlighted = false,
-  onDelete,
-  onSaved,
-}: MemoEntryProps) {
+export function MemoEntry({ memo, onDelete, onSaved }: MemoEntryProps) {
   const [editing, setEditing] = useState(false);
   return (
     <article
       id={`memo-${memo.id}`}
-      className={`flex flex-col gap-sm border-b pt-xs pb-lg font-base ${highlighted ? "border-b-(length:--border-mark) border-ink" : "border-line"}`}
-      aria-current={highlighted ? "true" : undefined}
+      className="flex flex-col gap-sm border-b border-line pt-xs pb-lg font-base"
     >
       <div className="flex min-h-line-sm items-center justify-between gap-md">
-        <p className="whitespace-pre text-label font-semibold tracking-latin">
+        <p className="text-meta font-regular text-muted">
           <time dateTime={memo.postedAt.toISOString()}>
             {formatTime(memo.postedAt)}
           </time>
-          {memo.latestRevisionNumber > 1 ? "   ·   編集済み" : null}
         </p>
         <ActionMenu label="メモの操作" placement="bare">
           <ActionMenuItem icon="edit" onSelect={() => setEditing(true)}>
@@ -93,108 +64,96 @@ export function MemoEntry({
           </ActionMenuItem>
         </ActionMenu>
       </div>
-      <Markdown body={memo.body} variant="memo" />
+      <MemoBody body={memo.body} onEdit={() => setEditing(true)} />
       <SourceDocumentLinks documents={memo.sourceDocuments} />
       {editing ? (
-        <MemoEditDialog
-          memo={memo}
-          onSaved={onSaved}
-          onClose={() => setEditing(false)}
-        />
+        <OpeningPress>
+          <MemoEditDialog
+            memo={memo}
+            onSaved={onSaved}
+            onClose={() => setEditing(false)}
+          />
+        </OpeningPress>
       ) : null}
     </article>
   );
 }
 
-type MemoEditDialogProps = Readonly<{
-  memo: TimelineItemView;
-  onSaved: (memo: MemoView) => void;
-  onClose: () => void;
-}>;
+type MemoBodyProps = Readonly<{ body: string; onEdit: () => void }>;
 
-function MemoEditDialog({ memo, onSaved, onClose }: MemoEditDialogProps) {
-  const router = useRouter();
-  const toast = useToast();
-  const today = useToday();
-  const edit = useServerFn(editMemoFn);
-  const [body, setBody] = useState(memo.body);
-  // The OCC token the editor started from. Held apart from `memo.version`
-  // so a refetch while the editor is open cannot hide another writer.
-  const [startedVersion] = useState(memo.version);
-  const [conflict, setConflict] = useState<ConflictView | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const inFlight = useRef(false);
+// A press's click comes with its release, or a few hundred milliseconds after
+// it where the browser waits for a double tap.
+const CLICK_AFTER_RELEASE_MS = 500;
 
-  const save = async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setPending(true);
-    setError(null);
-    try {
-      const result = readServerFnResult(
-        await edit({
-          data: {
-            memoId: memo.id,
-            body,
-            // 「上書き保存」 goes on top of the version the notice showed.
-            expectedVersion: conflict?.currentVersion ?? startedVersion,
-          },
-        }),
-        isEditMemoResult,
-        "editMemoFn",
-      );
-      if (result.result === "conflict") {
-        setConflict(result.conflict);
-        return;
-      }
-      onClose();
-      if (result.result === "saved") {
-        onSaved(result.memo);
-        toast("メモを保存しました");
-        await router.invalidate();
-      }
-    } catch (failure) {
-      setError(
-        displayFailure(
-          failure,
-          "保存できませんでした。変更内容は残っています。",
-        ),
-      );
-      // The rare OCC race past the conflict check: refetch so the list shows
-      // what the other writer left.
-      if (isOptimisticLockFailure(failure)) await router.invalidate();
-    } finally {
-      inFlight.current = false;
-      setPending(false);
+/**
+ * Whether any of the text inside `element` is selected. A selection that only
+ * reaches its edge does not count: a triple click on the line before it ends
+ * at its first character.
+ */
+function hasSelectionIn(element: Element): boolean {
+  const selection = window.getSelection();
+  if (selection === null || selection.isCollapsed) return false;
+  const range = selection.getRangeAt(0).cloneRange();
+  if (element.contains(range.commonAncestorContainer)) return true;
+  const inside = document.createRange();
+  inside.selectNodeContents(element);
+  if (range.compareBoundaryPoints(Range.START_TO_START, inside) < 0) {
+    range.setStart(inside.startContainer, inside.startOffset);
+  }
+  if (range.compareBoundaryPoints(Range.END_TO_END, inside) > 0) {
+    range.setEnd(inside.endContainer, inside.endOffset);
+  }
+  // The line breaks between the elements of a list are text too.
+  return range.toString().trim() !== "";
+}
+
+/**
+ * The body, which opens the edit where it is pressed. A press that belongs to
+ * something else does not: one on a link, one that selects text or lets a
+ * selection go, one with a modifier key, the rest of a double click that began
+ * over it. The first press of a double click opens it, so a word is selected by
+ * a drag or a long press.
+ */
+function MemoBody({ body, onEdit }: MemoBodyProps) {
+  // The browser drops the selection between the press and its click, so the
+  // press is what remembers it. Not every press has a click (a drag, a long
+  // press), and a screen reader's click has no press: the two are matched by
+  // time, so that what a press leaves behind is not taken for a later click's.
+  const pressedSelection = useRef(false);
+  const selectionReleasedAt = useRef<number | null>(null);
+  const onClick = (event: MouseEvent<HTMLElement>) => {
+    const letsSelectionGo =
+      selectionReleasedAt.current !== null &&
+      event.timeStamp - selectionReleasedAt.current < CLICK_AFTER_RELEASE_MS;
+    if (letsSelectionGo || hasSelectionIn(event.currentTarget)) return;
+    // The rest of a double click whose first closed a menu or a dialog over
+    // the body.
+    if (event.detail > 1) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
     }
+    if (event.target instanceof Element && event.target.closest("a")) return;
+    onEdit();
   };
-
-  const latest = conflict?.latestRevision;
   return (
-    <MemoEditor
-      title="メモを編集"
-      submitLabel={conflict === null ? "保存" : "上書き保存"}
-      pendingLabel="保存中"
-      meta={formatPostedAt(memo.postedAt, today)}
-      body={body}
-      onBodyChange={setBody}
-      pending={pending}
-      error={error}
-      notice={
-        latest === undefined ? null : (
-          <p
-            role="alert"
-            className="text-control font-medium text-urgent wrap-anywhere"
-          >
-            編集中に{actorLabel(latest.actor)}がメモを更新しました（
-            {formatDateTime(latest.createdAt, today)}
-            ）。上書きすると、あなたの編集内容が保存されます。
-          </p>
-        )
-      }
-      onSubmit={() => void save()}
-      onClose={onClose}
-    />
+    // As a button it would hide the links and headings inside it from a screen
+    // reader. The keyboard's way to the edit is 「編集」 in the memo's menu.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: see above
+    // biome-ignore lint/a11y/noStaticElementInteractions: see above
+    <div
+      data-pressable=""
+      className="cursor-pointer"
+      onPointerDown={(event) => {
+        pressedSelection.current = hasSelectionIn(event.currentTarget);
+      }}
+      onPointerUp={(event) => {
+        selectionReleasedAt.current = pressedSelection.current
+          ? event.timeStamp
+          : null;
+      }}
+      onClick={onClick}
+    >
+      <Markdown body={body} variant="memo" />
+    </div>
   );
 }

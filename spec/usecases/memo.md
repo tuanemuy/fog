@@ -65,7 +65,7 @@ memo ドメインのユースケース定義。
 
 #### 概要
 
-タイムラインをカーソルページングで閲覧する（S-TL-02, S-TL-07）。初期表示は先頭（最新）から過去方向、以降は `direction` で両方向の無限スクロールに対応する。`keyword` を指定するとキーワード絞り込みになる（S-TL-03 の絞り込み。domains/memo.md の filterTimeline は本ユースケースの `keyword` 指定として実現する — DTO・フローに差分がなく独立した名詞を持たないため分割しない）。各メモには出典導線（→ ドキュメントX）を付与する。
+タイムラインをカーソルページングで閲覧する（S-TL-02, S-TL-07）。初期表示は先頭（最新）から過去方向、以降は `direction` で両方向の無限スクロールに対応する。`keyword` を指定するとキーワード絞り込みになる（P-09 の「メモを選ぶ」が使う。domains/memo.md の filterTimeline は本ユースケースの `keyword` 指定として実現する — DTO・フローに差分がなく独立した名詞を持たないため分割しない）。各メモには出典導線（→ ドキュメントX）を付与する。
 
 日付見出しのグルーピングは UI の表示上の概念であり、本ユースケースは関知しない。
 
@@ -124,7 +124,6 @@ TimelineItemView = MemoView + 次のフィールド:
 | date | Date | 必須 | 有効な日付。表示タイムゾーンでのその日の開始（presentation が算出する） |
 | dayEnd | Date | 必須 | 翌日の開始（排他境界）。`date` より後であること |
 | limit | number | 任意（既定 50） | 1〜100 の整数 |
-| keyword | string \| null | 任意（既定 null） | 絞り込み継続中のジャンプに対応 |
 
 #### 出力DTO
 
@@ -137,7 +136,7 @@ TimelineItemView = MemoView + 次のフィールド:
 
 #### 処理フロー
 
-1. `MemoRepository.findTimelineAround({ kind: "date", from: date, toExclusive: dayEnd }, { limit, keyword })` でアンカー前後のメモと両方向カーソルを取得する。指定日にメモがなければ前後で最も近いメモの位置が返る（S-TL-03 エッジケース。リポジトリ契約）
+1. `MemoRepository.findTimelineAround({ kind: "date", from: date, toExclusive: dayEnd }, { limit })` でアンカー前後のメモと両方向カーソルを取得する。指定日にメモがなければ前後で最も近いメモの位置が返る（S-TL-03 エッジケース。リポジトリ契約）
 2. getTimeline の手順 2〜4 と同様に `listSourceLinksByMemos` → `listSummariesByIdsIncludingTrashed` で出典導線を付与する
 3. メモが 0 件なら `items: []`・両カーソル null を返す
 
@@ -152,7 +151,7 @@ TimelineItemView = MemoView + 次のフィールド:
 
 #### 概要
 
-他画面（ドキュメントの出典・検索結果・履歴等）からの「タイムラインの該当位置へ」遷移の受け口（P-04）。対象メモを含む前後ページを返し、UI がスクロール＋ハイライト表示する。対象が不在・trashed の場合は案内表示のための状態を返す。
+メモを指定した表示の受け口。`/?memo=ID`（履歴の復元のあと等）では、対象メモを含む前後ページを返し、UI がその位置へスクロールする（P-04）。他画面（ドキュメントの出典・検索結果・履歴等）から「メモを編集」を開くときは、`limit: 1` で対象メモの本文の全文・投稿日時・版だけを読む。対象が不在・trashed の場合は案内表示のための状態を返す。
 
 #### 入力DTO
 
@@ -172,13 +171,13 @@ TimelineItemView = MemoView + 次のフィールド:
 | olderCursor | string \| null |
 | newerCursor | string \| null |
 
-- ハイライト対象の特定（`items` 内の `targetMemoId` 一致）とスクロールは presentation の責務
-- `targetState` が "trashed" / "notFound" のときの案内表示（「ゴミ箱にあります」「見つかりません」等の文言と、通常タイムラインへのフォールバック）は presentation の責務
+- 対象メモの特定（`items` 内の `targetMemoId` 一致）とスクロールは presentation の責務
+- `targetState` が "trashed" / "notFound" のときの案内表示（「ゴミ箱にあります」「見つかりません」等の文言と、`/?memo=ID` での通常タイムラインへのフォールバック）は presentation の責務
 
 #### 処理フロー
 
 1. `MemoRepository.findByIdIncludingTrashed(memoId)` で対象の存在と状態を判定する（人間UI専用の読み取り経路）。null なら `targetState: "notFound"`、trashed なら `"trashed"` として空結果を返す
-2. active の場合、`MemoRepository.findTimelineAround({ kind: "memo", memoId }, { limit, keyword: null })` で対象メモを含む前後ページと両方向カーソルを取得する
+2. active の場合、`MemoRepository.findTimelineAround({ kind: "memo", memoId }, { limit })` で対象メモを含む前後ページと両方向カーソルを取得する
 3. getTimeline の手順 2〜4 と同様に出典導線を付与し、`targetState: "found"` で返す
 
 #### エラーケース

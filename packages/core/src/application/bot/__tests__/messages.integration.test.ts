@@ -182,7 +182,9 @@ describe("appendAssistantMessage", () => {
   });
 
   it("fails only the call whose input misses its schema", async () => {
-    const user = await botUser();
+    const user = await botUser("neverAsk");
+    const memo = await post(user.container, user.userId, "元の本文");
+    const kept = await readMemoRow(user.userId, memo.id);
     const chat = await Chat.start(user);
 
     const { result, expectNow } = await timed(() =>
@@ -191,6 +193,7 @@ describe("appendAssistantMessage", () => {
         { tool: "update_memo", input: { foo: 1 } },
       ]),
     );
+    expect(await readMemoRow(user.userId, memo.id)).toEqual(kept);
 
     const [ok, bad] = result.message.toolCalls;
     expect(ok?.state.status).toBe("requested");

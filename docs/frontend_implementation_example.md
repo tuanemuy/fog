@@ -2,7 +2,7 @@
 
 Implementation example for TanStack Start with React Server Components enabled, as the app under `apps/web/` uses it.
 
-The `todo` domain that appears in some snippets is an illustration and is not part of this repository — read `apps/web/app/{components,routes}/todo/…` as a pattern, not as files to open. Every other path named below exists; the timeline (`apps/web/app/components/timeline/`, route `apps/web/app/routes/_app/index.tsx`) is the reference implementation of the whole pattern.
+The `todo` domain that appears in some snippets is an illustration and is not part of this repository — read `apps/web/app/{components,routes}/todo/…` as a pattern, not as files to open. Every other path named below exists; the timeline (`apps/web/app/components/timeline/`, routes `apps/web/app/routes/_app/_timeline.tsx` and `_timeline.index.tsx`) is the reference implementation of the whole pattern.
 
 Basic design principles:
 
@@ -47,10 +47,10 @@ Since the route file also enters the client graph, do not statically import serv
 
 #### Streaming variant: defer the payload and show a skeleton
 
-The awaited form blocks navigation until the data is fully resolved. To make the shell appear instantly and stream the fragment in, the bridge **returns the unresolved promise** and a client-side `<Suspense>` boundary renders a skeleton until the React Flight payload arrives. This is the form every route under `apps/web/app/routes/_app/` takes. The timeline route, without its second fragment:
+The awaited form blocks navigation until the data is fully resolved. To make the shell appear instantly and stream the fragment in, the bridge **returns the unresolved promise** and a client-side `<Suspense>` boundary renders a skeleton until the React Flight payload arrives. This is the form every route under `apps/web/app/routes/_app/` takes. The timeline's list, without its second fragment:
 
 ```tsx
-// apps/web/app/routes/_app/index.tsx (excerpt)
+// apps/web/app/routes/_app/_timeline.index.tsx (excerpt)
 const renderTimeline = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])
   .inputValidator(validateInput(timelineSearchSchema))
@@ -59,21 +59,17 @@ const renderTimeline = createServerFn({ method: "GET" })
     return { Timeline: renderServerComponent(<TimelineFeed search={data} />) };
   });
 
-export const Route = createFileRoute("/_app/")({
-  staticData: { header: { kind: "top", title: "タイムライン" }, rail: true },
+export const Route = createFileRoute("/_app/_timeline/")({
   // Mandatory for the streaming variant: a re-run loader hands out a fresh
   // promise and would re-suspend the boundary on every revisit.
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
-  validateSearch: (search) => timelineSearchSchema.parse(search),
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search }) => compactSearch(search),
   loader: ({ deps }) => {
     // Not awaited: a slow or failed call waits and fails where the list stands.
     const Timeline = renderTimeline({ data: deps }).then((r) => r.Timeline);
     return unawaited({ Timeline, loadId: Date.now() });
   },
-  head: ({ match }) =>
-    routeHead(match, { title: "タイムライン — fog", path: "/" }),
   component: TimelinePage,
 });
 
@@ -82,30 +78,51 @@ function TimelinePage() {
   const { Timeline, loadId } = load;
   const search = Route.useSearch();
   return (
-    <>
-      <TimelineHeader search={search} />
-      <CatchBoundary
-        key={JSON.stringify(search)}
-        getResetKey={() => loadId}
-        errorComponent={RouteError}
-        onCatch={(error) => {
-          markLoadFailed(load);
-          reportRouteError(error);
-        }}
-      >
-        <Suspense fallback={<SkeletonCards />}>
-          <Deferred promise={Timeline} />
-        </Suspense>
-      </CatchBoundary>
-      <Rail>
-        <TimelineCalendar search={search} />
-      </Rail>
-    </>
+    <CatchBoundary
+      key={JSON.stringify(compactSearch(search))}
+      getResetKey={() => loadId}
+      errorComponent={RouteError}
+      onCatch={(error) => {
+        markLoadFailed(load);
+        reportRouteError(error);
+      }}
+    >
+      <Suspense fallback={<SkeletonCards />}>
+        <Deferred promise={Timeline} />
+      </Suspense>
+    </CatchBoundary>
   );
 }
 ```
 
-What the URL alone decides — the header's search field, the calendar — is drawn outside the boundary, so it is there at once and does not move when the list arrives. The frame is the shell's: the header comes from `staticData.header`, `HeaderActions` and `HeaderTakeover` put a screen's controls into it, and `Rail` fills the right column of a route that declares `rail: true` (`apps/web/app/components/layout/ShellSlots`). A screen whose title is its data (a topic's name) declares `{ kind: "screen" }` and draws the row itself with `ScreenHeader`.
+What the URL alone decides — the header's controls, the calendar — is a layout route of its own around the list, so it is there at once and does not move when the list arrives:
+
+```tsx
+// apps/web/app/routes/_app/_timeline.tsx (excerpt)
+export const Route = createFileRoute("/_app/_timeline")({
+  staticData: { header: { kind: "top", title: "タイムライン" }, rail: true },
+  codeSplitGroupings: [],
+  validateSearch: (search) => searchSchema.parse(search),
+  head: ({ match }) =>
+    routeHead(match, { title: "タイムライン — fog", path: "/" }),
+  component: TimelineFrame,
+});
+
+function TimelineFrame() {
+  const search = compactSearch(Route.useSearch());
+  return (
+    <TimelineJumpProvider>
+      <TimelineHeader search={search} />
+      <Rail>
+        <TimelineCalendar search={search} />
+      </Rail>
+      <Outlet />
+    </TimelineJumpProvider>
+  );
+}
+```
+
+The header itself is the shell's: it comes from `staticData.header`, `HeaderActions` and `HeaderTakeover` put a screen's controls into it, and `Rail` fills the right column of a route that declares `rail: true` (`apps/web/app/components/layout/ShellSlots`). A screen whose title is its data (a topic's name) declares `{ kind: "screen" }` and draws the row itself with `ScreenHeader`.
 
 Two helpers carry the pattern:
 
@@ -114,7 +131,7 @@ Two helpers carry the pattern:
 
 The skeleton is one part for every screen: `SkeletonCards` (`apps/web/app/components/ui/SkeletonCards`), cards with a title's and a line's bar where the first items will stand. It does not animate and does not copy the screen it stands in for. It sits in a `LoadingRegion` (`apps/web/app/components/ui/LoadingRegion`) — the single `role="status"` with `aria-busy` and the loading label. On a route that declares its header as `screen`, `asPageHeading` makes that label the page's `h1` while the name it will carry has not arrived.
 
-**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback stands in until the call answers and the fragment skeleton after it; both are the same cards in the same place. A screen whose header or controls must stay while its list is fetched again (the timeline's filter, the search) does not await the call at all: its loader returns promises derived from it, and the wait falls on the screen's own boundary. The layouts' `beforeLoad` still runs first, so such a screen also gives a `pendingComponent` that draws the same header around a skeleton (`apps/web/app/routes/_app/index.tsx`). The router takes a load it did not wait for as a success, which at `staleTime: Infinity` it would show again for good; `presentation/failedLoads.ts` keeps the ones that failed apart. The loader returns through `unawaited`, the screen's boundary calls `markLoadFailed` for a failure that only drawing meets, and `withoutFailedLoads` (`router.tsx`) loads such a screen anew when it is opened again — after a preload that failed unseen, by the way back, by its link. Limit: a preload whose call was answered but whose stream failed is known to have failed only once it is drawn, so that visit shows the failure with 再試行. In the browser the root's config is not asked for again (`routes/__root.tsx`), and a session check that gets no answer lets the navigation through (`presentation/authGuard.ts`), so that a lost connection fails inside the shell.
+**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback stands in until the call answers and the fragment skeleton after it; both are the same cards in the same place. A screen whose header or controls must stay while its list is fetched again (the timeline, the search) does not await the call at all: its loader returns promises derived from it, and the wait falls on the screen's own boundary. The layouts' `beforeLoad` still runs first, and what the router draws for that wait is another element than the screen that replaces it: a sheet opened there closes and what was typed is lost. So a header or controls that hold state stand in a layout route around the list's (`_timeline.tsx`, `search.tsx`), which the router draws at once because it has nothing to load: no `loader`, no `beforeLoad`, and `codeSplitGroupings: []`, since a component the build puts in a chunk of its own counts as something to load. `presentation/screenFrames` holds this for the two (see the DOM section of `docs/test.md`). A header without state needs only a `pendingComponent` that draws it around a skeleton (`topics.tsx`). The router takes a load it did not wait for as a success, which at `staleTime: Infinity` it would show again for good; `presentation/failedLoads.ts` keeps the ones that failed apart. The loader returns through `unawaited`, the screen's boundary calls `markLoadFailed` for a failure that only drawing meets, and `withoutFailedLoads` (`router.tsx`) loads such a screen anew when it is opened again — after a preload that failed unseen, by the way back, by its link. Limit: a preload whose call was answered but whose stream failed is known to have failed only once it is drawn, so that visit shows the failure with 再試行. In the browser the root's config is not asked for again (`routes/__root.tsx`), and a session check that gets no answer lets the navigation through (`presentation/authGuard.ts`), so that a lost connection fails inside the shell.
 
 ### 2. Call directly from an event handler
 
@@ -130,7 +147,7 @@ const loadMore = (direction: Direction) => {
   startOlder(async () => {
     try {
       const result = readServerFnResult(
-        await fetchPage({ data: { cursor, direction, limit, keyword } }),
+        await fetchPage({ data: { cursor, direction, limit, keyword: null } }),
         isTimelinePageResult,
         "loadTimelinePageFn",
       );
@@ -166,7 +183,7 @@ A loader-owned RSC list can reflect within-element state immediately via an item
 
 **Who calls the server function is determined by "the kind of operation"**:
 
-- In-item operations (an edit, a topic's 完了) have the leaf call the server function itself. Since the request itself doesn't change membership and the leaf survives it, its pending or optimistic state and its error display live there too (`MemoEntry` and `editMemoFn`, `TopicDetail` and its `useOptimistic` 完了).
+- In-item operations (an edit, a topic's 完了) have the leaf call the server function itself. Since the request itself doesn't change membership and the leaf survives it, its pending or optimistic state and its error display live there too (`MemoEditDialog`, which `MemoEntry` opens, and `editMemoFn`, `TopicDetail` and its `useOptimistic` 完了).
 - Operations that change membership (add / remove) have the owner (the island) call the server function. In particular, **delete must be called by the owner**: with optimistic deletion the leaf unmounts before the request settles, so the error UI placed in the leaf would be discarded. **Add is not optimistic**: the editor stays open and pending until the server has confirmed, so a failure leaves what was written in its place, and the new item joins the list with the refetch (`MemoComposerProvider`) or from the confirmed answer (`TopicsBoard`).
 
 Every operation calls `router.invalidate()` once it settles, and the optimistic list is re-based onto the refetched latest value (it reverts automatically on failure). The reference implementation is `apps/web/app/components/timeline/TimelineBoard`; the worked example below is its shape. Where the header or a draft stands outside the list's error boundary (`TopicsBoard`), the owner stands there too: the boundary drops the list when a reload fails, and what was added and what was removed must not part ways with it.
@@ -230,7 +247,7 @@ The fact that `serverData` **does not take a schema** is a deliberate design cho
 
 > **Convention**: `serverData` is **for internal calls only**. Any place that handles external input (URL / form / fetch) must **always finish transport validation with either `validateSearch` or `inputValidator` before** passing arguments to a loader wrapped with `serverData`. Do not run Zod again right before the usecase (the VO factory re-validates the same constraints, so it would be a duplicate and would diverge from AGENTS.md's "validate at the boundaries").
 
-Example: `apps/web/app/routes/_app/index.tsx` normalizes the URL with `validateSearch: (search) => timelineSearchSchema.parse(search)` (a schema whose every entry falls back to "absent", so it never throws), then `renderTimeline` re-validates the transport with `inputValidator(validateInput(timelineSearchSchema))` → passes a typed value to the server component `TimelineFeed`, and `loadPage` / `loadDay` / `loadAround` (wrapped with `serverData` in `apps/web/app/components/timeline/TimelineFeed/index.tsx`) **merely trust** that type.
+Example: `apps/web/app/routes/_app/_timeline.tsx` normalizes the URL with `validateSearch: (search) => searchSchema.parse(search)` (a schema whose every entry falls back to "absent", so it never throws), then `renderTimeline` in `_timeline.index.tsx` re-validates the transport with `inputValidator(validateInput(timelineSearchSchema))` → passes a typed value to the server component `TimelineFeed`, and `loadPage` / `loadDay` / `loadAround` (wrapped with `serverData` in `apps/web/app/components/timeline/TimelineFeed/index.tsx`) **merely trust** that type.
 
 ### Exception where calling `getContainer()` directly is allowed
 
@@ -400,7 +417,7 @@ const [failure, action, pending] = useActionState<FormFailure | null, FormData>(
 
 Fold the display message into the state: `displayFailure(failure, whatFailed)` turns any thrown value into the sentence to show — the reason when the user can act on it, otherwise only what did not happen. Where a form has more than one field, branch on `extractSerializedError(failure)` — `kind` and `code` — and assign the message to the field it concerns (`AuthForm` maps `PASSWORD_TOO_WEAK` to the password field and a duplicate address to the head of the form, with the way to log in). The fields are controlled, because React resets an uncontrolled form once its action settles, failed or not.
 
-An editor that outlives one attempt — opened, closed with a question, reopened on its draft — holds plain state instead (`MemoComposerProvider`, `MemoEntry`'s edit). It has to stop a second submit by itself: two submits dispatched in the same frame (Enter and a click) both arrive before the pending state disables the controls.
+An editor that outlives one attempt — opened, closed with a question, reopened on its draft — holds plain state instead (`MemoComposerProvider`, `MemoEditDialog`). It has to stop a second submit by itself: two submits dispatched in the same frame (Enter and a click) both arrive before the pending state disables the controls.
 
 ```tsx
 // apps/web/app/components/timeline/MemoComposer/index.tsx (excerpt)
@@ -470,14 +487,14 @@ So a mutation that deletes what the screen is showing and then navigates away re
 
 Once the server has confirmed such a delete, a later failure belongs to the navigation and not to the delete: the `catch` closes the confirmation and reports nothing, so the dialog cannot be used to confirm a second delete of something already in the trash. Both halves are held by `renderWithReloadingRoutes` (see the DOM section of `docs/test.md`), which draws the two screens over real loaders at `staleTime: 0` and judges which loaders re-ran.
 
-The leaf (`MemoEntry`) only asks for the delete through a callback and owns nothing about it — the failure is drawn by the board next to the memo that came back, because the leaf would have been unmounted by the optimistic removal. An item-owned change stays in the leaf: the edit (`editMemoFn` with the OCC `expectedVersion`) keeps its editor open and pending until the server confirms it, and reports the saved memo back to the owner (`onSaved`) so the owner's copy of the list is current before `router.invalidate()` re-bases it. Whether the memo stays on the list — under a keyword an edit can make it stop matching — is the refetched window's answer: what the window covers (from its first memo to its last, and on past an end without a cursor) and does not carry is dropped from what the owner holds beside it (`pruneToWindow`). Limit: pages scrolled in beyond the window are not refetched, so a memo there stays, edited out of the filter or deleted elsewhere, until the screen is loaded anew.
+The leaf (`MemoEntry`) only asks for the delete through a callback and owns nothing about it — the failure is drawn by the board next to the memo that came back, because the leaf would have been unmounted by the optimistic removal. An item-owned change stays in the leaf: the edit (`editMemoFn` with the OCC `expectedVersion`) keeps its editor open and pending until the server confirms it, and reports the saved memo back to the owner (`onSaved`) so the owner's copy of the list is current before `router.invalidate()` re-bases it. The search, a topic, a document and a memo's history open the same `MemoEditDialog` through the shell (`useOpenMemo`): none of them holds the version a save needs, and all but the history only an excerpt, so it reads the memo first, and it stands outside the screen, so the refetch cannot take away what is being written. A move to another address closes it, but not while a save is on its way: its failure would have nowhere to show. Whether the memo stays on the list — another tab or an AI client may have deleted it — is the refetched window's answer: what the window covers (from its first memo to its last, and on past an end without a cursor) and does not carry is dropped from what the owner holds beside it (`pruneToWindow`). Limit: pages scrolled in beyond the window are not refetched, so a memo deleted elsewhere stays there until the screen is loaded anew.
 
 ### Failures such as Conflict
 
 A conflict the usecase can describe is an answer, not an error: `editMemo` and `editDocument` return `{ result: "conflict", conflict }` with the version somebody else saved, and the editor shows it and asks before writing over it. What still arrives as `ConflictError` is the race past that check; `isOptimisticLockFailure(failure)` names it, and the screen refetches and keeps the draft:
 
 ```tsx
-// apps/web/app/components/timeline/MemoEntry/index.tsx (excerpt)
+// apps/web/app/components/timeline/MemoEditDialog/index.tsx (excerpt)
 } catch (failure) {
   setError(displayFailure(failure, "保存できませんでした。…"));
   if (isOptimisticLockFailure(failure)) await router.invalidate();
