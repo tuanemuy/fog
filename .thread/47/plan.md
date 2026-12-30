@@ -73,7 +73,7 @@ PR の列は A がサーバー側、B がブラウザ側。番号の頭文字が
 ## 画面の文言（A）
 
 - 読み手: パスワードを再設定した利用者（P-03）と、AI の接続を見る利用者（P-13）
-- 決まりの出どころ: `spec/pages/index.md` の P-03・P-13。種類の呼び名の正本は `apps/web/app/components/settings/connectionKind.ts`
+- 決まりの出どころ: `spec/pages/index.md` の P-03・P-13。種類の呼び名の正本は `apps/web/app/components/settings/connectionKind.ts`、bot の接続の名前「fog bot」は `spec/domains/identity.md` の `AiClientConnectionOrigin`
 
 ## 画面の文言（B）
 
