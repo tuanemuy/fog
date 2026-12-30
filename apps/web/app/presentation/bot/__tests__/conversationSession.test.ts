@@ -1290,7 +1290,7 @@ describe("renaming", () => {
     expect(await screen.session.send("次")).toBe(true);
   });
 
-  it("does not hide what another screen added", async () => {
+  it("shows what another screen added, and can then be asked again", async () => {
     const { server, open } = setUp(answered);
     const screen = open();
     server.changeElsewhere(() => {
@@ -1300,7 +1300,43 @@ describe("renaming", () => {
       );
     });
     await expect(screen.session.rename("新しい名前")).rejects.toThrow();
-    expect(await screen.session.send("次")).toBe(false);
     expect(screen.state().messages).toHaveLength(4);
+    await screen.session.rename("新しい名前");
+    expect(screen.state().conversation.title).toBe("新しい名前");
+  });
+
+  it("leaves what another screen added to the loop's own write while the bot runs", async () => {
+    const { server, providers, open } = setUp(answered);
+    providers.replies = [{ open: [{ type: "textDelta", text: "途中" }] }];
+    const screen = open();
+    await screen.session.send("次");
+    await screen.until(() => providers.replyTurns.length === 1);
+    server.changeElsewhere(() => {
+      server.messages.push(botMessage(4, "別の画面の返事"));
+    });
+    await expect(screen.session.rename("新しい名前")).rejects.toThrow();
+    expect(screen.state().messages).toHaveLength(3);
+    screen.session.stop();
+    await screen.idle();
+    expect(screen.state().messages.at(-1)?.text).toBe("別の画面の返事");
+    expect(server.messages).toHaveLength(4);
+  });
+
+  it("keeps the older pages when only the answer was lost", async () => {
+    const { server, open } = setUp(answered);
+    server.fail("renameConversation", { error: lostAnswer(), recorded: true });
+    const screen = open();
+    const { messages } = screen.state();
+    await expect(screen.session.rename(" 新しい名前 ")).rejects.toThrow();
+    expect(screen.state().conversation.title).toBe("新しい名前");
+    expect(screen.state().messages).toBe(messages);
+  });
+
+  it("tells that the conversation is gone", async () => {
+    const { server, open } = setUp(answered);
+    const screen = open();
+    server.deleted = true;
+    await expect(screen.session.rename("新しい名前")).rejects.toThrow();
+    expect(screen.state().missing).toBe(true);
   });
 });

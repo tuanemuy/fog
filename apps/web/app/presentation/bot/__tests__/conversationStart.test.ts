@@ -39,11 +39,12 @@ const setUp = (error: unknown, items: readonly ConversationListItemView[]) => ({
 });
 
 const input = { text: TEXT, attachedMemoId: null };
+const FIRST = { knownIds: [], unsettled: false };
 
 describe("startConversation", () => {
   it("answers with the conversation it made", async () => {
     const server = setUp(null, []);
-    expect(await startConversation(server, input)).toEqual({
+    expect(await startConversation(server, input, FIRST)).toEqual({
       kind: "started",
       conversationId: "new",
     });
@@ -59,7 +60,7 @@ describe("startConversation", () => {
         item("made"),
         item("older"),
       ]);
-      expect(await startConversation(server, input)).toEqual({
+      expect(await startConversation(server, input, FIRST)).toEqual({
         kind: "found",
         conversationId: "made",
       });
@@ -70,20 +71,63 @@ describe("startConversation", () => {
   it("fails without asking again when nothing was made", async () => {
     const error = lostAnswer();
     const server = setUp(error, [item("busy", { messageCount: 2 })]);
-    expect(await startConversation(server, input)).toEqual({
+    expect(await startConversation(server, input, FIRST)).toEqual({
       kind: "failed",
       error,
     });
     expect(server.startConversation).toHaveBeenCalledTimes(1);
   });
 
-  it("fails when the list cannot be read either", async () => {
+  it("does not take a conversation that was there before for the new one", async () => {
+    const error = lostAnswer();
+    const server = setUp(error, [item("before")]);
+    expect(
+      await startConversation(server, input, {
+        knownIds: ["before"],
+        unsettled: false,
+      }),
+    ).toEqual({ kind: "failed", error });
+  });
+
+  it("leaves it unsettled when the list cannot be read either", async () => {
     const error = lostAnswer();
     const server = setUp(error, []);
-    server.listLatest.mockRejectedValue(lostAnswer());
-    expect(await startConversation(server, input)).toEqual({
-      kind: "failed",
+    server.listLatest.mockRejectedValue(systemFailure());
+    expect(await startConversation(server, input, FIRST)).toEqual({
+      kind: "unsettled",
       error,
+    });
+  });
+
+  describe("sending again what was left unsettled", () => {
+    const AGAIN = { knownIds: [], unsettled: true };
+
+    it("opens what was made, without making another", async () => {
+      const server = setUp(null, [item("made")]);
+      expect(await startConversation(server, input, AGAIN)).toEqual({
+        kind: "found",
+        conversationId: "made",
+      });
+      expect(server.startConversation).not.toHaveBeenCalled();
+    });
+
+    it("sends when nothing was made", async () => {
+      const server = setUp(null, []);
+      expect(await startConversation(server, input, AGAIN)).toEqual({
+        kind: "started",
+        conversationId: "new",
+      });
+    });
+
+    it("sends nothing while the list still cannot be read", async () => {
+      const error = lostAnswer();
+      const server = setUp(null, []);
+      server.listLatest.mockRejectedValue(error);
+      expect(await startConversation(server, input, AGAIN)).toEqual({
+        kind: "unsettled",
+        error,
+      });
+      expect(server.startConversation).not.toHaveBeenCalled();
     });
   });
 
@@ -92,12 +136,12 @@ describe("startConversation", () => {
 
   it("tells a missing memo from the rest, without reading the list", async () => {
     const missing = setUp(refusal("notFound", "ATTACHED_MEMO_NOT_FOUND"), []);
-    expect(await startConversation(missing, input)).toEqual({
+    expect(await startConversation(missing, input, FIRST)).toEqual({
       kind: "memoMissing",
     });
     const off = refusal("forbidden", "BOT_NOT_ENABLED");
     const refused = setUp(off, [item("made")]);
-    expect(await startConversation(refused, input)).toEqual({
+    expect(await startConversation(refused, input, FIRST)).toEqual({
       kind: "failed",
       error: off,
     });

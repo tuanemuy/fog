@@ -12,7 +12,7 @@
 - **実行位置とトランザクション境界**: 会話・bot 設定・bot 接続はどれも User Data DO にある。各ユースケースは DO の中で `UnitOfWorkProvider.run` を開き、**同期**のコールバックの中で完結する（`await` を挟めない）。`run` を入れ子にしない。request Worker 側は認証済みセッションから `userId` を解決して DO を選ぶだけで、DO の面はプリミティブだけを運ぶ（値オブジェクトは DO の中で組み直す）
 - **イベント・ジョブ**: bot が定めるイベント・ジョブは無い。ツールとして呼ぶ AI 操作の投入（`delete` の `purge-trash`）はその AI 操作の投入点であり、[async/index.md](../async/index.md) の該当行のとおりである
 - **OCC**: 会話への書き込みはすべて `Conversation` のルートの `version` で直列化する（domains/bot.md「振る舞い」）。`expectedVersion` を受けるかは下の「ユースケース一覧」の列だけが定める。受けるユースケースは、UoW 内で会話を読んだ直後、ほかの判定（ツール呼び出し・メッセージの不在、記録済みの状態を返すか、承認待ちか）より前に、`findById` が返した `version` と照合し、違えば何も書かずに `ConflictError("OPTIMISTIC_LOCK_FAILURE")` を返す。ブラウザが渡す値は domains/bot.md「1周の進み方」の直列化の規則が定める。競合したらブラウザは会話を読み直す。リトライはしない。`recordToolCallFailure` が受けないのは、照合を済ませた実行のスコープと、ほかの要求を挟まずに続けて行うからである（「ツール実行の業務エラーの記録」）
-- **冪等**: ツール呼び出しの ID はサーバーが `appendAssistantMessage` で採番して返す。クライアントは冪等キーを作らない。ツール呼び出しへの実行・承認・拒否は、この ID と `ToolCallProgress`（domains/bot.md）の判定で冪等になる。実行・承認・拒否が記録済みの状態を返す（`replayed: true`）のは `expectedVersion` の照合を通ったときだけで、その応答の `version` は要求の `expectedVersion` と同じである。応答を失って再送した要求は照合で `ConflictError` になり、読み直した会話に記録済みの結果が見える。**`startConversation` は冪等でない**（照合する会話がまだ無い）。応答を失ったブラウザは `listConversations` を読み直して作られたかを確かめ、作られていなければ送り直す。件数上限による削除は作成と同じスコープなので、作られていなければ削除も起きていない
+- **冪等**: ツール呼び出しの ID はサーバーが `appendAssistantMessage` で採番して返す。クライアントは冪等キーを作らない。ツール呼び出しへの実行・承認・拒否は、この ID と `ToolCallProgress`（domains/bot.md）の判定で冪等になる。実行・承認・拒否が記録済みの状態を返す（`replayed: true`）のは `expectedVersion` の照合を通ったときだけで、その応答の `version` は要求の `expectedVersion` と同じである。応答を失って再送した要求は照合で `ConflictError` になり、読み直した会話に記録済みの結果が見える。**`startConversation` は冪等でない**（照合する会話がまだ無い）。応答を失ったブラウザは `listConversations` を読み直して作られたかを確かめ、作られていなければ利用者が送り直せる。**作られた会話とみなすのは、一覧の先頭ページのうち、送る前に読んだ一覧に無く、メッセージが1件だけで、その先頭が送った本文の先頭と一致するものである**（要求と対応づける値は一覧に無い）。限界: 同じ本文で始めたばかりの、返事の無い会話を別の画面が作っていれば、それを取り違える。一覧の読み直しも失敗したら、同じ本文の次の送信は、一覧を確かめてから行う。件数上限による削除は作成と同じスコープなので、作られていなければ削除も起きていない
 - **now / id**: `container.clock.now()` / `container.idGenerator.next()` をユースケース冒頭で解決してドメインへ渡す
 - **テナント分離**: 外部入力の ID（`conversationId` / `messageId` / `toolCallId` / `attachedMemoId`）は自分の Durable Object の中だけで引く。他ユーザーの ID と、値オブジェクトの規則に合わない ID は、不在として NotFound になる（`recordToolCallFailure` は DO の中の値を受けるので、合わない ID を業務エラーにする）。以降のエラーケースでは個別に再掲しない
 - **入力検証**: transport 境界（サーバー関数の `inputValidator`）で形を検証し、値オブジェクトの構築で業務の規則を検証する。ツール呼び出しの入力スキーマへの適合は、`appendAssistantMessage` の transport 境界で確かめる（domains/index.md「AI 操作の本体と入口」。境界が渡す形は本ファイルの appendAssistantMessage）。実行する時点では記録済みの入力を再水和する（[ai-operations.md](./ai-operations.md)「記録済みの入力の再水和」）
@@ -98,7 +98,7 @@ export function classifyToolCallFailure(
 
 ### 概要
 
-新しい会話と、その最初の利用者メッセージを作る（S-BT-03）。「この投稿について相談」（S-BT-04）では最初のメッセージにメモを添付する。会話の件数上限による古い会話の削除を同じスコープで行う（`ConversationQuota`）。
+新しい会話と、その最初の利用者メッセージを作る（S-BT-03）。「この投稿について相談」（S-BT-04）では最初のメッセージにメモを添付する。送る前に画面へ出すメモは、memo の showMemoInTimeline で読む（[memo.md](./memo.md)）。会話の件数上限による古い会話の削除を同じスコープで行う（`ConversationQuota`）。
 
 ### 入力DTO
 

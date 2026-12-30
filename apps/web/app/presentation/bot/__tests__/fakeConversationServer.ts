@@ -213,7 +213,7 @@ export class FakeConversationServer implements ConversationServer {
 
   renameConversation: ConversationServer["renameConversation"] = (input) =>
     this.#write("renameConversation", input, () => {
-      this.title = input.title;
+      this.title = input.title.trim();
       return {};
     });
 

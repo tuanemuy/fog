@@ -106,6 +106,26 @@ describe("a new conversation", () => {
     expect(pendingStarts.size).toBe(0);
   });
 
+  it("looks for what was made before it sends the same words again", async () => {
+    const opened = await open();
+    backend.fail("startConversation", lostAnswer());
+    backend.fail("listConversations", lostAnswer());
+    write("届いた？");
+    press("送信");
+    await screen.findByText(
+      "会話を作成できたか確かめられませんでした。下書きは残っています。",
+    );
+    backend.conversations = [
+      listItem("c9", {
+        latestMessageHead: { role: "user", text: "届いた？" },
+        messageCount: 1,
+      }),
+    ];
+    press("再送信");
+    await waitFor(() => expect(pathOf(opened)).toBe("/bot/c9"));
+    expect(backend.inputsOf("startConversation")).toHaveLength(1);
+  });
+
   it("goes on without a memo that is gone", async () => {
     await open({ kind: "missing" });
     write("それでも");

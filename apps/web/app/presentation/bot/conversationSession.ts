@@ -345,7 +345,8 @@ export class ConversationSession {
 
   /** Rejects when the name was not changed. Goes on beside whatever the bot does. */
   async rename(title: string): Promise<void> {
-    await this.#nameConversation(this.#screen.signal, (observed) =>
+    const { signal } = this.#screen;
+    await this.#nameConversation(signal, title, (observed) =>
       this.#environment.server.renameConversation({ ...observed, title }),
     );
   }
@@ -897,7 +898,7 @@ export class ConversationSession {
       );
       if (turn.kind !== "finished" || turn.reason !== "endTurn") return;
       const title = ConversationTitle.create(turn.text);
-      await this.#nameConversation(screen, (observed) =>
+      await this.#nameConversation(screen, title, (observed) =>
         this.#environment.server.applyGeneratedTitle({ ...observed, title }),
       );
     };
@@ -906,12 +907,12 @@ export class ConversationSession {
 
   /**
    * A name that failed may have been recorded, and the next write would then
-   * go out with an old version: the header is read again in the same turn of
-   * the queue. It is left alone where the messages have moved on elsewhere,
-   * so that the next write finds the conflict.
+   * go out with an old version: the conversation is read again in the same
+   * turn of the queue.
    */
   #nameConversation(
     screen: AbortSignal,
+    title: string,
     send: (
       observed: ObservedConversation,
     ) => Promise<Readonly<{ conversation: ConversationHeaderView }>>,
@@ -925,17 +926,37 @@ export class ConversationSession {
         });
         this.#update({ conversation });
       } catch (error) {
-        await this.#refreshHeader().catch(() => undefined);
+        const missing = await this.#rereadAfterNaming(error, title);
+        if (missing && !screen.aborted) this.#update({ missing: true });
         throw error;
       }
     });
   }
 
-  async #refreshHeader(): Promise<void> {
-    const { conversation, messages } = await this.#readLatest();
-    if (messages.at(-1)?.messageId === this.#state.messages.at(-1)?.messageId) {
-      this.#update({ conversation });
+  /**
+   * Whether the conversation is gone. What another screen changed is shown
+   * at once while nothing runs; a loop finds it at its next write.
+   */
+  async #rereadAfterNaming(error: unknown, title: string): Promise<boolean> {
+    if (codeOf(error) === BotErrorCode.ConversationNotFound) return true;
+    const { version } = this.#state.conversation;
+    let page: ConversationPageView;
+    try {
+      page = await this.#readLatest();
+    } catch (reloadError) {
+      return codeOf(reloadError) === BotErrorCode.ConversationNotFound;
     }
+    const { conversation } = page;
+    if (conversation.version === version) return false;
+    if (
+      conversation.version === version + 1 &&
+      conversation.title === title.trim()
+    ) {
+      this.#update({ conversation });
+    } else if (this.#state.activity.kind === "idle") {
+      this.#update({ ...contentOf(page), halt: null });
+    }
+    return false;
   }
 }
 

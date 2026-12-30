@@ -44,16 +44,27 @@ export function NewConversation({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What went out without its being known whether a conversation was made. */
+  const [unsettled, setUnsettled] = useState<string | null>(null);
   const { choice } = bot;
 
   const send = async () => {
     if (!choice || sending) return;
     setSending(true);
     setError(null);
-    const start = await startConversation(server, {
-      text,
-      attachedMemoId: attachment.kind === "memo" ? attachment.memo.id : null,
-    });
+    const start = await startConversation(
+      server,
+      {
+        text,
+        attachedMemoId: attachment.kind === "memo" ? attachment.memo.id : null,
+      },
+      {
+        knownIds: conversations.items.map(
+          ({ conversationId }) => conversationId,
+        ),
+        unsettled: unsettled === text,
+      },
+    );
     switch (start.kind) {
       case "started":
         pendingStarts.add(start.conversationId);
@@ -65,10 +76,14 @@ export function NewConversation({
         setSending(false);
         return;
       case "failed":
+      case "unsettled":
+        setUnsettled(start.kind === "unsettled" ? text : null);
         setError(
           displayFailure(
             start.error,
-            "会話を作成できませんでした。下書きは残っています。",
+            start.kind === "unsettled"
+              ? "会話を作成できたか確かめられませんでした。下書きは残っています。"
+              : "会話を作成できませんでした。下書きは残っています。",
           ),
         );
         setSending(false);
