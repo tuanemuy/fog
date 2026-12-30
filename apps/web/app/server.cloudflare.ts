@@ -12,6 +12,7 @@ import type { RequestContainer } from "@repo/core/application/di/types";
 import defaultEntry from "@tanstack/react-start/server-entry";
 import { handleAiRoute, isAiRoute } from "./presentation/ai/router";
 import { attachAiRuntime } from "./presentation/ai/runtime";
+import { withConnectPolicy } from "./presentation/connectPolicy";
 import { handleExport, isExportRoute } from "./presentation/export/handler";
 import { handleDiagnostics } from "./worker/cloudflare/diagnostics";
 import {
@@ -47,41 +48,45 @@ const storage = slot[ALS_SYMBOL] ?? new AsyncLocalStorage<RequestContainer>();
 slot[ALS_SYMBOL] = storage;
 installContainerStore({ getStore: () => storage.getStore() });
 
+async function respond(request: Request, env: ServerEnv): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname.startsWith("/__diagnostics/")) {
+    return handleDiagnostics(request, env);
+  }
+  if (isOperatorRoute(url.pathname)) {
+    return handleOperator(request, { env });
+  }
+  if (isSsoRoute(url.pathname)) {
+    return handleSso(request, env);
+  }
+  const config = readRequestServerConfig(env);
+  const container = createRequestContainer(config);
+  const aiRuntime = createAiRuntime(config);
+  attachAiRuntime(container, aiRuntime);
+  if (isAiRoute(url.pathname)) {
+    return storage.run(container, () =>
+      handleAiRoute(request, url.pathname, {
+        container,
+        runtime: aiRuntime,
+        appUrl: config.appUrl,
+        serverVersion: APP_VERSION,
+      }),
+    );
+  }
+  if (isExportRoute(url.pathname)) {
+    return storage.run(container, () =>
+      handleExport(request, {
+        container,
+        createArchiveWriter: createZipArchiveWriter,
+      }),
+    );
+  }
+  return storage.run(container, () => defaultEntry.fetch(request));
+}
+
 export default {
   async fetch(request: Request, env: ServerEnv): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname.startsWith("/__diagnostics/")) {
-      return handleDiagnostics(request, env);
-    }
-    if (isOperatorRoute(url.pathname)) {
-      return handleOperator(request, { env });
-    }
-    if (isSsoRoute(url.pathname)) {
-      return handleSso(request, env);
-    }
-    const config = readRequestServerConfig(env);
-    const container = createRequestContainer(config);
-    const aiRuntime = createAiRuntime(config);
-    attachAiRuntime(container, aiRuntime);
-    if (isAiRoute(url.pathname)) {
-      return storage.run(container, () =>
-        handleAiRoute(request, url.pathname, {
-          container,
-          runtime: aiRuntime,
-          appUrl: config.appUrl,
-          serverVersion: APP_VERSION,
-        }),
-      );
-    }
-    if (isExportRoute(url.pathname)) {
-      return storage.run(container, () =>
-        handleExport(request, {
-          container,
-          createArchiveWriter: createZipArchiveWriter,
-        }),
-      );
-    }
-    return storage.run(container, () => defaultEntry.fetch(request));
+    return withConnectPolicy(await respond(request, env));
   },
   async queue(batch: MessageBatch<unknown>, env: ServerEnv): Promise<void> {
     await runQueueBatch(batch as MessageBatch<OutboxQueueMessage>, env);

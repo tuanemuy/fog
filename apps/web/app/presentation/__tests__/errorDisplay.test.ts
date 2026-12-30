@@ -1,3 +1,10 @@
+import { BotErrorCode } from "@repo/core/domain/bot/errorCode";
+import {
+  CONVERSATION_TITLE_MAX_CODE_POINTS,
+  REJECTION_REASON_MAX_CODE_POINTS,
+  SYSTEM_PROMPT_MAX_CODE_POINTS,
+  USER_MESSAGE_MAX_CODE_POINTS,
+} from "@repo/core/domain/bot/valueObject";
 import { IdentityErrorCode } from "@repo/core/domain/identity/errorCode";
 import { KnowledgeErrorCode } from "@repo/core/domain/knowledge/errorCode";
 import {
@@ -38,6 +45,69 @@ const BODY_TOO_LONG_MESSAGE = `本文は${DOCUMENT_BODY_MAX_CODE_POINTS.toLocale
 // consulted — `toAuthErrorDisplay` routes `email` / `password` to their
 // own fields and returns before ever reaching this function, so the auth
 // suite cannot reach the label table.
+
+describe("the bot's errors", () => {
+  const bound = (limit: number) => limit.toLocaleString("ja-JP");
+  const render = (code: string) =>
+    renderErrorMessage({ kind: "business", code, message: "In English" });
+
+  it.each([
+    [BotErrorCode.EmptyConversationTitle, "会話の名前を入力してください。"],
+    [BotErrorCode.ConversationTitleMultiline, "会話の名前に改行は使えません"],
+    [
+      BotErrorCode.ConversationTitleTooLong,
+      `会話の名前は${bound(CONVERSATION_TITLE_MAX_CODE_POINTS)}文字以内で入力してください`,
+    ],
+    [BotErrorCode.EmptyUserMessage, "メッセージを入力してください"],
+    [
+      BotErrorCode.UserMessageTooLong,
+      `メッセージは${bound(USER_MESSAGE_MAX_CODE_POINTS)}文字以内で入力してください`,
+    ],
+    [
+      BotErrorCode.RejectionReasonTooLong,
+      `理由は${bound(REJECTION_REASON_MAX_CODE_POINTS)}文字以内で入力してください`,
+    ],
+    [BotErrorCode.EmptySystemPrompt, "システムプロンプトを入力してください"],
+    [
+      BotErrorCode.SystemPromptTooLong,
+      `システムプロンプトは${bound(SYSTEM_PROMPT_MAX_CODE_POINTS)}文字以内で入力してください`,
+    ],
+    [
+      BotErrorCode.AssistantMessageTooLong,
+      "返事が長すぎて、会話に記録できませんでした。",
+    ],
+    [
+      BotErrorCode.TooManyToolCalls,
+      "一度に実行できる操作の数を超えたため、返事を会話に記録できませんでした。",
+    ],
+    [
+      BotErrorCode.ToolCallInputTooLarge,
+      "操作の内容が大きすぎて、返事を会話に記録できませんでした。",
+    ],
+    [BotErrorCode.EmptyDigest, "会話を要約できませんでした。"],
+    [BotErrorCode.DigestTooLong, "会話を要約できませんでした。"],
+  ])("renders %s in the user's language", (code, wording) => {
+    expect(render(code)).toBe(wording);
+  });
+
+  it.each([
+    BotErrorCode.UnexpectedUserMessage,
+    BotErrorCode.UnexpectedAssistantMessage,
+    BotErrorCode.PendingToolCalls,
+    BotErrorCode.DigestRangeOutOfBounds,
+    BotErrorCode.DigestCoversOpenToolCalls,
+  ])("renders %s as a clash with another operation", (code) => {
+    expect(render(code)).toBe("他の操作と競合しました。もう一度お試しください");
+  });
+
+  it("says the bot is off, not that a permission is missing", () => {
+    const refused = (code: string) =>
+      renderErrorMessage({ kind: "forbidden", code, message: "In English" });
+
+    expect(refused(BotErrorCode.BotNotEnabled)).toBe("bot は無効です");
+    expect(refused("OTHER")).toBe("権限がありません");
+  });
+});
 
 describe("renderErrorMessage", () => {
   // The reason the table exists: `fieldErrors` keys are the transport
