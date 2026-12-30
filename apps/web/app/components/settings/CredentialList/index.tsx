@@ -22,10 +22,13 @@ import { Icon } from "@/components/ui/Icon";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
 import { useFocusKept } from "@/components/ui/useFocusKept";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { unlinkSsoCredentialFn } from "../actions";
 import { useSsoLinkFailure } from "../SsoNotice";
 import { isCredentialUnlinkedResult } from "../schema";
+
+const UNLINKED: MadeHere<ReadonlySet<string>> = { initial: new Set() };
 
 export const LINK_INTENT = "link";
 
@@ -85,7 +88,7 @@ export function CredentialList({
   const [failure, setFailure] = useState<
     (FormFailure & Readonly<{ credential: CredentialView }>) | null
   >(null);
-  const [unlinked, setUnlinked] = useState<ReadonlySet<string>>(new Set());
+  const [unlinked, setUnlinked] = useMadeHere(UNLINKED);
   const [shown, remove] = useOptimistic<readonly CredentialView[], string>(
     credentials.filter((c) => !unlinked.has(c.credentialId)),
     (current, credentialId) =>

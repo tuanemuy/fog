@@ -6,6 +6,7 @@ import { PasswordResetDonePending } from "@/components/settings/PasswordResetDon
 import { Loaded } from "@/components/ui/Loaded";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
+import { begun } from "@/presentation/madeHere";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 
 const renderDone = createServerFn({ method: "GET" })
@@ -27,11 +28,9 @@ export const Route = createFileRoute(
   staleTime: 0,
   ...streamingRouteOptions,
   loader: async () => {
-    // When it began: a revocation made here after that is laid over it
-    // (`AiConnectionsPanel`).
-    const loadId = Date.now();
+    const at = Date.now();
     const { Done } = await renderDone();
-    return { Done, loadId };
+    return { Done: begun(Done, at) };
   },
   head: ({ match }) =>
     routeHead(match, {
@@ -43,10 +42,10 @@ export const Route = createFileRoute(
 });
 
 function PasswordResetDonePage() {
-  const { Done, loadId } = Route.useLoaderData();
+  const { Done } = Route.useLoaderData();
   return (
     <Suspense fallback={<PasswordResetDonePending />}>
-      <Loaded promise={Done} loadId={loadId} />
+      <Loaded promise={Done} />
     </Suspense>
   );
 }

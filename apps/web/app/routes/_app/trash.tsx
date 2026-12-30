@@ -10,6 +10,7 @@ import { RetentionRail } from "@/components/trash/RetentionRail";
 import { Loaded } from "@/components/ui/Loaded";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
+import { begun } from "@/presentation/madeHere";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 
 const renderTrash = createServerFn({ method: "GET" })
@@ -28,10 +29,9 @@ export const Route = createFileRoute("/_app/trash")({
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
   loader: async () => {
-    // When it began: what was done here after that is laid over it (`TrashBoard`).
-    const loadId = Date.now();
+    const at = Date.now();
     const { Trash } = await renderTrash();
-    return { Trash, loadId };
+    return { Trash: begun(Trash, at) };
   },
   head: ({ match }) =>
     routeHead(match, { title: "ゴミ箱 — fog", path: "/trash" }),
@@ -40,11 +40,11 @@ export const Route = createFileRoute("/_app/trash")({
 });
 
 function TrashPage() {
-  const { Trash, loadId } = Route.useLoaderData();
+  const { Trash } = Route.useLoaderData();
   return (
     <Suspense fallback={<TrashPending />}>
       <KnowledgeBody>
-        <Loaded promise={Trash} loadId={loadId} />
+        <Loaded promise={Trash} />
       </KnowledgeBody>
     </Suspense>
   );

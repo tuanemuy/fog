@@ -6,46 +6,33 @@ import {
   use,
   useContext,
   useDeferredValue,
-  useMemo,
-  useState,
 } from "react";
+import { beganAt } from "@/presentation/madeHere";
 
 const LoadContext = createContext<number | null>(null);
 
-/** The load that what is under it came from. */
+/** Says when the load began that what is under it came from. */
 export const LoadProvider = LoadContext.Provider;
 
 /**
- * `Deferred`, with the load it is of: while a new one is on its way the last
- * content stays, and so does that content's own `loadId`. `loadId` is when the
- * load began, by the browser's clock.
+ * `Deferred`, for a screen that lays its own changes over what it is given:
+ * while a new load is on its way the last content stays, and so does the time
+ * that content's load began (`begun`).
  */
-export function Loaded({
-  promise,
-  loadId,
-}: Readonly<{ promise: Promise<ReactNode>; loadId: number }>) {
-  const load = useDeferredValue(
-    useMemo(() => ({ promise, loadId }), [promise, loadId]),
-  );
-  const content = use(load.promise);
-  return <LoadProvider value={load.loadId}>{content}</LoadProvider>;
-}
-
-export function useLoadId(): number {
-  const loadId = useContext(LoadContext);
-  if (loadId === null) {
-    throw new Error("What a load brought must be drawn inside a Loaded");
-  }
-  return loadId;
+export function Loaded({ promise }: Readonly<{ promise: Promise<ReactNode> }>) {
+  const shown = useDeferredValue(promise);
+  const content = use(shown);
+  return <LoadProvider value={beganAt(shown)}>{content}</LoadProvider>;
 }
 
 /**
  * When the load of what is drawn began, to be compared with when something was
- * done here. The first one a visit sees comes from the server or the cache, and
- * is older than anything done here whatever it says.
+ * done here.
  */
 export function useLoadedAt(): number {
-  const loadId = useLoadId();
-  const [first] = useState(loadId);
-  return loadId === first ? Number.NEGATIVE_INFINITY : loadId;
+  const loadedAt = useContext(LoadContext);
+  if (loadedAt === null) {
+    throw new Error("What a load brought must be drawn inside a Loaded");
+  }
+  return loadedAt;
 }

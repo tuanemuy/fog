@@ -10,6 +10,7 @@ import {
 import { type RenderResult, render } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { expect } from "vitest";
+import { LoadProvider } from "@/components/ui/Loaded";
 
 /**
  * The paths a `Link` under test may point at. Every entry is a stub route
@@ -58,7 +59,11 @@ function buildRouter(
   path: string,
   staticData: StubStaticData,
 ) {
-  const rootRoute = createRootRoute({ component: () => element });
+  const rootRoute = createRootRoute({
+    component: () => (
+      <LoadProvider value={Number.NEGATIVE_INFINITY}>{element}</LoadProvider>
+    ),
+  });
   const children = STUB_PATHS.map((stubPath) =>
     createRoute({
       getParentRoute: () => rootRoute,

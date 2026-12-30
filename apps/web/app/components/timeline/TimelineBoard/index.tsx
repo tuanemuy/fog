@@ -20,11 +20,13 @@ import {
 import { useScreenScrollContainer } from "@/components/layout/ShellSlots";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { useLoadedAt } from "@/components/ui/Loaded";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
   calendarDateOf,
@@ -57,6 +59,14 @@ export type TimelineBoardInitial = TimelineWindowView &
   Readonly<{ target: TimelineTarget | null }>;
 
 type Direction = "older" | "newer";
+
+/** What was deleted and edited on the timeline, at any of its addresses. */
+const MADE: MadeHere<
+  Readonly<{
+    removed: readonly Readonly<{ memoId: string; at: number }>[];
+    edited: ReadonlyMap<string, MemoView>;
+  }>
+> = { initial: { removed: [], edited: new Map() } };
 
 /** The rhythm of the column: the same between headings, memos and notices. */
 const STACK_CLASS = "flex flex-col gap-md lg:gap-xl";
@@ -161,7 +171,8 @@ export function TimelineBoard({
   const mode = timelineModeOf(search);
 
   const [loaded, setLoaded] = useState<TimelineItemView[]>([]);
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const loadedAt = useLoadedAt();
+  const [made, setMade] = useMadeHere(MADE);
   const [cursors, setCursors] = useState<{
     older: string | null | undefined;
     newer: string | null | undefined;
@@ -218,10 +229,19 @@ export function TimelineBoard({
     });
   }
 
-  const base = mergeTimeline(
-    initial.items,
-    pruneToWindow(initial, loaded),
-  ).filter((memo) => !removed.has(memo.id));
+  // Not for good: it may have been restored since, and a window asked for after
+  // the delete says so.
+  const removed = new Set(
+    made.removed.filter(({ at }) => at > loadedAt).map(({ memoId }) => memoId),
+  );
+  const base = mergeTimeline(initial.items, pruneToWindow(initial, loaded))
+    .filter((memo) => !removed.has(memo.id))
+    .map((memo) => {
+      const edited = made.edited.get(memo.id);
+      return edited === undefined || edited.version <= memo.version
+        ? memo
+        : { ...edited, sourceDocuments: memo.sourceDocuments };
+    });
   const [shown, removeShown] = useOptimistic(base, (current, id: string) =>
     current.filter((memo) => memo.id !== id),
   );
@@ -389,7 +409,8 @@ export function TimelineBoard({
       }
       // Keep it out of the list across the optimistic revert and until
       // the refetched window no longer carries it.
-      setRemoved((current) => new Set(current).add(memo.id));
+      const removal = { memoId: memo.id, at: Date.now() };
+      setMade((known) => ({ ...known, removed: [...known.removed, removal] }));
       setLoaded((current) => current.filter((item) => item.id !== memo.id));
       setDeleteTarget(null);
       toast(said);
@@ -398,14 +419,10 @@ export function TimelineBoard({
   };
 
   const onSaved = (memo: MemoView) =>
-    setLoaded((current) => {
-      const known =
-        current.find((item) => item.id === memo.id) ??
-        initial.items.find((item) => item.id === memo.id);
-      return mergeTimeline(current, [
-        { ...memo, sourceDocuments: known?.sourceDocuments ?? [] },
-      ]);
-    });
+    setMade((known) => ({
+      ...known,
+      edited: new Map(known.edited).set(memo.id, memo),
+    }));
 
   return (
     <section

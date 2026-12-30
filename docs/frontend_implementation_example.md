@@ -67,7 +67,10 @@ export const Route = createFileRoute("/_app/_timeline/")({
   loaderDeps: ({ search }) => compactSearch(search),
   loader: ({ deps }) => {
     // Not awaited: a slow or failed call waits and fails where the list stands.
-    const Timeline = renderTimeline({ data: deps }).then((r) => r.Timeline);
+    // `begun` notes when, for what is changed on the screen after that.
+    const Timeline = begun(
+      renderTimeline({ data: deps }).then((r) => r.Timeline),
+    );
     return unawaited({ Timeline, loadId: Date.now() });
   },
   component: TimelinePage,
@@ -88,7 +91,7 @@ function TimelinePage() {
       }}
     >
       <Suspense fallback={<SkeletonCards />}>
-        <Deferred promise={Timeline} />
+        <Loaded promise={Timeline} />
       </Suspense>
     </CatchBoundary>
   );
@@ -138,13 +141,16 @@ The skeleton is one part for every screen: `SkeletonCards` (`apps/web/app/compon
 What is on the screen stays, with everything written on it, and the frame says so; no route does anything for it. `withKeptScreens` (`apps/web/app/presentation/keptScreens.ts`, composed in `router.tsx`) holds back what a loader brings for a match that is already shown until all of it can be read, and only then puts it on the screen: an error boundary unmounts what it held, so a failure must be known before it is drawn. A promise that `renderServerComponent` fulfilled can still fail while its content streams in; `readServerTree` (`presentation/serverTree.tsx`) reads it to its end. A promise whose piece of the answer did not come before the connection was lost would wait for good; `cutAnswerMiddleware` (`presentation/cutAnswerMiddleware.ts`), which `start.ts` puts before every server function, rejects it. A loader of several promises keeps the parts that failed and takes the ones that came. Reloads can meet: each part shows the latest load it came with, and the notice stays while a later one has failed.
 
 - `ReloadNotice` (`apps/web/app/components/layout/ReloadNotice`) says 「最新の内容を読み込めませんでした。」 with 再試行, in the row of the header (`HeaderBar`) and under the lockup of `AuthFrame`, until a reload succeeds. It is hidden while a failure stands in the screen's own place (`data-load-failed`), which has the same 再試行. The change that led to the reload has been made, so a screen reports only the failure of the change itself.
-- The list that stays is the one from before the change, so its owner remembers what a confirmed change took away or rewrote and does not wait for the reload to show it. A new list does not end that either: reloads can meet, and one that began before the change may be the last to come. The records: `removed` in `TimelineBoard`, `unlinked` in `CredentialList`, `revoked` in `AiConnectionsList`, each by the id of what was taken away. A change to all of a list, or to its count, reaches past what the screen has listed: there the record says when the change was made, and is laid over the loads that began before it — `changes` in `TopicsBoard` and `TrashBoard`, `allRevokedAt` in `AiConnectionsPanel`. The route's loader notes when it began as `loadId`, before anything it awaits, and `Loaded` (`components/ui/Loaded`), in the place of `Deferred`, hands it down with the content it is of (`useLoadedAt`).
+- What stays, and what the router's cache shows on the way back to a screen, is from before the change. So the screen records what a confirmed change took away or rewrote, and lays it over what the loader brought without waiting for the reload. A new load does not end that either: reloads can meet, and one that began before the change may be the last to come. The record is kept with `useMadeHere` (`presentation/madeHere.ts`) and not in a `useState`: it is there again when the screen was left before the reload came, and takes the answer that came after it was left. It lasts until the page is loaded anew, so it must not hide what is changed back later; each record names either the version or the time that ends it, or an id that is never used again.
+  - By id: `UNLINKED` in `CredentialList`, `REVOKED` in `AiConnectionsList`.
+  - By version, for what was rewritten: `edited` in `TimelineBoard`, `SAVED` in `TopicDetail`. The later version is shown, whichever side it is on.
+  - By time, for what can come back, and for a change to all of a list or to its count, which reaches past what the screen has listed: `removed` in `TimelineBoard`, `MADE` in `TopicsBoard` and `TrashBoard`, `ALL_REVOKED_AT` in `AiConnectionsPanel`, `SAVED` in `RetentionForm`. It is laid only over the loads that began before it. The route's loader notes when it began with `begun`, before anything it awaits, and `Loaded` (`components/ui/Loaded`), in the place of `Deferred`, hands that down with the content (`useLoadedAt`). What the server drew into the page has no note and counts as older than any change.
 - A screen opened again from the router's cache is kept as well. Where a change leads to the screen of what was changed, `useOpenChanged` (`presentation/useOpenChanged.ts`) drops the copy from before the change first: saved, a document never opens as it was.
 - Not kept: a first load, another target (other params or `loaderDeps`), and a call that answers with a redirect, not found, 401 or 403. These go to the router or the boundaries (see "Error / Not Found").
 - Limit: of what a server component throws while it streams, the browser learns only that the server failed. The session is then asked for again, and a user without one goes to the login. A 403 or a `notFound` thrown there is kept with the notice like any other failure, so render an absence instead of throwing it (`KnowledgeNotFound`).
 - `ReloadNotice` makes the header higher, and gives its height to `--space-landing` (`styles/tokens.css`), so that what is scrolled to stops under it. While it loads again it keeps that height: a retry that fails puts the same notice back over the same place.
 - What was kept is not taken for new: `withoutFailedLoads` loads it again on the next move.
-- Put a value that describes a load (`loadId`) in the same loader result as its promise: with one promise, they stay or change together. With several, a part that was kept stands beside the new `loadId`.
+- `loadId` in a loader result only tells one load from the next, to reset a `CatchBoundary`. Where a part was kept, it stands beside the new `loadId`; when a part's own load began is noted on its promise (`begun`).
 - A screen that must look busy while the same content is asked for again reads `reloading` from its match (`presentation/reloadState.ts`), as the search does.
 
 ### 2. Call directly from an event handler

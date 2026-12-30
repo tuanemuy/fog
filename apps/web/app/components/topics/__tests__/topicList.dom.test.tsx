@@ -44,7 +44,7 @@ async function draw(topics: readonly TopicWithDocumentsView[]) {
     const [load, setLoad] = useState<Load>({ topics, loadId: 0 });
     handOver = setLoad;
     return (
-      <TopicsBoard loadId={load.loadId}>
+      <TopicsBoard>
         <LoadProvider value={load.loadId}>
           <TopicList initial={{ topics: load.topics }} />
         </LoadProvider>
@@ -137,7 +137,7 @@ describe("TopicList: sections", () => {
     expect(screen.queryByRole("region", { name: /完了済み/ })).toBeNull();
     await renderWithRouter(
       withShell(
-        <TopicsBoard loadId={0}>
+        <TopicsBoard>
           <LoadProvider value={0}>
             <TopicList
               initial={{ topics: [topic("b", "済み", { status: "archived" })] }}

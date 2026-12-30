@@ -1029,6 +1029,58 @@ describe("a fresh list from the server", () => {
       expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
     });
 
+    it.each([
+      { deletedCount: 1, failedCount: 1 },
+      { deletedCount: 0, failedCount: 1 },
+    ])(
+      "is empty once the last row turns out to be gone, after $deletedCount went and $failedCount stayed",
+      async (answer) => {
+        mocks.emptyTrashFn.mockResolvedValueOnce(answer);
+        mocks.restoreMemoFn.mockRejectedValueOnce(notFound("MEMO_NOT_FOUND"));
+        await drawLoaded(list([MEMO]));
+        press("空にする");
+        confirm(
+          await dialogOf("ゴミ箱の1件を完全に削除しますか？"),
+          "完全に削除",
+        );
+        await waitFor(() => expect(heading().textContent).toBe("残り 1件"));
+        press("三条の川辺で夕方の光を撮る。 を復元");
+        expect(await screen.findByText("ゴミ箱は空です")).toBeTruthy();
+        expect(button("空にする").disabled).toBe(true);
+      },
+    );
+
+    it("does not say there is none while rows are left", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 3,
+        failedCount: 1,
+      });
+      mocks.hardDeleteTrashItemFn.mockResolvedValueOnce({ deleted: true });
+      await drawLoaded(list(ALL));
+      press("空にする");
+      confirm(
+        await dialogOf("ゴミ箱の4件を完全に削除しますか？"),
+        "完全に削除",
+      );
+      await waitFor(() => expect(heading().textContent).toBe("残り 1件"));
+      press("春の展示 を完全に削除");
+      confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("keeps the server's count where the pages have moved and one is missing", async () => {
+      mocks.listTrashFn.mockResolvedValueOnce(
+        list([TOPIC, HOMELESS], { page: 2, totalCount: 4, limit: 2 }),
+      );
+      await drawLoaded(list([MEMO, TOPIC], { totalCount: 4, limit: 2 }));
+      press("さらに表示");
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の4件を完全に削除しますか？")).toBeTruthy();
+    });
+
     it("does not add a next page of the list before to one read since", async () => {
       const next = deferred();
       mocks.listTrashFn.mockReturnValueOnce(next.promise);

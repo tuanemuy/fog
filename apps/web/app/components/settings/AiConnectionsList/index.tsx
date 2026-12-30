@@ -14,10 +14,13 @@ import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { isOptimisticLockFailure } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { revokeAiClientConnectionFn } from "../actions";
 import { isConnectionRevokedResult } from "../schema";
+
+const REVOKED: MadeHere<ReadonlySet<string>> = { initial: new Set() };
 
 /** A connection on its way out, or one whose revocation did not go through. */
 type RowState = "revoking" | FormFailure;
@@ -42,7 +45,7 @@ export function AiConnectionsList({
   const today = useToday();
   const revoke = useServerFn(revokeAiClientConnectionFn);
   const [rows, setRows] = useState<ReadonlyMap<string, RowState>>(new Map());
-  const [revoked, setRevoked] = useState<ReadonlySet<string>>(new Set());
+  const [revoked, setRevoked] = useMadeHere(REVOKED);
   const [confirming, setConfirming] = useState<AiClientConnectionView | null>(
     null,
   );

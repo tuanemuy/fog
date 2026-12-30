@@ -21,6 +21,8 @@ const server = vi.hoisted(() => {
     /** 「メモを編集」 over another screen: what it opens on, and its save. */
     loadMemo: (): Promise<unknown> => Promise.resolve(),
     saveMemo: (): Promise<unknown> => Promise.resolve(),
+    /** The change a test makes on a screen, with whatever it was given. */
+    change: (_input: { data?: unknown }): Promise<unknown> => Promise.resolve(),
     answer: (_feed: Feed): Promise<unknown> => Promise.resolve(),
   };
 });
@@ -69,6 +71,7 @@ vi.mock("@/components/timeline/actions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/timeline/actions")>()),
   loadMemoToEditFn: () => server.loadMemo(),
   editMemoFn: () => server.saveMemo(),
+  softDeleteMemoFn: (input: { data?: unknown }) => server.change(input),
 }));
 
 vi.mock("@/components/aiClients/actions", async (importOriginal) => ({

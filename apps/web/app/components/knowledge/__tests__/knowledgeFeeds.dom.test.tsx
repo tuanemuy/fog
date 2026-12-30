@@ -200,7 +200,7 @@ describe("the leaves with their subject", () => {
     });
     await renderWithRouter(
       withShell(
-        <TopicsBoard loadId={0}>
+        <TopicsBoard>
           <LoadProvider value={0}>{await TopicsFeed()}</LoadProvider>
         </TopicsBoard>,
       ),

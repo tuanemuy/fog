@@ -13,10 +13,15 @@ import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { revokeAllAiClientConnectionsFn } from "../actions";
 import { isConnectionsRevokedResult } from "../schema";
+
+const ALL_REVOKED_AT: MadeHere<number> = {
+  initial: Number.NEGATIVE_INFINITY,
+};
 
 export function revokedMessage(revokedCount: number): string {
   return `${revokedCount}件の接続を解除しました`;
@@ -65,7 +70,7 @@ export function AiConnectionsPanel({
   const loadedAt = useLoadedAt();
   // When the last run that left none of them ended. A list asked for before
   // that has none to show, not even one this screen never listed.
-  const [allRevokedAt, setAllRevokedAt] = useState(Number.NEGATIVE_INFINITY);
+  const [allRevokedAt, setAllRevokedAt] = useMadeHere(ALL_REVOKED_AT);
   const active =
     loadedAt < allRevokedAt
       ? []
@@ -78,7 +83,7 @@ export function AiConnectionsPanel({
           isConnectionsRevokedResult,
           "revokeAllAiClientConnectionsFn",
         );
-        if (result.failedCount === 0) setAllRevokedAt(Date.now());
+        if (result.failedCount === 0) setAllRevokedAt(() => Date.now());
         if (result.revokedCount > 0) {
           toast(revokedMessage(result.revokedCount));
         } else if (result.failedCount === 0) {

@@ -9,11 +9,13 @@ import {
   timelineSearchSchema,
 } from "@/components/timeline/search";
 import { Deferred } from "@/components/ui/Deferred";
+import { Loaded } from "@/components/ui/Loaded";
 import { RouteError } from "@/components/ui/RouteError";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { reportRouteError } from "@/presentation/errorDisplay";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { markLoadFailed, unawaited } from "@/presentation/failedLoads";
+import { begun } from "@/presentation/madeHere";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 import { validateInput } from "@/presentation/validator";
 
@@ -44,7 +46,7 @@ export const Route = createFileRoute("/_app/_timeline/")({
   // stand: the header and the calendar are drawn from the URL alone.
   loader: ({ deps }) => {
     const page = renderTimeline({ data: deps });
-    const Timeline = page.then(({ Timeline }) => Timeline);
+    const Timeline = begun(page.then(({ Timeline }) => Timeline));
     const RecentDocuments = page.then(({ RecentDocuments }) => RecentDocuments);
     // `loadId` tells one load from the next: a new one clears the last one's
     // failure.
@@ -72,7 +74,7 @@ function TimelinePage() {
         }}
       >
         <Suspense fallback={<SkeletonCards />}>
-          <Deferred promise={Timeline} />
+          <Loaded promise={Timeline} />
         </Suspense>
       </CatchBoundary>
       <Rail>

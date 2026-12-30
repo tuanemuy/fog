@@ -16,6 +16,7 @@ import { LoadMore } from "@/components/ui/LoadMore";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
 import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
   emptyTrashFn,
@@ -45,6 +46,8 @@ type DocumentItem = Extract<TrashItemView, { kind: "document" }>;
 
 /** A page of the list, and when it was asked for. */
 type LoadedPage = Readonly<{ list: TrashListView; loadedAt: number }>;
+
+const MADE: MadeHere<readonly TrashChange[]> = { initial: [] };
 
 type Failure = Readonly<{ message: ReactNode; retry: () => void }>;
 
@@ -114,8 +117,8 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const listMore = useServerFn(listTrashFn);
 
   const loadedAt = useLoadedAt();
-  // What was done here, laid over every page that was asked for before it.
-  const [changes, setChanges] = useState<readonly TrashChange[]>([]);
+  // Laid over every page that was asked for before the change.
+  const [changes, setChanges] = useMadeHere(MADE);
   const [extra, setExtra] = useState<readonly LoadedPage[]>([]);
   // `router.invalidate()` hands in a fresh page: the local view re-bases on it.
   const [seed, setSeed] = useState(initial);
@@ -144,25 +147,36 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const last = extra.at(-1) ?? first;
   const current = ({ list, loadedAt }: LoadedPage) =>
     withChanges(list, loadedAt, changes);
+  const pages = [first, ...extra];
   const items = [
     ...new Map(
-      [first, ...extra]
+      pages
         .flatMap((page) => current(page).items)
         .map((item) => [keyOf(item), item] as const),
     ).values(),
   ];
   const { page } = last.list;
-  const { totalCount } = current(last);
+  // Which ones a partial emptying took is not known, so the count may contradict
+  // the rows. They are the ones to believe: something is left while there are any, and no
+  // more where every item is listed.
+  const whole =
+    new Set(pages.flatMap(({ list }) => list.items.map(keyOf))).size >=
+    last.list.totalCount;
+  const totalCount = Math.max(
+    items.length > 0 ? 1 : 0,
+    Math.min(
+      current(last).totalCount,
+      whole ? items.length : Number.POSITIVE_INFINITY,
+    ),
+  );
 
   // The control that was pressed goes away with its row; the focus it leaves
   // behind goes to the list rather than to the top of the page.
   const acted = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the row goes with `changes`.
   useEffect(() => {
     if (dialog !== null) acted.current = true;
-    else if (
-      (acted.current || changes.length > 0) &&
-      document.activeElement === document.body
-    ) {
+    else if (acted.current && document.activeElement === document.body) {
       section.current?.focus({ preventScroll: true });
     }
   }, [dialog, changes]);
@@ -182,6 +196,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
     const trashedAt = new Map(
       keys.map((key) => [key, (known.get(key) ?? item.trashedAt).getTime()]),
     );
+    acted.current = true;
     setChanges((done) => [
       ...done,
       { kind: "removed", at: Date.now(), trashedAt, foundGone },

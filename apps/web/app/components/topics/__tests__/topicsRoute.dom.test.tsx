@@ -21,6 +21,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { TopicList } from "@/components/topics/TopicList";
 import { RoutePendingFallback } from "@/components/ui/RoutePendingFallback";
 import { withKeptScreens } from "@/presentation/keptScreens";
+import { begun } from "@/presentation/madeHere";
 import { Route } from "@/routes/_app/topics";
 import { deferred, TODAY, topic, topicView } from "./fixtures";
 
@@ -74,7 +75,7 @@ async function draw({
     staticData,
     loaderDeps: ({ search }: { search: unknown }) => search,
     loader: () => {
-      const Topics = load();
+      const Topics = begun(load());
       Topics.catch(() => {});
       return { Topics, loadId: Date.now() };
     },

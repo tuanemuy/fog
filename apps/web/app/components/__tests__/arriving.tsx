@@ -5,9 +5,6 @@ import { LoadProvider } from "@/components/ui/Loaded";
 /** A load that began before anything the test does, and is not the first. */
 const LONG_AGO = 1;
 
-/** The first load has the time of the server, whose clock is another. */
-const SERVER_AHEAD = Number.MAX_SAFE_INTEGER;
-
 /**
  * A screen over a value that loads hand to it: `arrive` is the next load that
  * comes. Unless told when it began, it did before what was done on the screen.
@@ -17,7 +14,7 @@ export function arriving<T>(first: T, draw: (value: T) => ReactNode) {
   function Arriving() {
     const [{ value, loadId }, setLoad] = useState({
       value: first,
-      loadId: SERVER_AHEAD,
+      loadId: Number.NEGATIVE_INFINITY,
     });
     hand = setLoad;
     return <LoadProvider value={loadId}>{draw(value)}</LoadProvider>;
