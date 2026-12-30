@@ -74,10 +74,15 @@ type Change =
   | Readonly<{ kind: "mode"; approvalMode: ApprovalMode }>
   | Readonly<{ kind: "prompt"; prompt: PromptDraft }>;
 
-/**
- * Whether `latest` says what `over` says with that change made. Whatever is
- * saved for the prompt is on the present default.
- */
+/** Whether the prompt was saved when the default was already `guidance`. */
+const isSavedOn = (
+  { systemPrompt }: BotSettingsView,
+  guidance: BotSettingsView["guidance"],
+) =>
+  systemPrompt.kind === "default" ||
+  systemPrompt.basedOnGuidanceRevision >= guidance.revision;
+
+/** Whether `latest` says what `over` says with that change made. */
 const isMadeBy = (
   latest: BotSettingsView,
   over: BotSettingsView,
@@ -86,7 +91,7 @@ const isMadeBy = (
   latest.approvalMode ===
     (change.kind === "mode" ? change.approvalMode : over.approvalMode) &&
   (change.kind === "prompt"
-    ? promptOf(latest) === change.prompt && !latest.defaultUpdated
+    ? promptOf(latest) === change.prompt && isSavedOn(latest, over.guidance)
     : promptOf(latest) === promptOf(over));
 
 function failureText(failure: Failure, unanswered: boolean): string {
@@ -327,7 +332,8 @@ function SettingsForm({
       }
       if (
         latest !== null &&
-        (prompt !== promptOf(latest) || (keepsPrompt && latest.defaultUpdated))
+        (prompt !== promptOf(latest) ||
+          (keepsPrompt && !isSavedOn(latest, settings.guidance)))
       ) {
         latest = await send(latest, { kind: "prompt", prompt });
       }
@@ -339,6 +345,9 @@ function SettingsForm({
     }
   };
 
+  const startSaving = (keepsPrompt: boolean) =>
+    void run("saving", () => save(keepsPrompt));
+
   const retryOf = (failure: Failure) => {
     if (failure.kind === "elsewhere") return undefined;
     if (failure.kind === "elsewhereUnread") {
@@ -349,10 +358,7 @@ function SettingsForm({
     }
     const { keepsPrompt } = failure;
     return refusal === null && (changed || keepsPrompt)
-      ? {
-          label: "再試行",
-          onRetry: () => void run("saving", () => save(keepsPrompt)),
-        }
+      ? { label: "再試行", onRetry: () => startSaving(keepsPrompt) }
       : undefined;
   };
 
@@ -369,7 +375,7 @@ function SettingsForm({
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           const keepsPrompt = failure?.kind === "save" && failure.keepsPrompt;
-          if (refusal === null) void run("saving", () => save(keepsPrompt));
+          if (refusal === null) startSaving(keepsPrompt);
         }}
       >
         <section aria-labelledby={modeName}>
@@ -447,7 +453,7 @@ function SettingsForm({
                 <Button
                   variant="secondary"
                   disabled={pending || prompt === null || refusal !== null}
-                  onClick={() => void run("saving", () => save(true))}
+                  onClick={() => startSaving(true)}
                 >
                   自分の文のまま保存
                 </Button>

@@ -208,7 +208,7 @@ describe("beginning the bot", () => {
         "APIキーに空白や改行が入っています。入力し直してください。",
       ),
     );
-    expect(document.activeElement).toBe(keyField());
+    await waitFor(() => expect(document.activeElement).toBe(keyField()));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(backend.providers.listed).toBe(0);
   });
@@ -420,6 +420,16 @@ describe("the bot's settings", () => {
       expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(1);
     });
 
+    it("are the default again, when that was found", async () => {
+      backend.changeSettings(ON_OLD_DEFAULT);
+      await openSettings();
+      press("標準の指示に戻す");
+      backend.lose("resetSystemPrompt");
+      press("保存する");
+      expect(await screen.findByText("bot の設定を保存しました")).toBeDefined();
+      expect(backend.inputsOf("resetSystemPrompt")).toHaveLength(1);
+    });
+
     it("are not taken for the user's own words kept when only the rest was saved since", async () => {
       backend.changeSettings(ON_OLD_DEFAULT);
       await keepKey();
@@ -559,7 +569,9 @@ describe("the bot's settings", () => {
         button("再試行").focus();
         press("再試行");
         await screen.findByText("設定を保存できませんでした。");
-        expect(document.activeElement).toBe(screen.getByRole("form"));
+        await waitFor(() =>
+          expect(document.activeElement).toBe(screen.getByRole("form")),
+        );
         fireEvent.click(mode("毎回確認"));
         expect(button("保存する").disabled).toBe(true);
       });
@@ -578,6 +590,33 @@ describe("the bot's settings", () => {
         await settingsClosed();
         expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(1);
       });
+
+      it.each(["保存する", "再試行"])(
+        "are saved though the default was updated since, and it is told of (%s)",
+        async (again) => {
+          backend.changeSettings(ON_OLD_DEFAULT);
+          await keepKey();
+          await open();
+          settingsFromNotice();
+          press("変更点を見る");
+          backend.lose("changeSystemPrompt");
+          backend.fail("getBotSettings", systemFailure());
+          press("自分の文のまま保存");
+          await screen.findByText(NOT_KNOWN);
+          const { settings } = backend;
+          backend.settings = {
+            ...settings,
+            guidance: { revision: 3, text: "さらに新しい標準の指示" },
+            defaultUpdated: true,
+          } as typeof settings;
+          press(again);
+          expect(
+            await screen.findByText("bot の設定を保存しました"),
+          ).toBeDefined();
+          expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(1);
+          expect(screen.getByText("標準の指示が更新されました")).toBeDefined();
+        },
+      );
 
       it("keep the user's own words, when they had not been and that is saved", async () => {
         backend.changeSettings(ON_OLD_DEFAULT);
@@ -635,7 +674,9 @@ describe("the bot's settings", () => {
         button("再読み込み").focus();
         press("再読み込み");
         await waitFor(() => expect(mode("確認しない").checked).toBe(true));
-        expect(document.activeElement).toBe(screen.getByRole("form"));
+        await waitFor(() =>
+          expect(document.activeElement).toBe(screen.getByRole("form")),
+        );
         expect(screen.queryByText(/別の画面/)).toBeNull();
         press("戻る");
         press("bot の設定");
@@ -656,6 +697,7 @@ describe("the bot's settings", () => {
     press("保存する");
     await waitFor(() => expect(new Set(others())).toEqual(new Set([true])));
     expect(button("保存しています…").getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByText("設定を読み込んでいます…")).toBeNull();
     release();
     await screen.findByText("設定を保存できませんでした。");
     expect(new Set(others())).toEqual(new Set([false]));
