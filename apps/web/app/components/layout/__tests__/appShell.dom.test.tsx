@@ -181,6 +181,7 @@ describe("AppShell: the dock", () => {
     ).toEqual([
       ["トピック", ["hover:text-surface"]],
       ["メモを書く", ["hover:text-surface"]],
+      ["チャット", ["hover:text-surface"]],
       ["設定", ["hover:text-surface"]],
     ]);
   });

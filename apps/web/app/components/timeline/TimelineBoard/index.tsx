@@ -451,6 +451,7 @@ export function TimelineBoard({
             {entries.map((memo) => (
               <Fragment key={memo.id}>
                 <MemoEntry
+                  justPosted={composer.justPosted === memo.id}
                   memo={memo}
                   highlighted={
                     target?.state === "found" && target.memoId === memo.id

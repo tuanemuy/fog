@@ -97,7 +97,9 @@ describe("the settings' route", () => {
   });
 
   it("has none when the account cannot be read", async () => {
-    await draw("/settings", { list: Promise.resolve(<SettingsUnavailable />) });
+    await draw("/settings", {
+      list: Promise.resolve(<SettingsUnavailable userId="u1" />),
+    });
     expect((await screen.findByRole("alert")).textContent).toBe(
       "読み込めませんでした",
     );

@@ -3,6 +3,7 @@ import {
   AiOperation,
   type AiOperationName,
   CLIENT_NAME_MAX_CODE_POINTS,
+  isBotClientName,
   UserId,
 } from "@repo/core/domain/identity/valueObject";
 import { describe, expect, it } from "vitest";
@@ -289,6 +290,22 @@ describe("BotActor", () => {
         model: ModelName.create("large"),
       }).clientName,
     ).toBe("fog bot · mistral · large");
+  });
+
+  it("writes under a name that reads as the bot's, unlike an external client's", () => {
+    const { clientName } = BotActor.forToolCall(connection, {
+      provider: RecordedProvider.of("google"),
+      model: ModelName.create("m"),
+    });
+    expect(isBotClientName(clientName)).toBe(true);
+    for (const other of [
+      "Claude Desktop",
+      "fog",
+      "fog botanist",
+      "my fog bot · x",
+    ]) {
+      expect(isBotClientName(other), other).toBe(false);
+    }
   });
 
   it.each(Provider.names)(

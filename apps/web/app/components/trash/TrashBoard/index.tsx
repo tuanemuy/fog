@@ -64,7 +64,8 @@ const WHAT_FAILED = {
 } as const satisfies Record<RowAction, string>;
 
 const RESTORED = "元の位置に復元しました";
-const FOREVER = "履歴も含めて完全に削除します。元に戻せません。";
+const COPIES_STAY = "botとの会話に残っている本文のコピーは削除されません。";
+const FOREVER = `履歴も含めて完全に削除します。元に戻せません。${COPIES_STAY}`;
 
 const keyOf = (item: Readonly<{ kind: string; id: string }>) =>
   `${item.kind}:${item.id}`;
@@ -560,7 +561,7 @@ function TrashDialogs({
         <ConfirmDialog
           open
           title={`ゴミ箱の${totalCount}件を完全に削除しますか？`}
-          description="履歴も削除され、元に戻せません。"
+          description={`履歴も削除され、元に戻せません。${COPIES_STAY}`}
           confirmLabel="完全に削除"
           pendingLabel="削除中…"
           onConfirm={onEmpty}

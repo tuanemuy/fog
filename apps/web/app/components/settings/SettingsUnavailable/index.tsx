@@ -10,7 +10,7 @@ import { LogoutButton } from "../LogoutButton";
  * session is alive on the object's side. The sentence is fixed, like the
  * route error's: nothing of the failure reaches the page.
  */
-export function SettingsUnavailable() {
+export function SettingsUnavailable({ userId }: Readonly<{ userId: string }>) {
   return (
     <div className="flex flex-col gap-lg">
       <div role="alert">
@@ -18,7 +18,7 @@ export function SettingsUnavailable() {
           <p className="text-label font-medium">読み込めませんでした</p>
         </Card>
       </div>
-      <LogoutButton />
+      <LogoutButton userId={userId} />
     </div>
   );
 }

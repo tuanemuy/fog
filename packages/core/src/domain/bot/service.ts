@@ -1,12 +1,10 @@
-import {
-  type ActiveBotConnection,
-  BOT_CLIENT_NAME,
-} from "@repo/core/domain/identity/entity";
+import type { ActiveBotConnection } from "@repo/core/domain/identity/entity";
 import {
   Actor,
   type AiClientActor,
   AiOperation,
   type AiOperationName,
+  BOT_CLIENT_NAME,
   ClientName,
 } from "@repo/core/domain/identity/valueObject";
 import type {

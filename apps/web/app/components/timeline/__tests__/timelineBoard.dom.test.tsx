@@ -31,6 +31,7 @@ import { TimelineJumpProvider } from "@/components/timeline/TimelineJump";
 import { AppServerError } from "@/presentation/errorResponse";
 
 const mocks = vi.hoisted(() => ({
+  postMemoFn: vi.fn<(input: object) => Promise<unknown>>(),
   loadTimelinePageFn:
     vi.fn<
       (input: {
@@ -56,7 +57,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 }));
 
 vi.mock("@/components/timeline/actions", () => ({
-  postMemoFn: vi.fn(),
+  postMemoFn: mocks.postMemoFn,
   loadTimelinePageFn: mocks.loadTimelinePageFn,
   editMemoFn: mocks.editMemoFn,
   softDeleteMemoFn: mocks.softDeleteMemoFn,
@@ -1079,6 +1080,29 @@ async function openDeleteDialog() {
   return screen.findByRole("dialog", { name: QUESTION });
 }
 
+describe("TimelineBoard: from the memo just posted to the bot", () => {
+  const LEAD = "このメモをbotと整理する";
+
+  it("leads on under that memo alone", async () => {
+    mocks.postMemoFn.mockResolvedValue({ memo: { id: "m2" } });
+    await renderBoard(
+      page([memo("m2", "new", JAN_2_EARLY), memo("m1", "old", JAN_1_LATE)]),
+    );
+    expect(screen.queryByRole("link", { name: LEAD })).toBeNull();
+    const [write] = screen.getAllByRole("button", { name: "メモを書く" });
+    if (write === undefined) throw new Error("nowhere to write from");
+    fireEvent.click(write);
+    fireEvent.change(screen.getByRole("textbox", { name: "メモの本文" }), {
+      target: { value: "new" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "投稿する" }));
+
+    const lead = await screen.findByRole("link", { name: LEAD });
+    expect(lead.getAttribute("href")).toBe("/bot/new?memo=m2");
+    expect(document.getElementById("memo-m2")?.nextElementSibling).toBe(lead);
+  });
+});
+
 describe("TimelineBoard: delete is owned by the board", () => {
   it("keeps the memo when the dialog is cancelled", async () => {
     await renderBoard(page([memo("m1", "keep", JAN_1_LATE)]));
@@ -1150,7 +1174,9 @@ describe("TimelineBoard: delete is owned by the board", () => {
     await waitFor(() =>
       expect(document.getElementById("memo-m1")).not.toBeNull(),
     );
-    expect(document.getElementById("memo-m1")?.nextElementSibling).toBe(alert);
+    expect(
+      document.getElementById("memo-m1")?.parentElement?.nextElementSibling,
+    ).toBe(alert);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mocks.softDeleteMemoFn).toHaveBeenCalledTimes(1);
     expect(toastRegion().textContent).toBe("");

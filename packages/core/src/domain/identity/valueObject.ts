@@ -194,6 +194,17 @@ export const ClientName = {
   },
 };
 
+/** The one display name a bot connection can carry. */
+export const BOT_CLIENT_NAME = "fog bot";
+
+/**
+ * Whether a revision's client name is one the bot writes under: the fixed name
+ * and then the provider and the model (`BotActor`). An external client names
+ * itself, so one that takes this name reads as the bot.
+ */
+export const isBotClientName = (clientName: string): boolean =>
+  clientName.startsWith(`${BOT_CLIENT_NAME} · `);
+
 const TRASH_RETENTION_DAYS_DEFAULT = 30;
 
 /**

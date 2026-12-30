@@ -668,22 +668,22 @@ describe("完全に削除", () => {
     [
       "a memo",
       MEMO,
-      "このメモを履歴も含めて完全に削除します。元に戻せません。",
+      "このメモを履歴も含めて完全に削除します。元に戻せません。botとの会話に残っている本文のコピーは削除されません。",
     ],
     [
       "a document",
       HOMELESS,
-      "「印刷の見積もり」を、履歴も含めて完全に削除します。元に戻せません。",
+      "「印刷の見積もり」を、履歴も含めて完全に削除します。元に戻せません。botとの会話に残っている本文のコピーは削除されません。",
     ],
     [
       "a topic and its set",
       TOPIC,
-      "「春の展示」と、その中のドキュメント1件を、履歴も含めて完全に削除します。元に戻せません。",
+      "「春の展示」と、その中のドキュメント1件を、履歴も含めて完全に削除します。元に戻せません。botとの会話に残っている本文のコピーは削除されません。",
     ],
     [
       "a topic without documents",
       { ...TOPIC, setDocumentIds: [], firstSetDocumentTitle: null },
-      "「春の展示」を、履歴も含めて完全に削除します。元に戻せません。",
+      "「春の展示」を、履歴も含めて完全に削除します。元に戻せません。botとの会話に残っている本文のコピーは削除されません。",
     ],
   ] as const)("names what goes for %s", async (_, item, sentence) => {
     await draw(list([item]));
@@ -761,7 +761,9 @@ describe("空にする", () => {
     press("空にする");
     const dialog = await dialogOf("ゴミ箱の12件を完全に削除しますか？");
     expect(
-      within(dialog).getByText("履歴も削除され、元に戻せません。"),
+      within(dialog).getByText(
+        "履歴も削除され、元に戻せません。botとの会話に残っている本文のコピーは削除されません。",
+      ),
     ).toBeTruthy();
     confirm(dialog, "キャンセル");
     expect(mocks.emptyTrashFn).not.toHaveBeenCalled();

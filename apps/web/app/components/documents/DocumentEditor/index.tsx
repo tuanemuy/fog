@@ -7,7 +7,7 @@ import type {
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState } from "react";
-import { actorLabel } from "@/components/timeline/MemoEntry";
+import { conflictActorLabel } from "@/components/timeline/MemoEntry";
 import { FormGroup } from "@/components/ui/FormGroup";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { TEXT_INPUT_CLASS } from "@/components/ui/TextField/styles";
@@ -55,7 +55,7 @@ export function DocumentEditor({
         conflict === null ? null : (
           <InlineAlert>
             <p>
-              編集中に{actorLabel(conflict.latestRevision.actor)}
+              編集中に{conflictActorLabel(conflict.latestRevision.actor)}
               がドキュメントを更新しました。あなたの編集内容で上書きしますか？
             </p>
             <p className="mt-xs text-muted">

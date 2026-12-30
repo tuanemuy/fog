@@ -9,14 +9,21 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useFocusKept } from "@/components/ui/useFocusKept";
+import { browserApiKeyStore } from "@/presentation/bot/apiKeyStore";
+import { browserModelPreferenceStore } from "@/presentation/bot/modelPreferenceStore";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 
+const DESCRIPTION =
+  "このブラウザに登録したbotのAPIキーと、前回選んだモデルも消えます。もう一度使うには、ログインが必要です。";
+
 /**
- * S-AC-04, confirmed before it runs. A full navigation afterwards, so no
+ * S-AC-04, confirmed before it runs. What this browser keeps for the bot goes
+ * first and stays gone whatever the server answers: whoever pressed this wants
+ * it off the browser. A full navigation afterwards, so no
  * cached protected screen survives; a failure stays in the question it was
  * answered from.
  */
-export function LogoutButton() {
+export function LogoutButton({ userId }: Readonly<{ userId: string }>) {
   const logout = useServerFn(logoutFn);
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
@@ -25,6 +32,10 @@ export function LogoutButton() {
   const run = async () => {
     setPending(true);
     setFailure(null);
+    await Promise.all([
+      browserApiKeyStore.clearUser(userId),
+      browserModelPreferenceStore.clearUser(userId),
+    ]);
     try {
       readServerFnResult(await logout({}), isSessionEndedResult, "logoutFn");
     } catch (error) {
@@ -48,7 +59,7 @@ export function LogoutButton() {
       <ConfirmDialog
         open={asking}
         title="ログアウトしますか？"
-        description="もう一度使うには、ログインが必要です。"
+        description={DESCRIPTION}
         confirmLabel="ログアウト"
         pendingLabel="ログアウト中"
         pending={pending}

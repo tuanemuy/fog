@@ -102,7 +102,9 @@ const draw = async (feed: Promise<ReactElement>, path: StubPath) =>
 
 describe("SettingsUnavailable", () => {
   it("draws the load failure's one sentence with logout as its one control", async () => {
-    await renderWithRouter(<SettingsUnavailable />, { path: "/settings" });
+    await renderWithRouter(<SettingsUnavailable userId={USER_ID} />, {
+      path: "/settings",
+    });
     expect(screen.getByRole("alert").textContent).toBe("読み込めませんでした");
     expect(
       screen.getAllByRole("button").map((control) => control.textContent),

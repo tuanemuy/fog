@@ -27,7 +27,8 @@ type RowState = "revoking" | FormFailure;
  * The connected AI clients of P-13 (S-AC-06). A card stays while its
  * revocation runs, saying so on its own button, and leaves with the reload; a
  * rejection draws the reason under it. Only active connections are drawn: a
- * revoked one is a fact the screens do not show.
+ * revoked one is a fact the screens do not show. The bot is no AI app of the
+ * user's: with it alone, the screen still says how to connect one.
  */
 export function AiConnectionsList({
   connections,
@@ -47,6 +48,7 @@ export function AiConnectionsList({
   );
   const list = useFocusKept<HTMLDivElement>(confirming !== null, rows);
   const active = connections.filter((c) => c.status === "active");
+  const noneOutside = active.every((c) => c.kind === "bot");
 
   const setRow = (connectionId: string, state: RowState | null) =>
     setRows((current) => {
@@ -80,7 +82,11 @@ export function AiConnectionsList({
   };
 
   return (
-    <div ref={list} tabIndex={-1} className="font-base outline-none">
+    <div
+      ref={list}
+      tabIndex={-1}
+      className="flex flex-col gap-lg font-base outline-none"
+    >
       {active.length > 0 ? (
         <ul aria-label="AI クライアント" className="flex flex-col gap-lg">
           {active.map((connection) => {
@@ -146,7 +152,8 @@ export function AiConnectionsList({
             );
           })}
         </ul>
-      ) : (
+      ) : null}
+      {noneOutside ? (
         <EmptyState
           title="接続中のAIアプリはありません"
           description="AIアプリでfogを選び、アクセスを許可してください。"
@@ -156,7 +163,7 @@ export function AiConnectionsList({
             </p>
           }
         />
-      )}
+      ) : null}
       <ConfirmDialog
         open={confirming !== null}
         title="接続を解除しますか？"

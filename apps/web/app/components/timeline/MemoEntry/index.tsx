@@ -6,7 +6,8 @@ import type {
   MemoView,
   TimelineItemView,
 } from "@repo/core/application/memo/view";
-import { useRouter } from "@tanstack/react-router";
+import { isBotClientName } from "@repo/core/domain/identity/valueObject";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type MouseEvent, useRef, useState } from "react";
 import {
@@ -14,6 +15,7 @@ import {
   ActionMenuItem,
   ActionMenuLink,
 } from "@/components/ui/ActionMenu";
+import { Icon } from "@/components/ui/Icon";
 import { Markdown } from "@/components/ui/Markdown";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
@@ -37,10 +39,19 @@ export function actorLabel(actor: ActorView): string {
   return actor.kind === "user" ? "あなた" : actor.clientName;
 }
 
+/** Who the notice of a conflicting edit names: the bot is 「bot」 whatever model it ran. */
+export function conflictActorLabel(actor: ActorView): string {
+  return actor.kind === "aiClient" && isBotClientName(actor.clientName)
+    ? "bot"
+    : actorLabel(actor);
+}
+
 export type MemoEntryProps = Readonly<{
   memo: TimelineItemView;
   /** The memo a position-specified visit asked for (P-04). */
   highlighted?: boolean;
+  /** Leads on to the bot from the memo that was just written. */
+  justPosted?: boolean;
   /** Asks the list owner to run the delete; the leaf never runs it itself. */
   onDelete: (memo: TimelineItemView) => void;
   /** The saved memo, for the owner to re-base its list onto. */
@@ -57,52 +68,75 @@ export type MemoEntryProps = Readonly<{
 export function MemoEntry({
   memo,
   highlighted = false,
+  justPosted = false,
   onDelete,
   onSaved,
 }: MemoEntryProps) {
   const [editing, setEditing] = useState(false);
   return (
-    <article
-      id={`memo-${memo.id}`}
-      className={`flex flex-col gap-sm border-b pt-xs pb-lg font-base ${highlighted ? "border-b-(length:--border-mark) border-ink" : "border-line"}`}
-      aria-current={highlighted ? "true" : undefined}
-    >
-      <div className="flex min-h-line-sm items-center justify-between gap-md">
-        <p className="text-meta font-regular text-muted">
-          <time dateTime={memo.postedAt.toISOString()}>
-            {formatTime(memo.postedAt)}
-          </time>
-        </p>
-        <ActionMenu label="メモの操作" placement="bare">
-          <ActionMenuItem icon="edit" onSelect={() => setEditing(true)}>
-            編集
-          </ActionMenuItem>
-          <ActionMenuLink
-            icon="history"
-            to="/memos/$memoId/history"
-            params={{ memoId: memo.id }}
-          >
-            履歴
-          </ActionMenuLink>
-          <ActionMenuItem
-            icon="delete"
-            tone="danger"
-            onSelect={() => onDelete(memo)}
-          >
-            削除
-          </ActionMenuItem>
-        </ActionMenu>
-      </div>
-      <MemoBody body={memo.body} onEdit={() => setEditing(true)} />
-      <SourceDocumentLinks documents={memo.sourceDocuments} />
-      {editing ? (
-        <MemoEditDialog
-          memo={memo}
-          onSaved={onSaved}
-          onClose={() => setEditing(false)}
-        />
+    <div className="flex flex-col gap-2xs">
+      <article
+        id={`memo-${memo.id}`}
+        className={`flex flex-col gap-sm border-b pt-xs pb-lg font-base ${highlighted ? "border-b-(length:--border-mark) border-ink" : "border-line"}`}
+        aria-current={highlighted ? "true" : undefined}
+      >
+        <div className="flex min-h-line-sm items-center justify-between gap-md">
+          <p className="text-meta font-regular text-muted">
+            <time dateTime={memo.postedAt.toISOString()}>
+              {formatTime(memo.postedAt)}
+            </time>
+          </p>
+          <ActionMenu label="メモの操作" placement="bare">
+            <ActionMenuItem icon="edit" onSelect={() => setEditing(true)}>
+              編集
+            </ActionMenuItem>
+            <ActionMenuLink
+              icon="history"
+              to="/memos/$memoId/history"
+              params={{ memoId: memo.id }}
+            >
+              履歴
+            </ActionMenuLink>
+            <ActionMenuLink
+              icon="chat"
+              to="/bot/new"
+              search={{ memo: memo.id }}
+            >
+              この投稿について相談
+            </ActionMenuLink>
+            <ActionMenuItem
+              icon="delete"
+              tone="danger"
+              onSelect={() => onDelete(memo)}
+            >
+              削除
+            </ActionMenuItem>
+          </ActionMenu>
+        </div>
+        <MemoBody body={memo.body} onEdit={() => setEditing(true)} />
+        <SourceDocumentLinks documents={memo.sourceDocuments} />
+        {editing ? (
+          <MemoEditDialog
+            memo={memo}
+            onSaved={onSaved}
+            onClose={() => setEditing(false)}
+          />
+        ) : null}
+      </article>
+      {justPosted ? (
+        <Link
+          to="/bot/new"
+          search={{ memo: memo.id }}
+          className="inline-flex min-h-action items-center gap-sm self-start rounded-md font-base text-control font-medium text-ink transition-colors hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          <Icon name="chat" size="lg" />
+          このメモをbotと整理する
+          <span className="flex text-muted">
+            <Icon name="chevron-right" size="lg" />
+          </span>
+        </Link>
       ) : null}
-    </article>
+    </div>
   );
 }
 
@@ -281,7 +315,7 @@ function MemoEditDialog({ memo, onSaved, onClose }: MemoEditDialogProps) {
               role="alert"
               className="text-control font-medium text-urgent wrap-anywhere"
             >
-              編集中に{actorLabel(latest.actor)}がメモを更新しました（
+              編集中に{conflictActorLabel(latest.actor)}がメモを更新しました（
               {formatDateTime(latest.createdAt, today)}
               ）。上書きすると、あなたの編集内容が保存されます。
             </p>

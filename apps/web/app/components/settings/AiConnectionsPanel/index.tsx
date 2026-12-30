@@ -140,7 +140,7 @@ export function AiConnectionsPanel({
       <ConfirmDialog
         open={confirming}
         title={REVOKE_ALL_TITLE}
-        description="外部のAIアプリからのアクセスを停止します。"
+        description="外部のAIアプリとfogのbotからのアクセスを停止します。"
         confirmLabel="すべての接続を解除"
         pendingLabel="解除中…"
         onConfirm={() => {
