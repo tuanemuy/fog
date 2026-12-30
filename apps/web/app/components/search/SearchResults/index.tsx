@@ -7,6 +7,7 @@ import type {
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState, useTransition } from "react";
+import { useOpenMemo } from "@/components/timeline/MemoOpener";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { LoadMore } from "@/components/ui/LoadMore";
@@ -218,14 +219,20 @@ function ResultRow({
   item,
   completed,
 }: Readonly<{ item: SearchResultItemView; completed: boolean }>) {
+  const openMemo = useOpenMemo();
   if (item.type === "memo") {
     return (
-      <Link to="/" search={{ memo: item.id }} className={ROW_CLASS}>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        className={`w-full cursor-pointer text-left ${ROW_CLASS}`}
+        onClick={(event) => openMemo(item.id, event.currentTarget)}
+      >
         <RowHead kind="メモ" timestamp={item.timestamp} />
         <span className="text-body font-medium wrap-anywhere">
           {item.snippet}
         </span>
-      </Link>
+      </button>
     );
   }
   return (

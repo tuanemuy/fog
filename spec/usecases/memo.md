@@ -151,7 +151,7 @@ TimelineItemView = MemoView + 次のフィールド:
 
 #### 概要
 
-他画面（ドキュメントの出典・検索結果・履歴等）からの「タイムラインの該当位置へ」遷移の受け口（P-04）。対象メモを含む前後ページを返し、UI がスクロール＋ハイライト表示する。対象が不在・trashed の場合は案内表示のための状態を返す。
+メモを指定した表示の受け口。`/?memo=ID`（履歴の復元のあと等）では、対象メモを含む前後ページを返し、UI がその位置へスクロールする（P-04）。他画面（ドキュメントの出典・検索結果・履歴等）から「メモを編集」を開くときは、`limit: 1` で対象メモの本文の全文・投稿日時・版だけを読む。対象が不在・trashed の場合は案内表示のための状態を返す。
 
 #### 入力DTO
 
@@ -171,8 +171,8 @@ TimelineItemView = MemoView + 次のフィールド:
 | olderCursor | string \| null |
 | newerCursor | string \| null |
 
-- ハイライト対象の特定（`items` 内の `targetMemoId` 一致）とスクロールは presentation の責務
-- `targetState` が "trashed" / "notFound" のときの案内表示（「ゴミ箱にあります」「見つかりません」等の文言と、通常タイムラインへのフォールバック）は presentation の責務
+- 対象メモの特定（`items` 内の `targetMemoId` 一致）とスクロールは presentation の責務
+- `targetState` が "trashed" / "notFound" のときの案内表示（「ゴミ箱にあります」「見つかりません」等の文言と、`/?memo=ID` での通常タイムラインへのフォールバック）は presentation の責務
 
 #### 処理フロー
 

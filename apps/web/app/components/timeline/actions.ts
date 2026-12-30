@@ -6,10 +6,13 @@ import { userActorOf } from "@/presentation/userActor";
 import { validateInput } from "@/presentation/validator";
 import {
   editMemoSchema,
+  type MemoToEdit,
+  memoToEditSchema,
   postMemoSchema,
   type SoftDeleteMemoResult,
   softDeleteMemoSchema,
   timelinePageSchema,
+  toMemoToEdit,
 } from "./schema";
 
 export const postMemoFn = createServerFn({ method: "POST" })
@@ -37,6 +40,25 @@ export const loadTimelinePageFn = createServerFn({ method: "GET" })
       () => import("@repo/core/application/memo/getTimeline"),
     );
     return module.getTimeline({ container, input: { userId, ...data } });
+  });
+
+/** One memo as it stands, for the editor that opens over another screen. */
+export const loadMemoToEditFn = createServerFn({ method: "GET" })
+  .middleware([errorResponseMiddleware, noStoreMiddleware])
+  .inputValidator(validateInput(memoToEditSchema))
+  .handler(async ({ data }): Promise<MemoToEdit> => {
+    const { requireUserId } = await import("@/presentation/currentUser");
+    const userId = await requireUserId();
+    const { container, module } = await loadServerDeps(
+      () => import("@repo/core/application/memo/showMemoInTimeline"),
+    );
+    return toMemoToEdit(
+      await module.showMemoInTimeline({
+        container,
+        // A window of one is the memo alone.
+        input: { userId, memoId: data.memoId, limit: 1 },
+      }),
+    );
   });
 
 /** S-TL-04. The leaf owns this call; `expectedVersion` is the OCC token it started from. */

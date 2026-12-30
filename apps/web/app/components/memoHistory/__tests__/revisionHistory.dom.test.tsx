@@ -21,6 +21,7 @@ type RollbackInput = {
 const mocks = vi.hoisted(() => ({
   diffMemoRevisionsFn: vi.fn<(input: DiffInput) => Promise<unknown>>(),
   rollbackMemoFn: vi.fn<(input: RollbackInput) => Promise<unknown>>(),
+  loadMemoToEditFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
@@ -31,6 +32,11 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 vi.mock("@/components/memoHistory/actions", () => ({
   diffMemoRevisionsFn: mocks.diffMemoRevisionsFn,
   rollbackMemoFn: mocks.rollbackMemoFn,
+}));
+
+vi.mock("@/components/timeline/actions", () => ({
+  loadMemoToEditFn: mocks.loadMemoToEditFn,
+  editMemoFn: vi.fn(),
 }));
 
 afterEach(() => {
@@ -114,29 +120,46 @@ const textsOf = (role: "deletion" | "insertion") =>
     .map((element) => element.textContent);
 
 describe("the memo above its history", () => {
-  it("shows the memo's day, its current body and the ways to the timeline", async () => {
+  it("shows the memo's day and its current body, with the way to open it and the timeline", async () => {
     await draw();
     expect(
       screen.getByRole("heading", { level: 2, name: "6月18日のメモ" }),
     ).toBeTruthy();
     expect(screen.getByText("鴨川を歩くなら、朝のうちに。")).toBeTruthy();
-    expect(
-      screen
-        .getByRole("link", { name: "タイムラインで見る" })
-        .getAttribute("href"),
-    ).toBe("/?memo=m1");
+    expect(screen.getByRole("button", { name: "メモを開く" })).toBeTruthy();
     const rail = within(
       screen.getByRole("complementary", { name: "補足" }),
     ).getByRole("navigation", { name: "元のメモ" });
     expect(
+      within(rail).getByRole("button", { name: "6月18日 10:24のメモを開く" })
+        .textContent,
+    ).toBe("6月18日 10:24");
+    expect(
       within(rail)
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")]),
-    ).toEqual([
-      ["6月18日 10:24", "/?memo=m1"],
-      ["タイムラインへ", "/"],
-    ]);
+    ).toEqual([["タイムラインへ", "/"]]);
   });
+
+  it.each(["メモを開く", "6月18日 10:24のメモを開く"])(
+    "opens the memo's edit over the history from %s",
+    async (name) => {
+      mocks.loadMemoToEditFn.mockReturnValue(new Promise(() => {}));
+      const { router } = await draw();
+      const before = router.state.location.href;
+      const button = screen.getByRole("button", { name });
+      fireEvent.click(button);
+      expect(mocks.loadMemoToEditFn).toHaveBeenCalledWith({
+        data: { memoId: "m1" },
+      });
+      const dialog = screen.getByRole("dialog", { name: "メモを編集" });
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "キャンセル" }),
+      );
+      expect(document.activeElement).toBe(button);
+      expect(router.state.location.href).toBe(before);
+    },
+  );
 });
 
 describe("one version", () => {
@@ -145,7 +168,8 @@ describe("one version", () => {
     expect(list("作成時の内容").textContent).toBe("01あなた6月18日 10:24");
     expect(screen.queryByRole("heading", { name: "変更履歴" })).toBeNull();
     expect(screen.queryByText(GUIDE)).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(within(list("作成時の内容")).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: /の内容に戻す$/ })).toBeNull();
   });
 });
 

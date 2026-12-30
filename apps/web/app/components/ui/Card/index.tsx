@@ -35,27 +35,55 @@ type CardAnchorProps = Omit<
     icon?: IconName;
   }>;
 
-// See `ButtonLink`: the router's merged `className` / `style` are overwritten.
-function CardAnchor({ children, icon = "arrow", ...rest }: CardAnchorProps) {
+const PRESSABLE_CLASS = `${CARD_CLASS} flex items-start px-xl py-lg justify-between gap-md text-ink transition-colors hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`;
+
+function CardContent({
+  icon,
+  children,
+}: Readonly<{ icon: IconName; children: ReactNode }>) {
   return (
-    <a
-      {...rest}
-      className={`${CARD_CLASS} flex items-start px-xl py-lg justify-between gap-md text-ink transition-colors hover:bg-sheet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
-      style={undefined}
-    >
+    <>
       <span className="min-w-[0] flex-1 wrap-anywhere">{children}</span>
       <span className="flex shrink-0 py-2xs">
         <Icon name={icon} size="lg" />
       </span>
+    </>
+  );
+}
+
+// See `ButtonLink`: the router's merged `className` / `style` are overwritten.
+function CardAnchor({ children, icon = "arrow", ...rest }: CardAnchorProps) {
+  return (
+    <a {...rest} className={PRESSABLE_CLASS} style={undefined}>
+      <CardContent icon={icon}>{children}</CardContent>
     </a>
   );
 }
 
 /**
  * A card that is one link as a whole, ending in the arrow: a topic, a
- * document, a source memo. Takes `Link`'s typed props.
+ * document. Takes `Link`'s typed props.
  */
 export const CardLink = createLink(CardAnchor);
+
+export type CardButtonProps = Omit<
+  ComponentPropsWithRef<"button">,
+  "className" | "style" | "type"
+>;
+
+/** The same card for what opens over the screen: a source memo. */
+export function CardButton({ children, ...rest }: CardButtonProps) {
+  return (
+    <button
+      {...rest}
+      type="button"
+      className={`w-full cursor-pointer text-left ${PRESSABLE_CLASS}`}
+      style={undefined}
+    >
+      <CardContent icon="arrow">{children}</CardContent>
+    </button>
+  );
+}
 
 /** The two lines of a card: its name, and what stands under it. */
 export const CARD_TITLE_CLASS = "block text-card font-medium";

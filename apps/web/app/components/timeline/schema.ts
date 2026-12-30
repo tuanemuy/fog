@@ -1,7 +1,9 @@
 import type {
   ConflictView,
   EditMemoView,
+  MemoTargetState,
   MemoView,
+  MemoWindowView,
   TimelinePageView,
 } from "@repo/core/application/memo/view";
 import { z } from "zod";
@@ -33,6 +35,8 @@ export const editMemoSchema = z.object({
 
 export const softDeleteMemoSchema = z.object({ memoId: memoIdSchema });
 
+export const memoToEditSchema = z.object({ memoId: memoIdSchema });
+
 /** What `postMemoFn` resolves to, checked at the client boundary. */
 export type PostMemoResult = Readonly<{ memo: { id: string } }>;
 
@@ -63,6 +67,39 @@ function isMemoView(value: unknown): value is MemoView {
     typeof value.latestRevisionNumber === "number" &&
     typeof value.version === "number"
   );
+}
+
+/**
+ * What `loadMemoToEditFn` resolves to: the memo as it stands, or where it went.
+ */
+export type MemoToEdit =
+  | Readonly<{ state: "found"; memo: MemoView }>
+  | Readonly<{ state: Exclude<MemoTargetState, "found"> }>;
+
+export function toMemoToEdit({
+  targetState,
+  targetMemoId,
+  items,
+}: MemoWindowView): MemoToEdit {
+  if (targetState !== "found") return { state: targetState };
+  const memo = items.find(({ id }) => id === targetMemoId);
+  if (memo === undefined) {
+    throw new Error("The window around the memo does not carry it");
+  }
+  return { state: "found", memo };
+}
+
+export function isMemoToEdit(value: unknown): value is MemoToEdit {
+  if (!isRecord(value)) return false;
+  switch (value.state) {
+    case "found":
+      return isMemoView(value.memo);
+    case "trashed":
+    case "notFound":
+      return true;
+    default:
+      return false;
+  }
 }
 
 function isConflictView(value: unknown): value is ConflictView {

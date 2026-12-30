@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { type ReactElement, useState } from "react";
 import {
   afterAll,
@@ -10,15 +10,27 @@ import {
   vi,
 } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import { withShell } from "@/components/__tests__/shellFrame";
 import { RelatedMemos } from "@/components/topics/RelatedMemos";
 import { TopicDocuments } from "@/components/topics/TopicDocuments";
-import { TodayProvider } from "@/components/ui/Today";
 import { documentRow, relatedMemo, TODAY } from "./fixtures";
 
+const mocks = vi.hoisted(() => ({
+  loadMemoToEditFn: vi.fn(() => new Promise(() => {})),
+}));
+
+vi.mock("@tanstack/react-start", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
+  useServerFn: (fn: unknown) => fn,
+}));
+
+vi.mock("@/components/timeline/actions", () => ({
+  loadMemoToEditFn: mocks.loadMemoToEditFn,
+  editMemoFn: vi.fn(),
+}));
+
 const draw = (element: ReactElement) =>
-  renderWithRouter(<TodayProvider today={TODAY}>{element}</TodayProvider>, {
-    path: "/topics/$topicId",
-  });
+  renderWithRouter(withShell(element, TODAY), { path: "/topics/$topicId" });
 
 describe("TopicDocuments", () => {
   it("links each document by its title, with when it changed and how many memos it came from", async () => {
@@ -77,21 +89,24 @@ describe("RelatedMemos", () => {
     Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   });
 
-  it("links a memo to its place on the timeline, and tells a deleted one without a link or its text", async () => {
-    const { expectInternalHrefsToResolve } = await draw(
+  it("opens a memo's edit, and tells a deleted one without its text or a way to open it", async () => {
+    await draw(
       <RelatedMemos
         memos={[relatedMemo("m1", "抜粋"), relatedMemo("m2", "秘密", true)]}
       />,
     );
     const section = screen.getByRole("region", { name: "関連メモ" });
     const [live, deleted] = within(section).getAllByRole("listitem");
-    const link = within(live as HTMLElement).getByRole("link");
-    expect(link.textContent).toBe("1月1日 23:00抜粋");
-    expect(link.getAttribute("href")).toBe("/?memo=m1");
+    const row = within(live as HTMLElement).getByRole("button");
+    expect(row.textContent).toBe("1月1日 23:00抜粋");
     expect(deleted?.textContent).toBe("削除済みのメモ");
     expect(deleted?.getAttribute("aria-disabled")).toBe("true");
-    expect(within(deleted as HTMLElement).queryByRole("link")).toBeNull();
-    expectInternalHrefsToResolve();
+    expect(within(deleted as HTMLElement).queryByRole("button")).toBeNull();
+    fireEvent.click(row);
+    expect(mocks.loadMemoToEditFn).toHaveBeenCalledWith({
+      data: { memoId: "m1" },
+    });
+    expect(screen.getByRole("dialog", { name: "メモを編集" })).toBeTruthy();
   });
 
   it("writes when a memo was posted in the grey of supplementary text", async () => {
