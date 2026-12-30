@@ -14,6 +14,11 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { EditorDialog } from "@/components/ui/EditorDialog";
+import {
+  type FocusPlace,
+  focusPlaceOf,
+  holdFocusPlace,
+} from "@/components/ui/focusPlace";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { LoadingRow } from "@/components/ui/LoadingRow";
 import { useToast } from "@/components/ui/Toast";
@@ -49,18 +54,43 @@ export function useOpenMemo(): OpenMemo {
 export function MemoOpenerProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  const router = useRouter();
   const [memoId, setMemoId] = useState<string | null>(null);
+  const pressed = useRef<FocusPlace | null>(null);
   const open = useCallback<OpenMemo>((id, opener) => {
+    pressed.current = focusPlaceOf(opener);
     // Safari leaves the focus where it was when a button is pressed, and the
     // dialog hands it back to whatever held it.
     opener.focus({ preventScroll: true });
     setMemoId((opened) => opened ?? id);
   }, []);
   const close = useCallback(() => setMemoId(null), []);
+  const leave = useCallback(() => {
+    pressed.current = null;
+    setMemoId(null);
+  }, []);
+
+  // The row may be gone when the editor closes, or go with the refetch that
+  // follows. After a move the focus is the next screen's to place.
+  useEffect(() => {
+    const place = pressed.current;
+    if (memoId !== null || place === null) return;
+    pressed.current = null;
+    const release = holdFocusPlace(place);
+    const unsubscribe = router.subscribe("onBeforeNavigate", (move) => {
+      if (move.hrefChanged) release();
+    });
+    return () => {
+      release();
+      unsubscribe();
+    };
+  }, [memoId, router]);
   return (
     <Opener.Provider value={open}>
       {children}
-      {memoId === null ? null : <OpenedMemo memoId={memoId} onClose={close} />}
+      {memoId === null ? null : (
+        <OpenedMemo memoId={memoId} onClose={close} onMove={leave} />
+      )}
     </Opener.Provider>
   );
 }
@@ -73,7 +103,13 @@ type Reading =
 function OpenedMemo({
   memoId,
   onClose,
-}: Readonly<{ memoId: string; onClose: () => void }>) {
+  onMove,
+}: Readonly<{
+  memoId: string;
+  onClose: () => void;
+  /** The reader went to another address, and the editor stays behind. */
+  onMove: () => void;
+}>) {
   const router = useRouter();
   const toast = useToast();
   const load = useServerFn(loadMemoToEditFn);
@@ -131,7 +167,7 @@ function OpenedMemo({
       fromLocation?: unknown;
       hrefChanged: boolean;
     }) => {
-      if (move.fromLocation !== undefined && move.hrefChanged) onClose();
+      if (move.fromLocation !== undefined && move.hrefChanged) onMove();
     };
     const unsubscribe = [
       router.subscribe("onBeforeNavigate", closeOnMove),
@@ -140,7 +176,7 @@ function OpenedMemo({
     return () => {
       for (const stop of unsubscribe) stop();
     };
-  }, [router, onClose]);
+  }, [router, onMove]);
 
   const area = useFocusKept<HTMLDivElement>(reading.kind === "loading");
 

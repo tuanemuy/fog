@@ -206,6 +206,43 @@ describe("opening a memo named by another screen", () => {
     expect(router.state.location.href).toBe(before);
   });
 
+  it("closes an unchanged body without a word or a refetch", async () => {
+    mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
+    mocks.editMemoFn.mockResolvedValue({
+      result: "unchanged",
+      memo: MEMO,
+      conflict: null,
+    });
+    const { router } = await draw();
+    const invalidate = vi.spyOn(router, "invalidate");
+    press();
+    await editor();
+    fireEvent.click(submit());
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(toastsShown()).toEqual([]);
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it("keeps what is written when the memo went to the trash meanwhile, and offers 再試行", async () => {
+    mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
+    mocks.editMemoFn.mockRejectedValue(
+      new AppServerError({
+        kind: "notFound",
+        code: "MEMO_NOT_FOUND",
+        message: "x",
+      }),
+    );
+    await draw();
+    press();
+    fireEvent.change(await editor(), { target: { value: "書きかけ" } });
+    fireEvent.click(submit());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "対象が見つかりません",
+    );
+    expect((await editor()).value).toBe("書きかけ");
+    expect(submit("再試行").disabled).toBe(false);
+  });
+
   it("keeps what is written when a refetch takes the row away under it", async () => {
     mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
     let refetch = () => {};
@@ -221,6 +258,8 @@ describe("opening a memo named by another screen", () => {
     await act(() => router.invalidate());
     expect(screen.getByText("何もない")).toBeTruthy();
     expect((await editor()).value).toBe("書きかけ");
+    cancel();
+    expect(document.activeElement).toBe(screen.getByRole("main"));
   });
 
   it("refuses to run outside the shell", () => {
@@ -249,6 +288,77 @@ describe("a memo that cannot be opened", () => {
       expect(router.state.location.href).toBe(before);
     },
   );
+
+  describe("when the refetch takes the row away", () => {
+    /** A row whose place says that it is gone, or goes with it. */
+    async function drawFading(gone: "told" | "left out") {
+      let refetched = () => {};
+      function Screen() {
+        const [there, setThere] = useState(true);
+        refetched = () => setThere(false);
+        return (
+          <section aria-label="一覧">
+            {there ? (
+              <li key="m1">
+                <Row />
+              </li>
+            ) : gone === "told" ? (
+              <li key="m1">削除済みのメモ</li>
+            ) : null}
+            <button type="button">次の操作</button>
+          </section>
+        );
+      }
+      mocks.loadMemoToEditFn.mockResolvedValue({ state: "trashed" });
+      const drawn = await renderWithRouter(withShell(<Screen />), {
+        path: "/search",
+      });
+      await waitFor(() =>
+        expect(drawn.router.state.resolvedLocation).toBeDefined(),
+      );
+      press();
+      await waitFor(() => expect(dialog()).toBeNull());
+      expect(document.activeElement).toBe(row());
+      return { ...drawn, refetched: () => act(async () => refetched()) };
+    }
+
+    it.each([
+      ["what stands in its place", "told", () => screen.getByRole("listitem")],
+      ["what held it", "left out", () => screen.getByRole("region")],
+    ] as const)("puts the focus on %s", async (_, gone, place) => {
+      const { refetched } = await drawFading(gone);
+      await refetched();
+      expect(document.activeElement).toBe(place());
+    });
+
+    it("leaves alone a reader who has moved on", async () => {
+      const { refetched } = await drawFading("told");
+      const next = screen.getByRole("button", { name: "次の操作" });
+      next.focus();
+      await refetched();
+      expect(document.activeElement).toBe(next);
+      act(() => next.blur());
+      await refetched();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it.each([
+      ["a key", () => fireEvent.keyDown(document.body, { key: "Tab" })],
+      ["a press", () => fireEvent.pointerDown(document.body)],
+    ])("does nothing after %s", async (_, touch) => {
+      const { refetched } = await drawFading("told");
+      touch();
+      await refetched();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("leaves the focus to the next screen after a move", async () => {
+      const { refetched, router } = await drawFading("told");
+      await act(() => router.navigate({ to: "/search", search: { q: "朝" } }));
+      await refetched();
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
 
   it("says why the read failed and offers 再試行, which loads and then opens", async () => {
     // An answer of the wrong shape is a failure, not a memo.
@@ -415,6 +525,17 @@ describe("leaving the screen the editor was opened over", () => {
     await act(async () => release());
     await waitFor(() => expect(router.state.location.pathname).toBe("/topics"));
     await waitFor(() => expect(dialog()).toBeNull());
+  });
+
+  it("leaves the focus to the next screen when the editor was closed before the move", async () => {
+    mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
+    const router = await drawScreens();
+    press();
+    await editor();
+    cancel();
+    expect(document.activeElement).toBe(row());
+    const heading = await back(router);
+    await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
   it("closes when the same screen goes to another search, and not when it reloads", async () => {
