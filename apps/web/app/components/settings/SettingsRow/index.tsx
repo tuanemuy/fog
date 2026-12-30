@@ -39,7 +39,7 @@ function RowAnchor({
         <span className="block text-body font-semibold tracking-latin">
           {name}
         </span>
-        <span className="mt-sm block truncate text-meta font-regular text-muted">
+        <span className="mt-xs block truncate text-meta font-regular text-muted">
           {current}
         </span>
       </span>
