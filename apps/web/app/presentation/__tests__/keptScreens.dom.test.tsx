@@ -555,6 +555,16 @@ describe("the room a scroll leaves for the header", () => {
     height.mockReturnValue(108);
     act(() => measure());
     expect(room()).toBe("108px");
+    // jsdom applies no CSS: that the row is as high is a browser check.
+    const answer = deferred();
+    arrival = () => answer.promise;
+    cut = "the promise";
+    await retry();
+    const row = await screen.findByText("読み込み中…");
+    expect(row.closest(".min-h-notice")).not.toBeNull();
+    await act(async () => answer.resolve());
+    await notice();
+    expect(document.querySelector(".min-h-notice")).toBeNull();
     cut = null;
     await reload(router);
     await noNotice();

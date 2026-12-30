@@ -65,8 +65,10 @@ async function draw(read: () => unknown): Promise<unknown> {
   });
   try {
     return await new Promise((resolve, reject) => {
-      const Reading = () => {
-        const tree = read();
+      // Two components: React 19.2 can lose count of the hooks that follow a
+      // `use` which had to wait, and reports it as an error of its own.
+      const Reading = () => <Read tree={read()} />;
+      const Read = ({ tree }: Readonly<{ tree: unknown }>) => {
         useEffect(() => resolve(tree), [tree]);
         return null;
       };

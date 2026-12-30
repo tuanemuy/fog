@@ -62,11 +62,17 @@ export function ReloadNotice() {
       setRetrying(false);
     }
   };
+  const waiting = retrying || reloading;
+  // The row that stands in for the sentence is lower, and the sentence may be
+  // back: what was scrolled to meanwhile would be under it.
+  const room = waiting ? "flex min-h-notice flex-col justify-center" : "";
   return (
     <div ref={place} tabIndex={-1} className="outline-none">
       {!failed ? null : (
-        <div className="pt-sm [:root:has([data-load-failed])_&]:hidden">
-          {retrying || reloading ? (
+        <div
+          className={`pt-sm [:root:has([data-load-failed])_&]:hidden ${room}`}
+        >
+          {waiting ? (
             <LoadingRow label="読み込み中…" />
           ) : (
             <Failure place={place} onRetry={() => void retry()} />
