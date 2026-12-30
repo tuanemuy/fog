@@ -105,7 +105,7 @@ export function MemoComposerProvider({
 
   /**
    * The head of the whole timeline, where a new memo and the draft stand: one
-   * narrowed to a keyword, a day or a memo may hold neither.
+   * opened at a day or a memo may hold neither.
    */
   const showTimelineHead = async () => {
     await router.navigate({ to: "/", search: {} });
