@@ -93,33 +93,63 @@ describe("og-image.png", async () => {
 });
 
 describe("site.webmanifest icons", () => {
+  const manifestUrl = "https://fog.test/site.webmanifest";
   const { icons } = JSON.parse(
     readFileSync(publicPath("site.webmanifest"), "utf8"),
   ) as { icons: readonly ManifestIcon[] };
-  // `purpose` is a space-separated list, and `any` where it is left out.
-  const iconsFor = (purpose: string) =>
-    icons.filter((icon) =>
-      (icon.purpose ?? "any").split(" ").includes(purpose),
+  // As a browser reads them: `src` is resolved against the manifest's URL, and
+  // `purpose` is a space-separated list that is `any` where it is left out.
+  const offered = icons.flatMap(({ src, sizes, type, purpose = "any" }) =>
+    purpose
+      .split(" ")
+      .map((use) => ({
+        use,
+        url: new URL(src, manifestUrl).href,
+        sizes,
+        type,
+      })),
+  );
+
+  it("offers both icons as they are and for masking", () => {
+    const small = {
+      url: "https://fog.test/icon-192.png",
+      sizes: "192x192",
+      type: "image/png",
+    };
+    const large = {
+      url: "https://fog.test/icon-512.png",
+      sizes: "512x512",
+      type: "image/png",
+    };
+    expect(offered).toHaveLength(4);
+    expect(offered).toEqual(
+      expect.arrayContaining([
+        { use: "any", ...small },
+        { use: "any", ...large },
+        { use: "maskable", ...small },
+        { use: "maskable", ...large },
+      ]),
     );
-  const maskable = iconsFor("maskable");
-
-  it("offers both sizes as they are and for masking", () => {
-    const sizes = (list: readonly ManifestIcon[]) =>
-      list.map((icon) => icon.sizes).sort();
-    expect(sizes(iconsFor("any"))).toEqual(["192x192", "512x512"]);
-    expect(sizes(maskable)).toEqual(["192x192", "512x512"]);
   });
+});
 
-  it.each(icons)("$src is $type of $sizes", async ({ src, sizes, type }) => {
-    const { width, height, format } = await sharp(publicPath(src)).metadata();
-    expect(`${width}x${height}`).toBe(sizes);
-    expect(`image/${format}`).toBe(type);
+describe.each([
+  ["icon-192.png", 192],
+  ["icon-512.png", 512],
+])("%s", (path, size) => {
+  it(`is a PNG of ${size}x${size}`, async () => {
+    const { width, height, format } = await sharp(publicPath(path)).metadata();
+    expect({ width, height, format }).toEqual({
+      width: size,
+      height: size,
+      format: "png",
+    });
   });
 
   // https://www.w3.org/TR/appmanifest/#icon-masks — a mask may cut anything
   // outside the centred circle whose radius is 2/5 of the icon.
-  it.each(maskable)("$src ($sizes) survives any mask", async ({ src }) => {
-    const { width, pixels } = await readImage(src);
+  it("survives any mask", async () => {
+    const { width, pixels } = await readImage(path);
     const centre = (width - 1) / 2;
     const logo = pixels.filter(({ rgb }) => distance(rgb, INK) > 4);
     expect(pixels.some(({ alpha }) => alpha !== 255)).toBe(false);

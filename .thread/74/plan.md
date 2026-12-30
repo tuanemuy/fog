@@ -48,7 +48,7 @@ OG画像の地の色を今のデザインの `#efedec` にそろえ、Androidの
 | --- | --- | --- |
 | AC-1 | PASS | `publicAssets.test.ts` の `og-image.png`。Chrome で読んだ大きさは 1200×630、(0,0)・(600,300)・(1199,629) は `rgb(239,237,236)` |
 | AC-2 | PASS | 変更前後の全画素の比較。ロゴと文字の範囲はどちらも x 389–828、y 250–393、覆い率の差は 0.5% 未満。ロゴと文字は `publicAssets.test.ts` の `holds the lockup as it was drawn` が固定 |
-| AC-3 | PASS | `publicAssets.test.ts` の `site.webmanifest icons`。Chrome の `Page.getAppManifest` は `/login` からエラーなしで manifest を読み、`Page.getInstallabilityErrors` は確認用のシークレットウィンドウに由来する `in-incognito` だけを返した |
+| AC-3 | PASS | `publicAssets.test.ts` の `offers both icons as they are and for masking`。Chrome の `Page.getAppManifest` は `/login` からエラーなしで manifest を読み、`Page.getInstallabilityErrors` は確認用のシークレットウィンドウに由来する `in-incognito` だけを返した |
 | AC-4 | PASS | `publicAssets.test.ts` の `survives any mask`。Chrome で 192・512 を円・角丸・しずく形・安全域の円に切り抜いて表示し、ロゴが欠けない |
 | AC-5 | PASS | `git diff` で `apps/web/public` の変更は `og-image.png` と `site.webmanifest` の追加行だけ。Chrome で 5 つの画像が表示され、`/login` のリンクは変更前と同じ |
 | AC-6 | 未確認 | Android の実機が要る |
@@ -56,7 +56,7 @@ OG画像の地の色を今のデザインの `#efedec` にそろえ、Androidの
 変異で赤になることを確かめた（`publicAssets.test.ts`）:
 
 - OG画像: 変更前の画像に戻す／高さを 629 にする／無地にする／地を `#eeeceb` にする／「o」を消す／「g」の穴を前の色にする／橙の点を黒くする／2px ずらす／全体を透明にする
-- manifest とアイコン: maskable の項目を消す／ロゴを安全域の外まで拡大する／アイコンの角を透明にする／manifest の寸法を画像と食い違わせる／maskable の `type` を `image/foo` にする
+- manifest とアイコン: maskable の項目を消す／ロゴを安全域の外まで拡大する／アイコンの角を透明にする／manifest の寸法を画像と食い違わせる／maskable の `type` を `image/foo` にする／`src` を別ホストに解決される `//icon-192.png` にする
 
 OG画像を 16bit や RGBA で保存し直した場合と、manifest の項目の順を逆にして `"purpose": "any"` を明記した場合は緑のまま。
 
