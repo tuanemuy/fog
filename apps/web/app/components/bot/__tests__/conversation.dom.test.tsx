@@ -1000,8 +1000,7 @@ describe("changing what was said", () => {
 
   describe("a question found by reading back", () => {
     const REGENERATE = "返事を再生成しますか？";
-    const nameIt = async (name: string) => {
-      await chooseFromMenu("会話の名前を変更");
+    const saveName = async (name: string) => {
       fireEvent.change(await screen.findByRole("textbox", { name: "会話名" }), {
         target: { value: name },
       });
@@ -1023,7 +1022,8 @@ describe("changing what was said", () => {
       server.changeElsewhere(() => {});
       backend.fail("renameConversation", systemFailure());
       // The failed name shows the latest page alone.
-      await nameIt("散歩");
+      await chooseFromMenu("会話の名前を変更");
+      await saveName("散歩");
       await waitFor(() =>
         expect(screen.queryAllByText("投稿して")).toEqual([]),
       );
@@ -1083,7 +1083,7 @@ describe("changing what was said", () => {
           botMessage(5, "別の画面の返事"),
         );
       });
-      await inDialog("保存");
+      await saveName("夜の散歩");
       expect(await screen.findByText("別の画面の返事")).toBeDefined();
       await inDialog("閉じる");
       await browserRead();
@@ -1098,7 +1098,7 @@ describe("changing what was said", () => {
       const { answer } = await readBackLate("この返事を再生成");
       await chooseFromMenu("会話の名前を変更");
       await answer();
-      await inDialog("保存");
+      await saveName("夜の散歩");
       expect(await screen.findByText(REGENERATE)).toBeDefined();
     });
   });

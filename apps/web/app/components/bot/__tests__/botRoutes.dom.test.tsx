@@ -281,6 +281,104 @@ describe("back in a conversation before the next screen has loaded,", () => {
   });
 });
 
+describe("a conversation whose making is answered after the user has moved on", () => {
+  const sendAndHold = async () => {
+    const router = await open("/bot/new");
+    await browserRead();
+    const answer = backend.delay("startConversation");
+    write("整理して");
+    press("送信");
+    await waitFor(() =>
+      expect(backend.inputsOf("startConversation")).toHaveLength(1),
+    );
+    return { router, answer };
+  };
+  const answered = async (answer: () => void) => {
+    answer();
+    await browserRead();
+    await browserRead();
+  };
+
+  it.each([
+    ["to a screen that is shown", true],
+    ["to a screen that still loads", false],
+  ])("%s is not opened over it, and the bot does nothing", async (_, shown) => {
+    const { router, answer } = await sendAndHold();
+    const release = await startToLeave(router, composer());
+    if (shown) {
+      release();
+      await screen.findByText(/^Trash/);
+    }
+    await answered(answer);
+    release();
+    expect(await screen.findByText(/^Trash/)).toBeDefined();
+    expect(router.latestLocation.pathname).toBe("/trash");
+    expect(backend.providers.replyTurns).toHaveLength(0);
+  });
+
+  it("is not opened in the moment before the next screen takes over", async () => {
+    const { router, answer } = await sendAndHold();
+    const release = holdFeed("Trash");
+    act(() => void router.navigate({ to: "/trash" }));
+    await answered(answer);
+    expect(router.latestLocation.pathname).toBe("/trash");
+    release();
+    expect(await screen.findByText(/^Trash/)).toBeDefined();
+    expect(backend.providers.replyTurns).toHaveLength(0);
+  });
+
+  it("is opened when they came back in that moment, and waits for them", async () => {
+    const { router, answer } = await sendAndHold();
+    holdFeed("Trash");
+    act(() => void router.navigate({ to: "/trash" }));
+    await answered(answer);
+    act(() => router.history.back());
+    expect(await screen.findByRole("button", { name: "続ける" })).toBeDefined();
+    expect(router.latestLocation.pathname).toBe("/bot/c1");
+    expect(backend.providers.replyTurns).toHaveLength(0);
+  });
+
+  it("is opened and answered when it was sent again after they came back", async () => {
+    backend.fail("startConversation", systemFailure());
+    const { router, answer } = await sendAndHold();
+    await startToLeave(router, composer());
+    act(() => router.history.back());
+    await answered(answer);
+    press("再送信");
+    expect(await screen.findByText("返事")).toBeDefined();
+    expect(router.latestLocation.pathname).toBe("/bot/c1");
+  });
+
+  it("is opened and answered when the screen was only loaded again", async () => {
+    const { router, answer } = await sendAndHold();
+    act(() => void router.invalidate());
+    await browserRead();
+    await answered(answer);
+    expect(await screen.findByText("返事")).toBeDefined();
+    expect(router.latestLocation.pathname).toBe("/bot/c1");
+  });
+
+  it.each([
+    ["before", true],
+    ["after", false],
+  ])(
+    "is opened once they are back, answered %s that, and waits for them",
+    async (_, before) => {
+      const { router, answer } = await sendAndHold();
+      await startToLeave(router, composer());
+      if (before) await answered(answer);
+      act(() => router.history.back());
+      await browserRead();
+      await answered(answer);
+      expect(
+        await screen.findByRole("button", { name: "続ける" }),
+      ).toBeDefined();
+      expect(router.latestLocation.pathname).toBe("/bot/c1");
+      expect(backend.providers.replyTurns).toHaveLength(0);
+    },
+  );
+});
+
 describe("the screens the router holds", () => {
   it("are loaded anew once the bot has written to fog", async () => {
     awaitingWrite();

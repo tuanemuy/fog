@@ -69,6 +69,8 @@
 | 61 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` settles a lost message by reading again (recorded: true)<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` sends a message, draws the reply and never sends the key to fog |  |
 | 62 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` settles a lost message by reading again (recorded: false)<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` keeps a text that was not saved, and sends it again |  |
 | 63 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` settles a lost edit by reading again |  |
+| 64 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` writes nothing for the name it already has |  |
+| 65 | `apps/web/app/components/bot/__tests__/botRoutes.dom.test.tsx` to a screen that is shown is not opened over it, and the bot does nothing<br>`apps/web/app/components/bot/__tests__/botRoutes.dom.test.tsx` is opened once they are back, answered before that, and waits for them |  |
 
 ## apiKey.md
 

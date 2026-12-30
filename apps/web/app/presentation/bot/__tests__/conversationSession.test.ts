@@ -1602,15 +1602,12 @@ describe("renaming", () => {
     expect(screen.state().conversation.title).toBe("新しい名前");
   });
 
-  it("shows the one thing another screen changed, also for the name it had", async () => {
+  it("writes nothing for the name it already has", async () => {
     const { server, open } = setUp(answered);
     const screen = open();
     await screen.session.rename("新しい名前");
-    server.changeElsewhere(() => {
-      server.messages.push(userMessage(3, "別の画面から"));
-    });
-    await expect(screen.session.rename("新しい名前")).rejects.toThrow();
-    expect(screen.state().messages).toHaveLength(3);
+    await screen.session.rename(" 新しい名前 ");
+    expect(server.count("renameConversation")).toBe(1);
   });
 
   it("leaves what another screen added to the loop's own write while the bot runs", async () => {

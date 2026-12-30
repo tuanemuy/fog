@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
@@ -61,9 +61,35 @@ export function NewConversation({
    */
   const unsettled = useRef(new Map<string, readonly string[]>());
   const { choice } = bot;
+  const here = useRouterState({ select: ({ location }) => location.href });
+  /** Opened from where it was sent, not over where the user has moved to since. */
+  const [made, setMade] = useState<Readonly<{
+    conversationId: string;
+    sentFrom: string;
+  }> | null>(null);
+  useEffect(() => {
+    if (made === null || made.sentFrom !== here) return;
+    void router.navigate({
+      to: "/bot/$conversationId",
+      params: { conversationId: made.conversationId },
+      replace: true,
+    });
+  }, [made, here, router]);
+
+  /** Whether the user moved on after sending: the bot then waits to be asked. */
+  const left = useRef(false);
+  useEffect(
+    () =>
+      router.subscribe("onBeforeLoad", ({ hrefChanged }) => {
+        left.current ||= hrefChanged;
+      }),
+    [router],
+  );
 
   const send = async () => {
     if (!choice) return;
+    const sentFrom = router.latestLocation.href;
+    left.current = false;
     setSending(true);
     setError(null);
     const before = unsettled.current.get(text);
@@ -79,7 +105,7 @@ export function NewConversation({
     );
     switch (start.kind) {
       case "started":
-        pendingStarts.add(start.conversationId);
+        if (!left.current) pendingStarts.add(start.conversationId);
         break;
       case "found":
         break;
@@ -102,11 +128,7 @@ export function NewConversation({
         void bot.refreshStatus().catch(() => {});
         return;
     }
-    await router.navigate({
-      to: "/bot/$conversationId",
-      params: { conversationId: start.conversationId },
-      replace: true,
-    });
+    setMade({ conversationId: start.conversationId, sentFrom });
   };
 
   const missing = attachment.kind === "missing";

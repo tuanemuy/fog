@@ -960,7 +960,8 @@ export class ConversationSession {
   /**
    * A name that failed may have been recorded, and the next write would then
    * go out with an old version: the conversation is read again in the same
-   * turn of the queue.
+   * turn of the queue. The name it has is not written again: that change could
+   * not be told from another screen's.
    */
   #nameConversation(
     screen: AbortSignal | null,
@@ -971,7 +972,8 @@ export class ConversationSession {
   ): Promise<void> {
     return this.#enqueue(async () => {
       screen?.throwIfAborted();
-      const { conversationId, version } = this.#state.conversation;
+      const { conversationId, version, title: had } = this.#state.conversation;
+      if (title.trim() === had) return;
       try {
         const { conversation } = await send({
           conversationId,
@@ -992,7 +994,7 @@ export class ConversationSession {
    */
   async #rereadAfterNaming(error: unknown, title: string): Promise<boolean> {
     if (codeOf(error) === BotErrorCode.ConversationNotFound) return true;
-    const before = this.#state.conversation;
+    const { version } = this.#state.conversation;
     let page: ConversationPageView;
     try {
       page = await this.#readLatest();
@@ -1000,12 +1002,10 @@ export class ConversationSession {
       return codeOf(reloadError) === BotErrorCode.ConversationNotFound;
     }
     const { conversation } = page;
-    if (conversation.version === before.version) return false;
-    // With the name it had, the one change since may be any.
+    if (conversation.version === version) return false;
     if (
-      conversation.version === before.version + 1 &&
-      conversation.title === title.trim() &&
-      conversation.title !== before.title
+      conversation.version === version + 1 &&
+      conversation.title === title.trim()
     ) {
       this.#update({ conversation });
     } else if (this.#state.activity.kind === "idle") {
