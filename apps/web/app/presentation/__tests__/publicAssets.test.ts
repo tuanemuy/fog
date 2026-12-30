@@ -74,6 +74,15 @@ describe("og-image.png", async () => {
     expect(image.pixels.some(({ alpha }) => alpha !== 255)).toBe(false);
   });
 
+  // A browser applies the file's `gAMA`, which `sharp` ignores: with any other
+  // than sRGB's, the colours checked below are not the ones drawn.
+  it("is drawn in the colours it stores", () => {
+    const png = readFileSync(publicPath("og-image.png"));
+    const header = png.subarray(0, png.indexOf("IDAT"));
+    const gamma = header.indexOf("gAMA");
+    expect(gamma === -1 ? 45455 : header.readUInt32BE(gamma + 4)).toBe(45455);
+  });
+
   it("is the site's ground colour everywhere around the lockup", () => {
     const ground = parseHex(content.themeColor);
     const strays = image.pixels.filter(
