@@ -4,6 +4,7 @@ import {
   trippingIdentityGateway,
 } from "@repo/core/application/__tests__/fakes";
 import { trippingAiOperationGateway } from "@repo/core/application/__tests__/fakes/fakeAiOperationGateway";
+import { trippingBotGateway } from "@repo/core/application/__tests__/fakes/fakeBotGateway";
 import { trippingExportGateway } from "@repo/core/application/__tests__/fakes/fakeExportGateway";
 import { trippingKnowledgeGateway } from "@repo/core/application/__tests__/fakes/fakeKnowledgeGateway";
 import { trippingMemoGateway } from "@repo/core/application/__tests__/fakes/fakeMemoGateway";
@@ -73,6 +74,9 @@ function installContainer(): void {
     identityGateway: trippingIdentityGateway((name) => trip(`reach ${name}`)),
     identityTuning: createIdentityTuning(),
     aiOperationGateway: trippingAiOperationGateway((name) => {
+      throw new Error(`the presentation layer must not touch ${name}`);
+    }),
+    botGateway: trippingBotGateway((name) => {
       throw new Error(`the presentation layer must not touch ${name}`);
     }),
     memoGateway: trippingMemoGateway((name) => {

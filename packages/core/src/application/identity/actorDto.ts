@@ -1,5 +1,6 @@
 import {
   Actor,
+  type AiClientActor,
   AiClientConnectionId,
   ClientName,
   UserId,
@@ -29,6 +30,8 @@ export function rebuildActor(dto: ActorDto): Actor {
       );
 }
 
+export function toActorDto(actor: AiClientActor): AiClientActorDto;
+export function toActorDto(actor: Actor): ActorDto;
 export function toActorDto(actor: Actor): ActorDto {
   return actor.kind === "user"
     ? { kind: "user", userId: actor.userId }

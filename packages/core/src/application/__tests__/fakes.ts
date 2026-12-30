@@ -9,6 +9,7 @@ import type { Logger, LogMeta } from "../ports/logger";
 import type { TokenGenerator } from "../ports/tokenGenerator";
 
 export { trippingAiOperationGateway } from "./fakes/fakeAiOperationGateway";
+export { trippingBotGateway } from "./fakes/fakeBotGateway";
 export { trippingExportGateway } from "./fakes/fakeExportGateway";
 export { trippingKnowledgeGateway } from "./fakes/fakeKnowledgeGateway";
 export { trippingMemoGateway } from "./fakes/fakeMemoGateway";

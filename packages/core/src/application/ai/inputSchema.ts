@@ -75,6 +75,32 @@ export type AiOperationInput<N extends AiOperationName> = z.output<
   (typeof AI_OPERATION_INPUT_SCHEMAS)[N]
 >;
 
+export type CheckedAiOperationInput<N extends AiOperationName> =
+  | Readonly<{ conformance: "conforms"; input: AiOperationInput<N> }>
+  | Readonly<{ conformance: "violates"; violation: string }>;
+
+/** For a caller that records a violation, summarised, instead of refusing it. */
+export function checkAiOperationInput<N extends AiOperationName>(
+  name: N,
+  value: unknown,
+): CheckedAiOperationInput<N> {
+  const parsed = AI_OPERATION_INPUT_SCHEMAS[name].safeParse(value);
+  if (parsed.success) {
+    return {
+      conformance: "conforms",
+      input: parsed.data as AiOperationInput<N>,
+    };
+  }
+  return {
+    conformance: "violates",
+    violation: parsed.error.issues
+      .map(({ path, message }) =>
+        path.length === 0 ? message : `${path.join(".")}: ${message}`,
+      )
+      .join("; "),
+  };
+}
+
 /** The JSON Schema an AI client or a model is shown. */
 export function aiOperationInputJsonSchema(
   name: AiOperationName,

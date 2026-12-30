@@ -5,6 +5,7 @@ import { createIdentityTuning } from "@repo/core/application/identity/tuning";
 import { SystemClock } from "@repo/core/application/ports/clock";
 import { UuidV7Generator } from "@repo/core/application/ports/idGenerator";
 import { createAiOperationGateway } from "../aiOperationGateway";
+import { createBotGateway } from "../botGateway";
 import {
   createMappingKeyring,
   INITIAL_DIRECTORY_BUCKET_COUNT,
@@ -68,6 +69,7 @@ export function createTestGateways(now: () => Date = () => new Date()) {
       tuning: identityTuning,
     }),
     aiOperationGateway: createAiOperationGateway(bindings),
+    botGateway: createBotGateway(bindings),
     memoGateway: createMemoGateway(bindings),
     knowledgeGateway: createKnowledgeGateway(bindings),
     searchGateway: createSearchGateway(bindings),

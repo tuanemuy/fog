@@ -9,6 +9,7 @@ import {
   FakePasswordHasher,
   FakeTokenGenerator,
   trippingAiOperationGateway,
+  trippingBotGateway,
   trippingExportGateway,
   trippingIdentityGateway,
   trippingKnowledgeGateway,
@@ -99,6 +100,9 @@ function makeContainer(gateway: IdentityGateway): UsecaseContainer {
     identityTuning: TUNING,
     aiOperationGateway: trippingAiOperationGateway((name) => {
       throw new Error(`unexpected AI operation gateway call: ${name}`);
+    }),
+    botGateway: trippingBotGateway((name) => {
+      throw new Error(`unexpected bot gateway call: ${name}`);
     }),
     memoGateway: trippingMemoGateway((name) => {
       throw new Error(`unexpected memo gateway call: ${name}`);

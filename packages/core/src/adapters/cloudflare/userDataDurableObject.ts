@@ -1,5 +1,59 @@
 import { dispatchAiOperation } from "@repo/core/application/ai/dispatcher";
 import type { ExecuteAiOperationDto } from "@repo/core/application/ai/gateway";
+import { AI_GUIDANCE_REVISIONS } from "@repo/core/application/ai/guidance";
+import { appendAssistantMessageProcedure } from "@repo/core/application/bot/appendAssistantMessage";
+import { appendUserMessageProcedure } from "@repo/core/application/bot/appendUserMessage";
+import { applyGeneratedTitleProcedure } from "@repo/core/application/bot/applyGeneratedTitle";
+import { approveBotToolCallProcedure } from "@repo/core/application/bot/approveBotToolCall";
+import { changeApprovalModeProcedure } from "@repo/core/application/bot/changeApprovalMode";
+import { changeSystemPromptProcedure } from "@repo/core/application/bot/changeSystemPrompt";
+import { classifyToolCallFailure } from "@repo/core/application/bot/classifyToolCallFailure";
+import { compactConversationProcedure } from "@repo/core/application/bot/compactConversation";
+import { deleteConversationProcedure } from "@repo/core/application/bot/deleteConversation";
+import { editUserMessageProcedure } from "@repo/core/application/bot/editUserMessage";
+import { executeBotToolCallProcedure } from "@repo/core/application/bot/executeBotToolCall";
+import type {
+  AppendAssistantMessageDto,
+  AppendUserMessageDto,
+  ApproveToolCallDto,
+  ChangeApprovalModeDto,
+  ChangeSystemPromptDto,
+  CompactConversationDto,
+  EditUserMessageDto,
+  GetConversationDto,
+  ListConversationsDto,
+  RejectToolCallDto,
+  ResetSystemPromptDto,
+  RewindConversationDto,
+  StartConversationDto,
+  TitleConversationDto,
+  ToolCallDto,
+} from "@repo/core/application/bot/gateway";
+import { getBotSettingsProcedure } from "@repo/core/application/bot/getBotSettings";
+import { getConversationProcedure } from "@repo/core/application/bot/getConversation";
+import { listConversationsProcedure } from "@repo/core/application/bot/listConversations";
+import { recordToolCallFailureProcedure } from "@repo/core/application/bot/recordToolCallFailure";
+import { rejectBotToolCallProcedure } from "@repo/core/application/bot/rejectBotToolCall";
+import { renameConversationProcedure } from "@repo/core/application/bot/renameConversation";
+import { resetSystemPromptProcedure } from "@repo/core/application/bot/resetSystemPrompt";
+import { rewindConversationProcedure } from "@repo/core/application/bot/rewindConversation";
+import { startConversationProcedure } from "@repo/core/application/bot/startConversation";
+import type { ToolCallRun } from "@repo/core/application/bot/toolCall";
+import type {
+  AppendAssistantMessageView,
+  AppendUserMessageView,
+  ApplyGeneratedTitleView,
+  BotSettingsStatusView,
+  ChangedBotSettingsView,
+  CompactConversationView,
+  ConversationListView,
+  ConversationPageView,
+  EditUserMessageView,
+  RenameConversationView,
+  RewindConversationView,
+  StartConversationView,
+  ToolCallResultView,
+} from "@repo/core/application/bot/view";
 import type { RpcEnvelope } from "@repo/core/application/delivery/types";
 import { SystemError, SystemErrorCode } from "@repo/core/application/errors";
 import type { UserDataUnitOfWorkContext } from "@repo/core/application/execution/unitOfWork";
@@ -158,6 +212,7 @@ import { rearm } from "./alarmSchedule";
 import {
   AsyncWorkDurableObject,
   type StateWorkerEnv,
+  serializeRpcError,
 } from "./durableObjectBase";
 import type { JobHandlerRegistry } from "./jobRunner";
 import { createLinkCleanupHandler } from "./jobs/cleanup/linkCleanup";
@@ -883,5 +938,246 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
         listDocumentsReferencingMemoProcedure(ctx, memoId),
       ),
     );
+  }
+
+  async startConversation(
+    input: StartConversationDto,
+  ): Promise<RpcEnvelope<StartConversationView>> {
+    return this.envelope(() => {
+      const ids = {
+        conversationId: this.config.idGenerator.next(),
+        messageId: this.config.idGenerator.next(),
+      };
+      const now = this.config.clock.now();
+      const userId = this.requireSelfLocator();
+      return this.runUnitOfWork((ctx) =>
+        startConversationProcedure(ctx, { ...input, userId }, ids, now),
+      );
+    });
+  }
+
+  async listConversations(
+    input: ListConversationsDto,
+  ): Promise<RpcEnvelope<ConversationListView>> {
+    return this.envelope(() =>
+      this.runUnitOfWork((ctx) => listConversationsProcedure(ctx, input)),
+    );
+  }
+
+  async getConversation(
+    input: GetConversationDto,
+  ): Promise<RpcEnvelope<ConversationPageView>> {
+    return this.envelope(() =>
+      this.runUnitOfWork((ctx) => getConversationProcedure(ctx, input)),
+    );
+  }
+
+  async appendUserMessage(
+    input: AppendUserMessageDto,
+  ): Promise<RpcEnvelope<AppendUserMessageView>> {
+    return this.envelope(() => {
+      const id = this.config.idGenerator.next();
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        appendUserMessageProcedure(ctx, input, id, now),
+      );
+    });
+  }
+
+  async appendAssistantMessage(
+    input: AppendAssistantMessageDto,
+  ): Promise<RpcEnvelope<AppendAssistantMessageView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        appendAssistantMessageProcedure(
+          ctx,
+          input,
+          () => this.config.idGenerator.next(),
+          now,
+        ),
+      );
+    });
+  }
+
+  async executeBotToolCall(
+    input: ToolCallDto,
+  ): Promise<RpcEnvelope<ToolCallResultView>> {
+    return this.envelope(() =>
+      this.runToolCall({ ...input, alwaysAllow: false }, (ctx, run) =>
+        executeBotToolCallProcedure(ctx, input, run),
+      ),
+    );
+  }
+
+  async approveBotToolCall(
+    input: ApproveToolCallDto,
+  ): Promise<RpcEnvelope<ToolCallResultView>> {
+    return this.envelope(() =>
+      this.runToolCall(input, (ctx, run) =>
+        approveBotToolCallProcedure(ctx, input, run),
+      ),
+    );
+  }
+
+  /**
+   * One transaction for the operation and, where the operation itself
+   * failed, a second one that records the failure on the call. Nothing is
+   * awaited between the two, so no other request sees the call in between.
+   */
+  private async runToolCall(
+    call: Readonly<{
+      conversationId: string;
+      toolCallId: string;
+      alwaysAllow: boolean;
+    }>,
+    procedure: (
+      ctx: UserDataUnitOfWorkContext,
+      run: ToolCallRun,
+    ) => ToolCallResultView,
+  ): Promise<ToolCallResultView> {
+    await this.enterRpc();
+    const provider = this.createUnitOfWorkProvider();
+    const run: ToolCallRun = {
+      userId: this.requireSelfLocator(),
+      now: this.config.clock.now(),
+      nextId: () => this.config.idGenerator.next(),
+    };
+    const execute = (): ToolCallResultView => {
+      try {
+        return provider.run((ctx) => procedure(ctx, run));
+      } catch (error) {
+        const failure = classifyToolCallFailure(serializeRpcError(error));
+        if (failure === null) throw error;
+        return provider.run((ctx) =>
+          recordToolCallFailureProcedure(
+            ctx,
+            { ...call, error: failure },
+            run.now,
+          ),
+        );
+      }
+    };
+    const result = execute();
+    if (provider.takeRearmRequest()) await rearm(this.ctx.storage);
+    return result;
+  }
+
+  async rejectBotToolCall(
+    input: RejectToolCallDto,
+  ): Promise<RpcEnvelope<ToolCallResultView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        rejectBotToolCallProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async editUserMessage(
+    input: EditUserMessageDto,
+  ): Promise<RpcEnvelope<EditUserMessageView>> {
+    return this.envelope(() => {
+      const id = this.config.idGenerator.next();
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        editUserMessageProcedure(ctx, input, id, now),
+      );
+    });
+  }
+
+  async rewindConversation(
+    input: RewindConversationDto,
+  ): Promise<RpcEnvelope<RewindConversationView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        rewindConversationProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async compactConversation(
+    input: CompactConversationDto,
+  ): Promise<RpcEnvelope<CompactConversationView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        compactConversationProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async renameConversation(
+    input: TitleConversationDto,
+  ): Promise<RpcEnvelope<RenameConversationView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        renameConversationProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async applyGeneratedTitle(
+    input: TitleConversationDto,
+  ): Promise<RpcEnvelope<ApplyGeneratedTitleView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        applyGeneratedTitleProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async deleteConversation(conversationId: string): Promise<RpcEnvelope<void>> {
+    return this.envelope(() =>
+      this.runUnitOfWork((ctx) => {
+        deleteConversationProcedure(ctx, conversationId);
+        return undefined;
+      }),
+    );
+  }
+
+  async getBotSettings(): Promise<RpcEnvelope<BotSettingsStatusView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        getBotSettingsProcedure(ctx, AI_GUIDANCE_REVISIONS, now),
+      );
+    });
+  }
+
+  async changeApprovalMode(
+    input: ChangeApprovalModeDto,
+  ): Promise<RpcEnvelope<ChangedBotSettingsView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        changeApprovalModeProcedure(ctx, input, AI_GUIDANCE_REVISIONS, now),
+      );
+    });
+  }
+
+  async changeSystemPrompt(
+    input: ChangeSystemPromptDto,
+  ): Promise<RpcEnvelope<ChangedBotSettingsView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        changeSystemPromptProcedure(ctx, input, AI_GUIDANCE_REVISIONS, now),
+      );
+    });
+  }
+
+  async resetSystemPrompt(
+    input: ResetSystemPromptDto,
+  ): Promise<RpcEnvelope<ChangedBotSettingsView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        resetSystemPromptProcedure(ctx, input, AI_GUIDANCE_REVISIONS, now),
+      );
+    });
   }
 }

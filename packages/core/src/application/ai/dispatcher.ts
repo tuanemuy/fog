@@ -1,7 +1,6 @@
 import type { ToolCallInput } from "@repo/core/domain/bot/valueObject";
 import { headOfCodePoints } from "@repo/core/domain/common/text";
 import type { Versioned } from "@repo/core/domain/common/transactionalRepository";
-import { isBusinessRuleError } from "@repo/core/domain/error";
 import type { AiOperationName } from "@repo/core/domain/identity/valueObject";
 import type {
   ActiveDocument,
@@ -12,6 +11,7 @@ import type { ActiveMemo } from "@repo/core/domain/memo/entity";
 import { MemoId } from "@repo/core/domain/memo/valueObject";
 import type { UserDataUnitOfWorkContext } from "../execution/unitOfWork";
 import type { AiClientActorDto } from "../identity/actorDto";
+import { idOrNull } from "../idOrNull";
 import {
   createDocumentProcedure,
   requireTopicAndSources,
@@ -37,8 +37,9 @@ import { softDeleteMemoProcedure } from "../memo/softDeleteMemo";
 import { updateMemoByAiProcedure } from "../memo/updateMemoByAi";
 import { searchProcedure } from "../search/search";
 import {
-  AI_OPERATION_INPUT_SCHEMAS,
   type AiOperationInput,
+  type CheckedAiOperationInput,
+  checkAiOperationInput,
 } from "./inputSchema";
 
 /** What the entry resolved before it opened the unit of work. */
@@ -404,39 +405,10 @@ function readItem(
   }
 }
 
-function idOrNull<T>(create: (raw: string) => T, raw: string): T | null {
-  try {
-    return create(raw);
-  } catch (error) {
-    if (isBusinessRuleError(error)) return null;
-    throw error;
-  }
-}
-
-export type DecodedInput<N extends AiOperationName> =
-  | Readonly<{ conformance: "conforms"; input: AiOperationInput<N> }>
-  | Readonly<{ conformance: "violates"; violation: string }>;
-
 /** A recorded tool call's input under the schema as it stands now, which may have moved since. */
 export function decodeRecordedInput<N extends AiOperationName>(
   name: N,
   recorded: ToolCallInput,
-): DecodedInput<N> {
-  const parsed = AI_OPERATION_INPUT_SCHEMAS[name].safeParse(
-    JSON.parse(recorded),
-  );
-  if (parsed.success) {
-    return {
-      conformance: "conforms",
-      input: parsed.data as AiOperationInput<N>,
-    };
-  }
-  return {
-    conformance: "violates",
-    violation: parsed.error.issues
-      .map(({ path, message }) =>
-        path.length === 0 ? message : `${path.join(".")}: ${message}`,
-      )
-      .join("; "),
-  };
+): CheckedAiOperationInput<N> {
+  return checkAiOperationInput(name, JSON.parse(recorded));
 }
