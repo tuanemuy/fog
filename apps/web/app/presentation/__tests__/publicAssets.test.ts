@@ -82,9 +82,9 @@ describe("og-image.png", async () => {
     expect(image.pixels.some(({ alpha }) => alpha !== 255)).toBe(false);
   });
 
-  // Any other chunk can change how a browser draws the pixels (`gAMA`, `cHRM`,
-  // `cICP`, `eXIf`, …), and `sharp` does not apply them all.
-  it("carries the pixels and nothing that reinterprets them", () => {
+  // Some chunks (`gAMA`, `cICP`, `eXIf`, …) change what a browser draws without
+  // changing what `sharp` reads, so the file is held to the pixels alone.
+  it("carries the pixels and nothing else", () => {
     const png = readFileSync(publicPath("og-image.png"));
     expect(["IHDR", "PLTE", "IDAT", "IEND"]).toEqual(
       expect.arrayContaining(chunkTypes(png)),
