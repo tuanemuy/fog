@@ -183,7 +183,7 @@ describe("where a dialog opens", () => {
     ["a sheet", sheet(<p>中身</p>), "閉じる"],
     ["a confirmation", confirmation, "キャンセル"],
   ])(
-    "opens %s on itself, one Tab ahead of its first control",
+    "opens %s on the box around its content, one Tab ahead of its first control",
     (_, ui, first) => {
       render(ui, { wrapper: StrictMode });
       expectAheadOf(screen.getByRole("button", { name: first }));
