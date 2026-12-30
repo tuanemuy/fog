@@ -6,6 +6,7 @@ import {
   type StubPath,
   type StubStaticData,
 } from "@/components/__tests__/renderWithRouter";
+import { textColorOf } from "@/components/__tests__/textColor";
 import { toastRegion, toastsShown } from "@/components/__tests__/toastFrame";
 import { AppShell } from "@/components/layout/AppShell";
 import { NAV_ITEMS } from "@/components/layout/navigation";
@@ -149,12 +150,14 @@ describe("AppShell: the dock", () => {
     const nav = dock();
     if (nav === null) throw new Error("no dock");
     expect(currentIn(nav)).toEqual([current]);
-    // Icons only, so the current one is told by its light.
+    // Icons only, so the current one is told by its light: 「メモを書く」 leads
+    // to no tab and never has it.
     expect(
-      within(nav)
-        .getAllByRole("link")
-        .filter((link) => !link.classList.contains("text-dock-idle"))
-        .map((link) => link.getAttribute("aria-label")),
+      [...nav.children]
+        .filter(
+          (item) => textColorOf(item.querySelector("svg")) === "text-surface",
+        )
+        .map((item) => item.getAttribute("aria-label")),
     ).toEqual([current]);
     expect(
       [...nav.children].map((item) => item.getAttribute("aria-label")),

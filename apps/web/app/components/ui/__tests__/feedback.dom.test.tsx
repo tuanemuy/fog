@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { textColorOf } from "@/components/__tests__/textColor";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { LoadingRow } from "@/components/ui/LoadingRow";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
@@ -49,6 +50,28 @@ describe("InlineAlert", () => {
       screen.getByRole("link", { name: "ログイン" }).parentElement,
     );
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("draws the glyph in the red of the sentence, and what resolves it in ink", () => {
+    render(
+      <InlineAlert
+        retry={{ label: "再試行", onRetry: () => {} }}
+        action={<a href="/login">ログイン</a>}
+      >
+        復元できませんでした。
+      </InlineAlert>,
+    );
+    const glyph = screen.getByRole("alert").querySelector("svg");
+    expect(textColorOf(glyph)).toBe("text-urgent");
+    expect(textColorOf(screen.getByText("復元できませんでした。"))).toBe(
+      "text-urgent",
+    );
+    expect(textColorOf(screen.getByRole("button", { name: "再試行" }))).toBe(
+      "text-ink",
+    );
+    expect(textColorOf(screen.getByRole("link", { name: "ログイン" }))).toBe(
+      "text-ink",
+    );
   });
 
   it("never submits the form it stands in", () => {
