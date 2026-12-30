@@ -100,14 +100,12 @@ describe("site.webmanifest icons", () => {
   // As a browser reads them: `src` is resolved against the manifest's URL, and
   // `purpose` is a space-separated list that is `any` where it is left out.
   const offered = icons.flatMap(({ src, sizes, type, purpose = "any" }) =>
-    purpose
-      .split(" ")
-      .map((use) => ({
-        use,
-        url: new URL(src, manifestUrl).href,
-        sizes,
-        type,
-      })),
+    purpose.split(" ").map((use) => ({
+      use,
+      url: new URL(src, manifestUrl).href,
+      sizes,
+      type,
+    })),
   );
 
   it("offers both icons as they are and for masking", () => {
