@@ -304,7 +304,7 @@ Getting one wrong **works locally and breaks first in staging** — see below.
 
 **Step 0 — prerequisites.** Step 2 stops without them.
 
-- **The Pulumi stack config.** `infra/cloudflare/pulumi/resources/Pulumi.<stage>.yaml` holds five values — `accountId`, `zoneName`, `appHostname`, `appUrl`, `resourcePrefix` — and `infra/cloudflare/pulumi/routes/Pulumi.<stage>.yaml` two, `accountId` and `resourcesStackRef` (`<organisation>/tanstack-start-template-cf-resources/<stage>`). Both stages are filled in: `staging.fog.maku-ja.com` and `fog.maku-ja.com` on the zone `maku-ja.com`, with the prefixes `fog-staging` and `fog-production`. `config.require` only catches a key that is *absent*, so a wrong value is accepted here and fails later against the Cloudflare API. **The stacks exist in Pulumi Cloud and none has been `up`ed** — that is the same fact chapter 5 reads as "there is no queue to ask".
+- **The Pulumi stack config.** `infra/cloudflare/pulumi/resources/Pulumi.<stage>.yaml` holds five values — `accountId`, `zoneName`, `appHostname`, `appUrl`, `resourcePrefix` — and `infra/cloudflare/pulumi/routes/Pulumi.<stage>.yaml` two, `accountId` and `resourcesStackRef` (`<organisation>/tanstack-start-template-cf-resources/<stage>`). Both stages are filled in: `staging.fog.maku-ja.com` and `fog.maku-ja.com` on the zone `maku-ja.com`, with the prefixes `fog-staging` and `fog-production`. `config.require` only catches a key that is *absent*, so a wrong value is accepted here and fails later against the Cloudflare API. The stacks are in Pulumi Cloud.
 - **Be logged in to Pulumi, with a Cloudflare provider credential.** `pulumi login` against whichever backend holds the stacks, plus a Cloudflare API token in the environment the provider reads (`CLOUDFLARE_API_TOKEN`), scoped to read the zone, edit its DNS and Workers routes, and edit Queues and Workers scripts.
 - **Be authenticated for `wrangler` too.** `wrangler login`, or the same `CLOUDFLARE_API_TOKEN`. **`wrangler` is a devDependency of `@repo/web` and of nothing else**, so every `wrangler` command in this document runs from `apps/web/` — or from anywhere as `pnpm --filter @repo/web exec wrangler …`.
 - **Have `sops` and the stage's age key** for steps 1 and 6 — `SOPS_AGE_KEY`, or `SOPS_AGE_KEY_FILE` as an absolute path (chapter 3).
@@ -331,7 +331,7 @@ Step 4 is **mandatory, not an adjustment**. `wrangler queues create/update` omit
 
 ### 4.2 Steps that only mean something after the deploy
 
-**Reality: Available.** **The upload itself has never been observed from this repository** — the stacks exist but none has been `up`ed (4.1), and the Deploy workflow has never completed a run (4.6). What is observed, by `pnpm test:deploy` in CI, is every step short of it: the stage build, and `wrangler deploy --dry-run` for both Workers, which resolves the config, bundles, and reads the assets.
+**Reality: Available.** `pnpm test:deploy` checks in CI every step short of the upload: the stage build, and `wrangler deploy --dry-run` for both Workers, which resolves the config, bundles, and reads the assets.
 
 ```bash
 # from the repo root (all three are root scripts that delegate to @repo/web)
@@ -398,7 +398,7 @@ Section 8.6 refers back to this paragraph rather than restating it.
 
 ### 4.6 The Deploy workflow
 
-**Reality: Available.** **No run has completed.** Both stages are bootstrapped (4.7): their secret files, stack configs and stacks are in place, and whether a run gets past its first step depends on the GitHub environment's secrets, which the repository cannot show. A run that cannot decrypt the secret files stops at that first step with nothing touched.
+**Reality: Available.** Both stages are bootstrapped (4.7) and have been deployed by it. A run that cannot decrypt the secret files stops at that first step with nothing touched.
 
 | Workflow | Runs on | GitHub environment |
 | -------- | ------- | ------------------ |
@@ -483,7 +483,7 @@ Three settings govern production behaviour and **none of them can be read back f
 
 `queueMaxRetryPeriodMs` has no wrangler key of its own, so the declared value is **a budget, not a guarantee**. `createDeliveryTuning` only checks it covers `eventsMaxRetries * (eventsRetryDelayMs + eventsMaxBatchTimeoutMs)` — a floor of 90,000 ms against the declared 300,000, **recomputed from those three declarations and pinned to that number from both sides by `packages/core/src/application/delivery/__tests__/tuning.test.ts`**, so moving any of them turns the suite red rather than leaving the figure behind. Whether the platform actually stops retrying inside that window is unverifiable here.
 
-**Two of the three are settable at all** — the DLQ retention through `wrangler queues update`, and the WAF rule in the dashboard. **The queue's maximum retry period is not a setting at all** and moves only when the three consumer values it derives from do. **Whether the WAF rule is in place carries its marker in 9.4 and nowhere else**; this chapter is about readback, not about reach. `wrangler queues update` and `wrangler queues info <name>` — the one command that would show the DLQ retention back — **mean something only after step 2 of 4.1**: each needs a `CLOUDFLARE_API_TOKEN` and a provisioned queue, and no Pulumi stack has been `up`ed, so **there is no queue to update or to ask**. Once a stack is up, `queues update` is the setting and `queues info` is the check. **After the deploy** none of the three is readable from this repository.
+**Two of the three are settable at all** — the DLQ retention through `wrangler queues update`, and the WAF rule in the dashboard. **The queue's maximum retry period is not a setting at all** and moves only when the three consumer values it derives from do. **Whether the WAF rule is in place carries its marker in 9.4 and nowhere else**; this chapter is about readback, not about reach. `wrangler queues update` and `wrangler queues info <name>` — the one command that would show the DLQ retention back — **mean something only after step 2 of 4.1**: each needs a `CLOUDFLARE_API_TOKEN` and a provisioned queue. `queues update` is the setting and `queues info` is the check. **After the deploy** none of the three is readable from this repository.
 
 ## 6. Schema migration and local state
 

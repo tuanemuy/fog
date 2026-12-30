@@ -12,7 +12,7 @@ export type TrashDocumentInput = Readonly<{
   documentId: string;
 }>;
 
-/** S-DT-08 / S-AI-05, request side. */
+/** S-DT-08, request side. */
 export async function trashDocument({
   container,
   input,

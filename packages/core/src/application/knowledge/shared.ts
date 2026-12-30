@@ -3,7 +3,7 @@ import type { DocumentId } from "@repo/core/domain/knowledge/valueObject";
 import { NotFoundError, SystemError, SystemErrorCode } from "../errors";
 import type { UserDataUnitOfWorkContext } from "../execution/unitOfWork";
 
-export { rebuildActor, toActorDto } from "../identity/actorDto";
+export { rebuildActor } from "../identity/actorDto";
 
 export function topicNotFound(): NotFoundError {
   return new NotFoundError("TOPIC_NOT_FOUND", "The topic was not found");

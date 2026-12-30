@@ -156,7 +156,6 @@ export type ToolCallState =
 export type RequestedState = Extract<ToolCallState, { status: "requested" }>;
 export type AwaitingApprovalState = Extract<ToolCallState, { status: "awaitingApproval" }>;
 export type OpenToolCallState = RequestedState | AwaitingApprovalState;
-export type SettledToolCallState = Exclude<ToolCallState, OpenToolCallState>;
 
 export type ToolCall = Readonly<{
   id: ToolCallId;                    // サーバーが採番する
