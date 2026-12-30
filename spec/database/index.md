@@ -209,7 +209,7 @@ CHECK (
 
 | 名前 | 定義 | 用途 |
 |---|---|---|
-| `memos_timeline_idx` | (`posted_at` DESC, `id` DESC) WHERE `status = 'active'`（部分インデックス） | `findTimelinePage`（カーソルページング。カーソルは `(posted_at, id)` のタプル比較で双方向に読む）、`findTimelineAround`（日付ジャンプ = `posted_at` の範囲シーク、メモアンカー = 対象の `posted_at` を引いてから同じシーク）。`keyword` 絞り込み（`body LIKE '%...%'`）はこのインデックス範囲内のスキャンで適用 |
+| `memos_timeline_idx` | (`posted_at` DESC, `id` DESC) WHERE `status = 'active'`（部分インデックス） | `findTimelinePage`（カーソルページング。カーソルは `(posted_at, id)` のタプル比較で双方向に読む）、`findTimelineAround`（日付ジャンプ = `posted_at` の範囲シーク、メモアンカー = 対象の `posted_at` を引いてから同じシーク）。`findTimelinePage` の `keyword` 絞り込み（`body LIKE '%...%'`）はこのインデックス範囲内のスキャンで適用 |
 | `memos_trash_idx` | (`trashed_at` DESC) WHERE `status = 'trashed'` | `listTrashed`（ゴミ箱一覧。trashedAt 降順）、`TrashQueryPort.listTrashItems` の UNION 枝 |
 | `memos_purge_idx` | (`purge_after`) WHERE `status = 'trashed'` | `purge-trash` ジョブの作業述語（`WHERE trashed AND purge_after < ?`）と駆動源（`WHERE trashed` の `min(purge_after)`）。**全ユーザー横断の JOIN は無い** — DO の中には自分の期限しか存在しない |
 

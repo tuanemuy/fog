@@ -116,7 +116,8 @@ export function ActionMenuPending({ label }: Readonly<{ label: string }>) {
 
 /**
  * - `neutral` — an ordinary action
- * - `danger` — the destructive one (削除), red; it confirms before it runs
+ * - `danger` — the destructive one (削除), icon included, in red; it confirms
+ *   before it runs
  */
 export type ActionMenuItemTone = "neutral" | "danger";
 
@@ -143,16 +144,14 @@ export function ActionMenuItem({
     <li>
       <button
         type="button"
-        className={ITEM_CLASS}
+        className={`${ITEM_CLASS} ${tone === "danger" ? "text-urgent" : "text-ink"}`}
         onClick={() => {
           close();
           onSelect();
         }}
       >
         <Icon name={icon} size="lg" />
-        <span className={tone === "danger" ? "text-urgent" : "text-ink"}>
-          {children}
-        </span>
+        {children}
       </button>
     </li>
   );

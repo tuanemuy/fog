@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as AppRouteImport } from './routes/_app'
-import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
 import { Route as AuthPasswordResetRouteImport } from './routes/_auth/password-reset'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
@@ -21,7 +20,9 @@ import { Route as AppTopicsRouteImport } from './routes/_app/topics'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppBotRouteImport } from './routes/_app/bot'
+import { Route as AppTimelineRouteImport } from './routes/_app/_timeline'
 import { Route as AppSearchIndexRouteImport } from './routes/_app/search.index'
+import { Route as AppTimelineIndexRouteImport } from './routes/_app/_timeline.index'
 import { Route as AppTopicsTopicIdRouteImport } from './routes/_app/topics_.$topicId'
 import { Route as AppSettingsRetentionRouteImport } from './routes/_app/settings_.retention'
 import { Route as AppSettingsPasswordRouteImport } from './routes/_app/settings_.password'
@@ -45,11 +46,6 @@ const AuthRoute = AuthRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
-} as any)
-const AppIndexRoute = AppIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AppRoute,
 } as any)
 const AuthSignupRoute = AuthSignupRouteImport.update({
   id: '/signup',
@@ -95,10 +91,19 @@ const AppBotRoute = AppBotRouteImport.update({
   path: '/bot',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTimelineRoute = AppTimelineRouteImport.update({
+  id: '/_timeline',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSearchIndexRoute = AppSearchIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppSearchRoute,
+} as any)
+const AppTimelineIndexRoute = AppTimelineIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppTimelineRoute,
 } as any)
 const AppTopicsTopicIdRoute = AppTopicsTopicIdRouteImport.update({
   id: '/topics_/$topicId',
@@ -182,7 +187,7 @@ const AppTopicsTopicIdDocumentsNewRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof AppIndexRoute
+  '/': typeof AppTimelineIndexRoute
   '/bot': typeof AppBotRoute
   '/search': typeof AppSearchRouteWithChildren
   '/settings': typeof AppSettingsRoute
@@ -209,7 +214,7 @@ export interface FileRoutesByFullPath {
   '/topics/$topicId/documents/new': typeof AppTopicsTopicIdDocumentsNewRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof AppIndexRoute
+  '/': typeof AppTimelineIndexRoute
   '/bot': typeof AppBotRoute
   '/settings': typeof AppSettingsRoute
   '/topics': typeof AppTopicsRoute
@@ -238,6 +243,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
+  '/_app/_timeline': typeof AppTimelineRouteWithChildren
   '/_app/bot': typeof AppBotRoute
   '/_app/search': typeof AppSearchRouteWithChildren
   '/_app/settings': typeof AppSettingsRoute
@@ -247,7 +253,6 @@ export interface FileRoutesById {
   '/_auth/login': typeof AuthLoginRoute
   '/_auth/password-reset': typeof AuthPasswordResetRoute
   '/_auth/signup': typeof AuthSignupRoute
-  '/_app/': typeof AppIndexRoute
   '/_app/bot_/$conversationId': typeof AppBotConversationIdRoute
   '/_app/bot_/new': typeof AppBotNewRoute
   '/_app/documents_/$documentId': typeof AppDocumentsDocumentIdRoute
@@ -257,6 +262,7 @@ export interface FileRoutesById {
   '/_app/settings_/password': typeof AppSettingsPasswordRoute
   '/_app/settings_/retention': typeof AppSettingsRetentionRoute
   '/_app/topics_/$topicId': typeof AppTopicsTopicIdRoute
+  '/_app/_timeline/': typeof AppTimelineIndexRoute
   '/_app/search/': typeof AppSearchIndexRoute
   '/_app/documents_/$documentId_/edit': typeof AppDocumentsDocumentIdEditRoute
   '/_app/documents_/$documentId_/history': typeof AppDocumentsDocumentIdHistoryRoute
@@ -323,6 +329,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/_auth'
+    | '/_app/_timeline'
     | '/_app/bot'
     | '/_app/search'
     | '/_app/settings'
@@ -332,7 +339,6 @@ export interface FileRouteTypes {
     | '/_auth/login'
     | '/_auth/password-reset'
     | '/_auth/signup'
-    | '/_app/'
     | '/_app/bot_/$conversationId'
     | '/_app/bot_/new'
     | '/_app/documents_/$documentId'
@@ -342,6 +348,7 @@ export interface FileRouteTypes {
     | '/_app/settings_/password'
     | '/_app/settings_/retention'
     | '/_app/topics_/$topicId'
+    | '/_app/_timeline/'
     | '/_app/search/'
     | '/_app/documents_/$documentId_/edit'
     | '/_app/documents_/$documentId_/history'
@@ -371,13 +378,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_app/': {
-      id: '/_app/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof AppRoute
     }
     '/_auth/signup': {
       id: '/_auth/signup'
@@ -442,12 +442,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBotRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/_timeline': {
+      id: '/_app/_timeline'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppTimelineRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/search/': {
       id: '/_app/search/'
       path: '/'
       fullPath: '/search/'
       preLoaderRoute: typeof AppSearchIndexRouteImport
       parentRoute: typeof AppSearchRoute
+    }
+    '/_app/_timeline/': {
+      id: '/_app/_timeline/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof AppTimelineIndexRouteImport
+      parentRoute: typeof AppTimelineRoute
     }
     '/_app/topics_/$topicId': {
       id: '/_app/topics_/$topicId'
@@ -557,6 +571,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppTimelineRouteChildren {
+  AppTimelineIndexRoute: typeof AppTimelineIndexRoute
+}
+
+const AppTimelineRouteChildren: AppTimelineRouteChildren = {
+  AppTimelineIndexRoute: AppTimelineIndexRoute,
+}
+
+const AppTimelineRouteWithChildren = AppTimelineRoute._addFileChildren(
+  AppTimelineRouteChildren,
+)
+
 interface AppSearchRouteChildren {
   AppSearchIndexRoute: typeof AppSearchIndexRoute
 }
@@ -570,12 +596,12 @@ const AppSearchRouteWithChildren = AppSearchRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppTimelineRoute: typeof AppTimelineRouteWithChildren
   AppBotRoute: typeof AppBotRoute
   AppSearchRoute: typeof AppSearchRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRoute
   AppTopicsRoute: typeof AppTopicsRoute
   AppTrashRoute: typeof AppTrashRoute
-  AppIndexRoute: typeof AppIndexRoute
   AppBotConversationIdRoute: typeof AppBotConversationIdRoute
   AppBotNewRoute: typeof AppBotNewRoute
   AppDocumentsDocumentIdRoute: typeof AppDocumentsDocumentIdRoute
@@ -592,12 +618,12 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppTimelineRoute: AppTimelineRouteWithChildren,
   AppBotRoute: AppBotRoute,
   AppSearchRoute: AppSearchRouteWithChildren,
   AppSettingsRoute: AppSettingsRoute,
   AppTopicsRoute: AppTopicsRoute,
   AppTrashRoute: AppTrashRoute,
-  AppIndexRoute: AppIndexRoute,
   AppBotConversationIdRoute: AppBotConversationIdRoute,
   AppBotNewRoute: AppBotNewRoute,
   AppDocumentsDocumentIdRoute: AppDocumentsDocumentIdRoute,

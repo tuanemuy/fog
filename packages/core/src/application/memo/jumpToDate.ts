@@ -2,7 +2,7 @@ import { ValidationError } from "../errors";
 import type { UserDataUnitOfWorkContext } from "../execution/unitOfWork";
 import type { ServiceArgs } from "../types";
 import type { JumpToDateDto } from "./gateway";
-import { normalizeKeyword, normalizeLimit } from "./getTimeline";
+import { normalizeLimit } from "./getTimeline";
 import { attachSourceDocuments } from "./sourceDocuments";
 import type { TimelineWindowView } from "./view";
 
@@ -13,7 +13,6 @@ export type JumpToDateInput = Readonly<{
   /** The start of the next day (exclusive). */
   dayEnd: Date;
   limit?: number;
-  keyword?: string | null;
 }>;
 
 function isValidDate(value: Date): boolean {
@@ -31,11 +30,10 @@ export function normalizeJumpToDate(input: JumpToDateInput): JumpToDateDto {
     date: input.date,
     dayEnd: input.dayEnd,
     limit: normalizeLimit(input.limit),
-    keyword: normalizeKeyword(input.keyword),
   };
 }
 
-/** S-TL-03, request side: the window around a day, keyword filter kept. */
+/** S-TL-03, request side: the window around a day. */
 export async function jumpToDate({
   container,
   input,
@@ -52,7 +50,7 @@ export function jumpToDateProcedure(
 ): TimelineWindowView {
   const window = ctx.memoRepository.findTimelineAround(
     { kind: "date", from: input.date, toExclusive: input.dayEnd },
-    { limit: input.limit, keyword: input.keyword },
+    { limit: input.limit },
   );
   return {
     items: attachSourceDocuments(ctx, window.items),

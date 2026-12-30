@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { SearchScreen, SearchWaiting } from "@/components/search/SearchScreen";
+import { SearchScreen } from "@/components/search/SearchScreen";
 import { searchPageSchema } from "@/components/search/search";
 import { routeHead } from "@/presentation/head";
 
@@ -9,21 +9,13 @@ import { routeHead } from "@/presentation/head";
  */
 export const Route = createFileRoute("/_app/search")({
   staticData: { header: { kind: "top", title: "検索" } },
+  // A chunk of its own would make it wait, as for `_timeline.tsx`.
+  codeSplitGroupings: [],
   validateSearch: (search) => searchPageSchema.parse(search),
   head: ({ match }) =>
     routeHead(match, { title: "検索 — fog", path: "/search" }),
-  pendingComponent: SearchPending,
   component: SearchPage,
 });
-
-function SearchPending() {
-  const search = Route.useSearch();
-  return (
-    <SearchScreen search={search}>
-      <SearchWaiting keyword={search.q} />
-    </SearchScreen>
-  );
-}
 
 function SearchPage() {
   return (

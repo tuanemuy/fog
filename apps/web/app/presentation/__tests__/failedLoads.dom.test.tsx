@@ -1,51 +1,16 @@
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getRouter } from "@/router";
+import {
+  type Feed,
+  holdSession,
+  open,
+  type Router,
+  serve,
+} from "./productionRoutes";
 
 // The production router and its screens, over server functions that answer on
 // cue: what is judged is which visit asks the server, and what it shows.
-
-type Feed = "Timeline" | "Topics" | "Search";
-
-const mocks = vi.hoisted(() => {
-  // The screens' freshness and the router's logging are production's.
-  vi.stubEnv("DEV", false);
-  return {
-    answer: (_feed: string | undefined): Promise<unknown> => Promise.resolve(),
-    checkSession: () => Promise.resolve({ authenticated: true }),
-  };
-});
-
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-  createServerFn: () => {
-    const builder = {
-      middleware: () => builder,
-      inputValidator: () => builder,
-      // A screen's function is known by the feed it renders.
-      handler: (run: unknown) => () =>
-        mocks.answer(/(Timeline|Topics|Search|Trash)Feed/.exec(`${run}`)?.[1]),
-    };
-    return builder;
-  },
-}));
-
-vi.mock("@/presentation/authState", () => ({
-  readAuthStateFn: () => mocks.checkSession(),
-}));
-
-vi.mock("@/components/layout/shellData", () => ({
-  loadShellFn: async () => ({ account: null, today: "2026-06-18" }),
-}));
 
 const offline = () => Promise.reject(new TypeError("Failed to fetch"));
 
@@ -79,44 +44,24 @@ beforeEach(() => {
   mend();
   list = works;
   recentDocuments = works;
-  mocks.checkSession = () => Promise.resolve({ authenticated: true });
-  mocks.answer = async (feed) => {
-    if (feed === undefined) return { config: null };
+  serve(async (feed) => {
     if (feed === "Trash") {
       return { Trash: Promise.resolve(<p>ゴミ箱の中身</p>) };
     }
     asked.push(feed);
     if (!online) return offline();
     return {
-      [feed]: list(<p>{`${feed} ${asks(feed as Feed)}`}</p>),
+      [feed]: list(<p>{`${feed} ${asks(feed)}`}</p>),
       RecentDocuments: recentDocuments(<p>最近のドキュメント</p>),
     };
-  };
+  });
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  // jsdom has none, and the router scrolls the shell's frame.
-  Element.prototype.scrollTo = () => {};
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-async function open(path: string) {
-  const router = getRouter();
-  router.update({
-    ...router.options,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  });
-  // The document around the page is the browser's here.
-  Object.assign(router.routeTree.options, { shellComponent: undefined });
-  await act(async () => {
-    render(<RouterProvider router={router} />);
-  });
-  return router;
-}
-type Router = Awaited<ReturnType<typeof open>>;
 
 type Screen = {
   feed: Feed;
@@ -236,11 +181,7 @@ describe.each(SCREENS)("%s", (_name, target) => {
     await failedWith(failure);
     mend();
     await leave(router);
-    let answer = () => {};
-    mocks.checkSession = () =>
-      new Promise((resolve) => {
-        answer = () => resolve({ authenticated: true });
-      });
+    const answer = holdSession();
     act(() => router.history.back());
     await waitFor(frame);
     expect(screen.queryByRole("alert")).toBeNull();
