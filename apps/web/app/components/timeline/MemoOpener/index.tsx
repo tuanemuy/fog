@@ -13,7 +13,13 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { landOnMovedScreen } from "@/components/layout/useLandingFocus";
 import { EditorDialog } from "@/components/ui/EditorDialog";
+import {
+  type FocusPlace,
+  focusPlaceOf,
+  holdFocusPlace,
+} from "@/components/ui/focusPlace";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { LoadingRow } from "@/components/ui/LoadingRow";
 import { useToast } from "@/components/ui/Toast";
@@ -24,20 +30,15 @@ import { loadMemoToEditFn } from "../actions";
 import { MemoEditDialog } from "../MemoEditDialog";
 import { MISSING_MEMO_TOAST } from "../missingMemo";
 import { isMemoToEdit, type MemoToEdit } from "../schema";
-import { keepFocusFrom, type Opener, openerOf } from "./focusReturn";
 
-/**
- * Opens the memo; `opener` is what was pressed, and gets the focus back. If it
- * has left the screen, the nearest thing around it with `tabIndex={-1}` gets
- * the focus instead, or else the heading of the screen.
- */
+/** Opens the memo; `opener` is what was pressed, and gets the focus back. */
 export type OpenMemo = (memoId: string, opener: HTMLElement) => void;
 
-const OpenMemoContext = createContext<OpenMemo | null>(null);
+const Opener = createContext<OpenMemo | null>(null);
 
 /** Opens a memo's edit over the screen that names it. */
 export function useOpenMemo(): OpenMemo {
-  const open = useContext(OpenMemoContext);
+  const open = useContext(Opener);
   if (open === null) {
     throw new Error(
       "useOpenMemo must be called inside a MemoOpenerProvider (the AppShell hosts one)",
@@ -54,38 +55,58 @@ export function useOpenMemo(): OpenMemo {
 export function MemoOpenerProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  const [editor, setEditor] = useState<Editor | null>(null);
-  const open = useCallback<OpenMemo>((memoId, pressed) => {
+  const router = useRouter();
+  const [memoId, setMemoId] = useState<string | null>(null);
+  /** Where the focus belongs once the editor closes, if it is ours to say. */
+  const pressed = useRef<FocusPlace | "nextScreen" | null>(null);
+  const open = useCallback<OpenMemo>((id, opener) => {
+    pressed.current = focusPlaceOf(opener);
     // Safari leaves the focus where it was when a button is pressed, and the
     // dialog hands it back to whatever held it.
-    pressed.focus({ preventScroll: true });
-    const opener = openerOf(pressed);
-    setEditor((now) =>
-      now?.kind === "open" ? now : { kind: "open", memoId, opener },
-    );
+    opener.focus({ preventScroll: true });
+    setMemoId((opened) => opened ?? id);
   }, []);
-  const close = useCallback(
-    () => setEditor((now) => now && { kind: "closed", opener: now.opener }),
-    [],
-  );
-  useEffect(
-    () =>
-      editor?.kind === "closed" ? keepFocusFrom(editor.opener) : undefined,
-    [editor],
-  );
+  const close = useCallback(() => setMemoId(null), []);
+  const leave = useCallback(() => {
+    pressed.current = null;
+    setMemoId(null);
+  }, []);
+  const closeAfterMove = useCallback(() => {
+    pressed.current = "nextScreen";
+    setMemoId(null);
+  }, []);
+
+  // The row may be gone when the editor closes, or go with the refetch that
+  // follows. After a move the focus is the next screen's to place, which could
+  // not while the editor still stood over it.
+  useEffect(() => {
+    const place = pressed.current;
+    if (memoId !== null || place === null) return;
+    pressed.current = null;
+    const release =
+      place === "nextScreen" ? landOnMovedScreen() : holdFocusPlace(place);
+    const unsubscribe = router.subscribe("onBeforeNavigate", (move) => {
+      if (move.hrefChanged) release();
+    });
+    return () => {
+      release();
+      unsubscribe();
+    };
+  }, [memoId, router]);
   return (
-    <OpenMemoContext.Provider value={open}>
+    <Opener.Provider value={open}>
       {children}
-      {editor?.kind === "open" ? (
-        <OpenedMemo memoId={editor.memoId} onClose={close} />
-      ) : null}
-    </OpenMemoContext.Provider>
+      {memoId === null ? null : (
+        <OpenedMemo
+          memoId={memoId}
+          onClose={close}
+          onMove={leave}
+          onCloseAfterMove={closeAfterMove}
+        />
+      )}
+    </Opener.Provider>
   );
 }
-
-type Editor =
-  | Readonly<{ kind: "open"; memoId: string; opener: Opener }>
-  | Readonly<{ kind: "closed"; opener: Opener }>;
 
 type Reading =
   | Readonly<{ kind: "loading" }>
@@ -95,7 +116,16 @@ type Reading =
 function OpenedMemo({
   memoId,
   onClose,
-}: Readonly<{ memoId: string; onClose: () => void }>) {
+  onMove,
+  onCloseAfterMove,
+}: Readonly<{
+  memoId: string;
+  onClose: () => void;
+  /** The reader went to another address, and the editor stays behind. */
+  onMove: () => void;
+  /** The reader closes, on the next screen, what a save had kept open. */
+  onCloseAfterMove: () => void;
+}>) {
   const router = useRouter();
   const toast = useToast();
   const load = useServerFn(loadMemoToEditFn);
@@ -152,24 +182,26 @@ function OpenedMemo({
   // end left to tell. The page's own first load comes from nowhere, and is no
   // move.
   const saving = useRef(false);
+  const leftWhileSaving = useRef(false);
   useEffect(() => {
-    let leftWhileSaving = false;
     const isMove = (event: { fromLocation?: unknown; hrefChanged: boolean }) =>
       event.fromLocation !== undefined && event.hrefChanged;
     const unsubscribe = [
       router.subscribe("onBeforeNavigate", (event) => {
         if (!isMove(event)) return;
-        if (saving.current) leftWhileSaving = true;
-        else onClose();
+        if (saving.current) leftWhileSaving.current = true;
+        else onMove();
       }),
       router.subscribe("onResolved", (event) => {
-        if (isMove(event) && !saving.current && !leftWhileSaving) onClose();
+        if (!isMove(event) || leftWhileSaving.current) return;
+        if (saving.current) leftWhileSaving.current = true;
+        else onMove();
       }),
     ];
     return () => {
       for (const stop of unsubscribe) stop();
     };
-  }, [router, onClose]);
+  }, [router, onMove]);
 
   const area = useFocusKept<HTMLDivElement>(reading.kind === "loading");
 
@@ -180,7 +212,9 @@ function OpenedMemo({
         onSavingChange={(now) => {
           saving.current = now;
         }}
-        onClose={onClose}
+        onClose={() =>
+          leftWhileSaving.current ? onCloseAfterMove() : onClose()
+        }
       />
     );
   }

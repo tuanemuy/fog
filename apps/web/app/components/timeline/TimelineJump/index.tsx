@@ -9,7 +9,6 @@ import {
   useState,
 } from "react";
 import {
-  compactSearch,
   type TimelineSearch,
   timelineModeOf,
   timelineSearchSchema,
@@ -40,26 +39,19 @@ export function TimelineJumpProvider({
 }
 
 const sameTimeline = (one: TimelineSearch, other: TimelineSearch): boolean =>
-  one.q === other.q && one.date === other.date && one.memo === other.memo;
-
-export type TimelineMoves = Readonly<{
-  /** To a day, keeping the keyword. */
-  jumpTo: (date: string) => void;
-  /** To the memos of a keyword, or back to all of them, keeping the day. */
-  filterBy: (keyword: string | undefined) => void;
-}>;
+  one.date === other.date && one.memo === other.memo;
 
 /**
- * The moves the header and the calendars make. `shown` is what is on the
- * screen, which stays there while another part loads, so a move starts from
- * where the timeline is on its way to: the last one made is where it ends.
+ * The move to a day that the calendars make. `shown` is what is on the screen,
+ * which stays there while another part loads, so a move starts from where the
+ * timeline is on its way to: the last one made is where it ends.
  */
-export function useTimelineMoves(shown: TimelineSearch): TimelineMoves {
+export function useTimelineJump(shown: TimelineSearch): (date: string) => void {
   const router = useRouter();
   const repeated = useContext(RepeatedJump);
   if (repeated === null) {
     throw new Error(
-      "useTimelineMoves must be called inside a TimelineJumpProvider",
+      "useTimelineJump must be called inside a TimelineJumpProvider",
     );
   }
 
@@ -69,8 +61,7 @@ export function useTimelineMoves(shown: TimelineSearch): TimelineMoves {
     return pathname === "/" ? timelineSearchSchema.parse(search) : null;
   };
 
-  const move = async (search: TimelineSearch) => {
-    const next = compactSearch(search);
+  const moveTo = async (next: TimelineSearch) => {
     const left = destination();
     const back =
       sameTimeline(next, shown) && !(left && sameTimeline(left, shown));
@@ -81,25 +72,15 @@ export function useTimelineMoves(shown: TimelineSearch): TimelineMoves {
     if (back && arrived && sameTimeline(next, arrived)) repeated.repeat();
   };
 
-  return {
-    jumpTo: (date) => {
-      const heading = destination();
-      const from = heading ?? shown;
-      const mode = timelineModeOf(from);
-      if (heading !== null && mode.kind === "date" && mode.date === date) {
-        // Otherwise it is loading, and starts at its day by itself.
-        if (sameTimeline(heading, shown)) repeated.repeat();
-        return;
-      }
-      void move({ date, q: mode.kind === "memo" ? undefined : from.q });
-    },
-    filterBy: (keyword) => {
-      const from = destination() ?? shown;
-      const mode = timelineModeOf(from);
-      const filtered = mode.kind !== "memo" && mode.keyword !== null;
-      if (keyword === undefined && !filtered) return;
-      void move({ q: keyword, date: from.date });
-    },
+  return (date) => {
+    const heading = destination();
+    const mode = heading && timelineModeOf(heading);
+    if (heading && mode?.kind === "date" && mode.date === date) {
+      // Otherwise it is loading, and starts at its day by itself.
+      if (sameTimeline(heading, shown)) repeated.repeat();
+      return;
+    }
+    void moveTo({ date });
   };
 }
 

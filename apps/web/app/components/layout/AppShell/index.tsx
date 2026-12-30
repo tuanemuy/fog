@@ -106,10 +106,9 @@ function Frame({
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
   const [railHidden, setRailHidden] = useState(false);
   const hasRail = railDeclared && !railHidden;
-  const [writeEntryHidden, setWriteEntryHidden] = useState(false);
   const write = () => composer.open();
-  const dockShown = isDockScreen(pathname) && !writeEntryHidden;
-  const canWrite = pathname !== "/search" && !writeEntryHidden;
+  const dockShown = isDockScreen(pathname);
+  const canWrite = pathname !== "/search";
 
   return (
     <div
@@ -143,7 +142,6 @@ function Frame({
               onHeaderTakeover={setTakenOver}
               rail={railSlot}
               scroller={scroller}
-              onHideWriteEntry={setWriteEntryHidden}
               onHideRail={setRailHidden}
             >
               <main

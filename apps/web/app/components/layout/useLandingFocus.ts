@@ -2,6 +2,7 @@
 
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { isFocusLost, land } from "@/components/ui/focusPlace";
 
 const MAIN = "main";
 
@@ -11,36 +12,12 @@ const headingOf = (main: Element): HTMLElement | null =>
     (heading) => heading.closest('[role="status"][aria-busy="true"]') === null,
   ) ?? null;
 
-/** The focus is nowhere: what had it left with the screen before. */
-export const isFocusLost = () =>
-  document.activeElement === null || document.activeElement === document.body;
-
-/**
- * Focuses what no key stops at. The `tabindex` leaves with the focus: a `main`
- * that kept it would take the focus on every press beside a control.
- */
-function land(element: HTMLElement): void {
-  // The shell's `h1` is one element across screens, and focusing what already
-  // has the focus announces nothing.
-  if (document.activeElement === element) element.blur();
-  element.tabIndex = -1;
-  const release = () => {
-    // The window lost the focus, not the element.
-    if (document.activeElement === element) return;
-    element.removeEventListener("blur", release);
-    element.removeAttribute("tabindex");
-  };
-  element.addEventListener("blur", release);
-  element.focus({ preventScroll: true });
-}
-
 /**
  * Lands on the heading, or on `main` until one arrives, and follows it while
  * the screen fills in: a stand-in's title is another element than the title
- * that replaces it. What the reader does first ends the following, and so does
- * the returned call.
+ * that replaces it. What the reader does first ends the following.
  */
-export function landOnScreen(main: HTMLElement): () => void {
+function landOnScreen(main: HTMLElement): () => void {
   let landed = headingOf(main) ?? main;
   land(landed);
   const observer = new MutationObserver(() => {
@@ -63,6 +40,15 @@ export function landOnScreen(main: HTMLElement): () => void {
   document.addEventListener("keydown", stop, true);
   document.addEventListener("pointerdown", stop, true);
   return stop;
+}
+
+/**
+ * For what stood over the page while it moved to another screen, and is closed
+ * now: the focus it leaves behind lands as it would have after the move.
+ */
+export function landOnMovedScreen(): () => void {
+  const main = document.querySelector<HTMLElement>(MAIN);
+  return main !== null && isFocusLost() ? landOnScreen(main) : () => {};
 }
 
 /**

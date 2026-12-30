@@ -37,9 +37,7 @@ export function RelatedMemos({
       ref={section}
       id={RELATED_MEMOS_ID}
       aria-labelledby={HEADING_ID}
-      // Where the focus goes when the memo that held it leaves (`useOpenMemo`).
-      tabIndex={-1}
-      className="pt-xs outline-none"
+      className="pt-xs"
     >
       <SectionHeading id={HEADING_ID}>関連メモ</SectionHeading>
       <ul className="mt-lg flex flex-col gap-lg font-base">
@@ -62,7 +60,7 @@ export function RelatedMemos({
               >
                 <time
                   dateTime={memo.postedAt.toISOString()}
-                  className="flex min-h-line-sm items-center text-label font-semibold tracking-latin"
+                  className="flex min-h-line-sm items-center text-meta font-regular text-muted"
                 >
                   {formatDateTime(memo.postedAt, today)}
                 </time>

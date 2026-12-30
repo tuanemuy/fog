@@ -53,7 +53,7 @@ export function normalizeTimelineQuery(
   return { cursor, direction, limit, keyword: normalizeKeyword(input.keyword) };
 }
 
-/** S-TL-02 / S-TL-03 / S-TL-07, request side. */
+/** S-TL-02 / S-TL-07, and with a `keyword` P-09's 「メモを選ぶ」 (S-DT-04), request side. */
 export async function getTimeline({
   container,
   input,
