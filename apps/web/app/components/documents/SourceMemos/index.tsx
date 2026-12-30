@@ -1,7 +1,8 @@
 "use client";
 
 import type { SourceMemoView } from "@repo/core/application/knowledge/view";
-import { CARD_META_CLASS, CardLink } from "@/components/ui/Card";
+import { useOpenMemo } from "@/components/timeline/MemoOpener";
+import { CARD_META_CLASS, CardButton } from "@/components/ui/Card";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToday } from "@/components/ui/Today";
 import { formatPostedAt } from "@/presentation/time";
@@ -9,14 +10,15 @@ import { formatPostedAt } from "@/presentation/time";
 const HEADING_ID = "source-memos";
 
 /**
- * The memos a document came from (P-08), each leading to its place on the
- * timeline. One in the trash is told as such and leads nowhere; without any,
- * the section is not there.
+ * The memos a document came from (P-08), each opening its edit. One in the
+ * trash is told as such and opens nothing; without any, the section is not
+ * there.
  */
 export function SourceMemos({
   memos,
 }: Readonly<{ memos: readonly SourceMemoView[] }>) {
   const today = useToday();
+  const openMemo = useOpenMemo();
   if (memos.length === 0) return null;
   return (
     <section aria-labelledby={HEADING_ID}>
@@ -33,7 +35,10 @@ export function SourceMemos({
             </li>
           ) : (
             <li key={memo.memoId}>
-              <CardLink to="/" search={{ memo: memo.memoId }}>
+              <CardButton
+                aria-haspopup="dialog"
+                onClick={(event) => openMemo(memo.memoId, event.currentTarget)}
+              >
                 <time
                   dateTime={memo.postedAt.toISOString()}
                   className="block text-label font-medium"
@@ -41,7 +46,7 @@ export function SourceMemos({
                   {formatPostedAt(memo.postedAt, today)}
                 </time>
                 <span className={CARD_META_CLASS}>{memo.snippet}</span>
-              </CardLink>
+              </CardButton>
             </li>
           ),
         )}

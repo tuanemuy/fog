@@ -20,6 +20,8 @@ import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import {
   actorLabel,
   conflictActorLabel,
+} from "@/components/timeline/actorLabel";
+import {
   MemoEntry,
   type MemoEntryProps,
 } from "@/components/timeline/MemoEntry";
@@ -142,16 +144,6 @@ describe("MemoEntry", () => {
       memo: { ...written, latestRevisionNumber: 2, version: 2 },
     });
     expect(text(edited.container)).toBe("23:05body");
-  });
-
-  it("marks the memo a position-specified visit asked for as current", async () => {
-    const { container } = await draw({
-      memo: memo("body", new Date(0)),
-      highlighted: true,
-    });
-    expect(
-      container.querySelector("article")?.getAttribute("aria-current"),
-    ).toBe("true");
   });
 
   it("renders a Markdown list as list items", async () => {

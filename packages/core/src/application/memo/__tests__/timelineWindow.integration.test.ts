@@ -280,6 +280,10 @@ describe("showMemoInTimeline: the window around a memo", () => {
       b.id,
       a.id,
     ]);
+    // With neighbours on both sides, one is the memo itself: what an editor reads.
+    const [target, ...rest] = (await show(b.id, 1)).items;
+    expect(rest).toEqual([]);
+    expect(target).toMatchObject({ id: b.id, body: "B", version: b.version });
 
     const head = await show(c.id, 1);
     expect(ids(head.items)).toEqual([c.id]);

@@ -2,7 +2,7 @@
 
 import type { ActorView } from "@repo/core/application/memo/view";
 import { type Ref, useId, useRef, useState, useTransition } from "react";
-import { actorLabel } from "@/components/timeline/MemoEntry";
+import { actorLabel } from "@/components/timeline/actorLabel";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";

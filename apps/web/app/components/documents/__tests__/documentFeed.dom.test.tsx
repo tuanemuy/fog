@@ -2,7 +2,7 @@ import type {
   DocumentDetailView,
   SourceMemoView,
 } from "@repo/core/application/knowledge/view";
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
@@ -17,6 +17,7 @@ import { DOCUMENT } from "./fixtures";
 
 const mocks = vi.hoisted(() => ({
   loaders: [] as Array<ReturnType<typeof vi.fn>>,
+  loadMemoToEditFn: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
@@ -37,6 +38,7 @@ vi.mock("@/components/timeline/actions", () => ({
   loadTimelinePageFn: vi.fn(),
   editMemoFn: vi.fn(),
   softDeleteMemoFn: vi.fn(),
+  loadMemoToEditFn: mocks.loadMemoToEditFn,
 }));
 
 vi.mock("@/presentation/currentUser", () => ({
@@ -151,19 +153,22 @@ describe("DocumentFeed", () => {
     ).toEqual(["/documents/d1/edit", "/documents/d1/history"]);
   });
 
-  it("lists the memos it came from, one in the trash without its text or a link", async () => {
-    const { expectInternalHrefsToResolve } = await drawDocument({
+  it("lists the memos it came from, each opening its edit, one in the trash without its text or a way to open it", async () => {
+    await drawDocument({
       sources: [source("m1", "ワイヤーフレーム"), source("m2", "秘密", true)],
     });
     const section = screen.getByRole("region", { name: "元になったメモ" });
     const [live, deleted] = within(section).getAllByRole("listitem");
-    const link = within(live as HTMLElement).getByRole("link");
-    expect(link.textContent).toBe("1月1日　23:00ワイヤーフレーム");
-    expect(link.getAttribute("href")).toBe("/?memo=m1");
+    const row = within(live as HTMLElement).getByRole("button");
+    expect(row.textContent).toBe("1月1日　23:00ワイヤーフレーム");
     expect(deleted?.textContent).toBe("削除済みのメモ");
     expect(deleted?.getAttribute("aria-disabled")).toBe("true");
-    expect(within(deleted as HTMLElement).queryByRole("link")).toBeNull();
-    expectInternalHrefsToResolve();
+    expect(within(deleted as HTMLElement).queryByRole("button")).toBeNull();
+    fireEvent.click(row);
+    expect(mocks.loadMemoToEditFn).toHaveBeenCalledWith({
+      data: { memoId: "m1" },
+    });
+    expect(screen.getByRole("dialog", { name: "メモを編集" })).toBeTruthy();
   });
 
   it("leaves the section out without a source", async () => {

@@ -6,7 +6,7 @@ import type {
 } from "@repo/core/application/knowledge/view";
 import { RailCard, RailLink } from "@/components/layout/RailCard";
 import { Rail } from "@/components/layout/ShellSlots";
-import { actorLabel } from "@/components/timeline/MemoEntry";
+import { actorLabel } from "@/components/timeline/actorLabel";
 import { RELATED_MEMOS_ID } from "@/components/topics/RelatedMemos";
 import { Card } from "@/components/ui/Card";
 import { FormLink } from "@/components/ui/FormLink";

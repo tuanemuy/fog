@@ -37,6 +37,7 @@ import { DraftCard } from "../DraftCard";
 import { FirstMemoCard } from "../FirstMemoCard";
 import { useMemoComposer } from "../MemoComposer";
 import { MemoEntry } from "../MemoEntry";
+import { MISSING_MEMO_TOAST } from "../missingMemo";
 import { PageEdge } from "../PageEdge";
 import {
   isSoftDeleteMemoResult,
@@ -56,14 +57,6 @@ export type TimelineBoardInitial = TimelineWindowView &
   Readonly<{ target: TimelineTarget | null }>;
 
 type Direction = "older" | "newer";
-
-/** The toast a position-specified visit raises when its memo is not there. */
-const MISSING_TARGET_TOAST: Readonly<
-  Record<Exclude<MemoTargetState, "found">, string>
-> = {
-  notFound: "指定されたメモが見つかりません",
-  trashed: "指定されたメモはゴミ箱にあります",
-};
 
 /** The rhythm of the column: the same between headings, memos and notices. */
 const STACK_CLASS = "flex flex-col gap-md lg:gap-xl";
@@ -325,7 +318,7 @@ export function TimelineBoard({
       ? target.state
       : null;
   useEffect(() => {
-    if (missingTarget !== null) toast(MISSING_TARGET_TOAST[missingTarget]);
+    if (missingTarget !== null) toast(MISSING_MEMO_TOAST[missingTarget]);
   }, [missingTarget, toast]);
 
   // A date jump: start the viewport at the memo the day resolved to. When
@@ -453,9 +446,6 @@ export function TimelineBoard({
                 <MemoEntry
                   justPosted={composer.justPosted === memo.id}
                   memo={memo}
-                  highlighted={
-                    target?.state === "found" && target.memoId === memo.id
-                  }
                   onDelete={setDeleteTarget}
                   onSaved={onSaved}
                 />
