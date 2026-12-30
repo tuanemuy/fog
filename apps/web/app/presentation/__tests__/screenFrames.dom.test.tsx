@@ -1,7 +1,7 @@
 import {
   type AnyRoute,
-  createMemoryHistory,
-  RouterProvider,
+  HeadContent,
+  RouterContextProvider,
   rootRouteId,
 } from "@tanstack/react-router";
 import {
@@ -13,58 +13,30 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getRouter } from "@/router";
+import {
+  type Feed,
+  holdSession,
+  open as openApp,
+  type Router,
+  serve,
+} from "./productionRoutes";
 
 // The production router and its screens as the build splits them, over a
 // session check that answers on cue: what is judged is what the reader has
 // begun around a list when the wait for the list ends.
 
-const mocks = vi.hoisted(() => {
-  // The screens' freshness and the router's logging are production's.
-  vi.stubEnv("DEV", false);
-  return {
-    checkSession: (): Promise<unknown> => Promise.resolve(),
-    answer: (_feed: string | undefined): unknown => null,
-  };
-});
-
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-  createServerFn: () => {
-    const builder = {
-      middleware: () => builder,
-      inputValidator: () => builder,
-      // A screen's function is known by the feed it renders.
-      handler: (run: unknown) => async () =>
-        mocks.answer(/(Timeline|Search|Trash)Feed/.exec(`${run}`)?.[1]),
-    };
-    return builder;
-  },
-}));
-
-vi.mock("@/presentation/authState", () => ({
-  readAuthStateFn: () => mocks.checkSession(),
-}));
-
-vi.mock("@/components/layout/shellData", () => ({
-  loadShellFn: async () => ({ account: null, today: "2026-06-18" }),
-}));
-
-const signedIn = async () => ({ authenticated: true });
+/** Whether the lists' calls get an answer. */
+let online: boolean;
 
 beforeEach(() => {
-  mocks.checkSession = signedIn;
-  mocks.answer = (feed) =>
-    feed === undefined
-      ? { config: null }
-      : {
-          [feed]: Promise.resolve(<p>{`${feed}の中身`}</p>),
-          RecentDocuments: Promise.resolve(<p>最近のドキュメント</p>),
-        };
-  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  // jsdom has none, and the router scrolls the shell's frame.
-  Element.prototype.scrollTo = () => {};
+  online = true;
+  serve(async (feed) => {
+    if (!online) throw new TypeError("Failed to fetch");
+    return {
+      [feed]: Promise.resolve(<p>{`${feed}の中身`}</p>),
+      RecentDocuments: Promise.resolve(<p>最近のドキュメント</p>),
+    };
+  });
 });
 
 afterEach(() => {
@@ -76,7 +48,8 @@ afterEach(() => {
  * all of them, but where the route says otherwise. A match of such a route is
  * drawn as pending first, whether its chunk is there or not.
  */
-function splitAsBuilt(routes: readonly AnyRoute[]) {
+function splitAsBuilt(router: Router) {
+  const routes: AnyRoute[] = Object.values(router.routesById);
   for (const { id, options } of routes) {
     const { component, codeSplitGroupings: split = [["component"]] } = options;
     if (id === rootRouteId || component === undefined) continue;
@@ -85,39 +58,20 @@ function splitAsBuilt(routes: readonly AnyRoute[]) {
   }
 }
 
-async function open(path: string) {
-  const router = getRouter();
-  router.update({
-    ...router.options,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  });
-  splitAsBuilt(Object.values(router.routesById));
-  // The document around the page is the browser's here.
-  Object.assign(router.routeTree.options, { shellComponent: undefined });
-  await act(async () => {
-    render(<RouterProvider router={router} />);
-  });
-  return router;
-}
-type Router = Awaited<ReturnType<typeof open>>;
+const open = (path: string) => openApp(path, splitAsBuilt);
 
-const loaded = (feed: string) => screen.findByText(`${feed}の中身`);
+const loaded = (feed: Feed) => screen.findByText(`${feed}の中身`);
 const skeleton = () => document.querySelector("[data-skeleton]");
 
 /** Goes somewhere over a slow session check, up to the screen that waits. */
 async function goSlowly(go: () => unknown) {
-  let answer = () => {};
-  mocks.checkSession = () =>
-    new Promise((resolve) => {
-      answer = () => resolve({ authenticated: true });
-    });
+  const answer = holdSession();
   await act(async () => void go());
   await waitFor(() => expect(skeleton()).not.toBeNull());
-  return async (feed: string) => {
-    mocks.checkSession = signedIn;
+  return async (shown: () => Promise<unknown>) => {
     await act(async () => answer());
     await waitFor(() => expect(skeleton()).toBeNull());
-    await loaded(feed);
+    await shown();
   };
 }
 
@@ -139,7 +93,7 @@ describe("the timeline, when the list comes after a slow session check", () => {
     const sheet = screen.getByRole("dialog", { name: "日付を指定" });
     fireEvent.click(within(sheet).getByRole("button", { name: "6月13日" }));
 
-    await arrive("Timeline");
+    await arrive(() => loaded("Timeline"));
     expect(screen.getByRole("dialog")).toBe(sheet);
     fireEvent.click(
       within(sheet).getByRole("button", { name: /13日.*に移動/ }),
@@ -157,10 +111,27 @@ describe("the timeline, when the list comes after a slow session check", () => {
     const input = field("タイムラインを絞り込む");
     fireEvent.change(input, { target: { value: "散歩" } });
 
-    await arrive("Timeline");
+    await arrive(() => loaded("Timeline"));
     expect(field("タイムラインを絞り込む")).toBe(input);
     expect(input.value).toBe("散歩");
     expect(document.activeElement).toBe(input);
+  });
+
+  it("keeps the sheet and the field when the list has failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const router = await open("/trash");
+    online = false;
+    const arrive = await goSlowly(() => toTimeline(router));
+    press("タイムラインを絞り込む");
+    const input = field("タイムラインを絞り込む");
+    fireEvent.change(input, { target: { value: "散歩" } });
+    press("日付を指定");
+    const sheet = screen.getByRole("dialog", { name: "日付を指定" });
+
+    await arrive(() => screen.findByText(/読み込めませんでした/));
+    expect(screen.getByRole("dialog")).toBe(sheet);
+    expect(field("タイムラインを絞り込む")).toBe(input);
+    expect(input.value).toBe("散歩");
   });
 
   it("keeps the sheet while the timeline goes to another day, slowly or not", async () => {
@@ -177,7 +148,7 @@ describe("the timeline, when the list comes after a slow session check", () => {
 
     const arrive = await goSlowly(() => goTo("2026-06-11"));
     expect(screen.getByRole("dialog")).toBe(sheet);
-    await arrive("Timeline");
+    await arrive(() => loaded("Timeline"));
     expect(screen.getByRole("dialog")).toBe(sheet);
   });
 
@@ -203,7 +174,7 @@ describe("the timeline, when the list comes after a slow session check", () => {
       router.navigate({ to: "/", search: { date: "2026-06-12" } }),
     );
     closed();
-    await arrive("Timeline");
+    await arrive(() => loaded("Timeline"));
     closed();
   });
 
@@ -224,9 +195,24 @@ describe("the timeline, when the list comes after a slow session check", () => {
       router.navigate({ to: "/", search: { date: "2026-06-12" } }),
     );
     const waiting = calendar();
-    await arrive("Timeline");
+    await arrive(() => loaded("Timeline"));
     await inOrder();
     expect(calendar()).toBe(waiting);
+  });
+
+  it("gives the page its title once the list has come", async () => {
+    // Vitest leaves the stylesheets' addresses empty, which React reports.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const router = await open("/trash");
+    render(
+      <RouterContextProvider router={router}>
+        <HeadContent />
+      </RouterContextProvider>,
+    );
+    expect(document.title).toBe("ゴミ箱 — fog");
+    const arrive = await goSlowly(() => toTimeline(router));
+    await arrive(() => loaded("Timeline"));
+    expect(document.title).toBe("タイムライン — fog");
   });
 
   it("stands under the one title of the screen while it waits", async () => {
@@ -248,7 +234,7 @@ describe("the search, when the results come after a slow session check", () => {
     press("トピックで絞り込む");
     const sheet = screen.getByRole("dialog");
 
-    await arrive("Search");
+    await arrive(() => loaded("Search"));
     expect(field("メモとドキュメントを検索")).toBe(input);
     expect(input.value).toBe("朝の散歩");
     expect(screen.getByRole("dialog")).toBe(sheet);

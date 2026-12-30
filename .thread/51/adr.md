@@ -22,7 +22,7 @@
 ルーターは `loader`・`beforeLoad` が無くても、部品が別ファイルに分けられたルートを「読み込むものがある」とみなし、まず読み込み中として描く。ファイルが届いているかどうかは見ない。TanStack Start の本番ビルドは全ルートの `component` を分けるので、(a) の形だけでは本番で枠がもう一度作り直される。手本にした `/search` がこの状態だった。分割しない DOM テストでは再現しない。
 
 ### Decision
-枠のルート 2 つに `codeSplitGroupings: []` を置く。どちらの枠も、これまで `pendingComponent` を通して最初のファイルに入っていたので、最初に読む量は増えない。枠のルートの `pendingComponent` は描かれなくなるので消す。
+枠のルート 2 つに `codeSplitGroupings: []` を置く。どちらの枠も、これまで `pendingComponent` を通して入口から静的に読まれていたので、最初に読む量は増えない。枠のルートの `pendingComponent` は描かれなくなるので消す。
 
 ### Consequences
 - テスト（`screenFrames`）は、分割された部品が持つ `preload` を全ルートに付けて本番の条件を再現する。`codeSplitGroupings` を消すと落ちる
