@@ -645,7 +645,6 @@ export class ConversationSession {
         (text) =>
           this.#update({ activity: { kind: "generating", text, choice } }),
       );
-      if (operation.screen.aborted) return false;
       if (turn.kind === "failed") {
         if (turn.error.kind === "contextTooLong") {
           this.#lowerLimit(choice, plan.estimate);
@@ -928,10 +927,7 @@ export class ConversationSession {
 
   async #refreshHeader(): Promise<void> {
     const { conversation, messages } = await this.#readLatest();
-    if (
-      messages.at(-1)?.messageId === this.#state.messages.at(-1)?.messageId &&
-      conversation.messageCount === this.#state.conversation.messageCount
-    ) {
+    if (messages.at(-1)?.messageId === this.#state.messages.at(-1)?.messageId) {
       this.#update({ conversation });
     }
   }

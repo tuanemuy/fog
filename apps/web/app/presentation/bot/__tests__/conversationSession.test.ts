@@ -148,6 +148,16 @@ describe("opening a conversation", () => {
   });
 });
 
+describe("an unanswered message", () => {
+  it("has to be answered or edited before the next one", async () => {
+    const { server, open } = setUp([userMessage(1, "質問")]);
+    const { session } = open();
+    expect(await session.send("次")).toBe(false);
+    expect(server.calls).toHaveLength(0);
+    expect(await session.edit("m1", "言い直し")).toBe(true);
+  });
+});
+
 describe("without a model to call", () => {
   it.each([
     ["no model is chosen", { model: null }],
@@ -641,6 +651,7 @@ describe("summarizing by hand", () => {
     expect(providers.replyTurns).toHaveLength(0);
     expect(server.version).toBe(version);
     expect(server.digest).toBeNull();
+    expect(screen.state().halt).toBeNull();
   });
 });
 
@@ -826,6 +837,15 @@ describe("naming a conversation", () => {
     expect(providers.replyTurns).toHaveLength(2);
   });
 
+  it("leaves a name that the user gave alone", async () => {
+    const { providers, open } = setUp([userMessage(1, "質問")]);
+    const screen = open();
+    await screen.session.resume();
+    await settle();
+    expect(screen.state().messages).toHaveLength(2);
+    expect(providers.helperTurns).toHaveLength(0);
+  });
+
   it("is not named while the bot is off", async () => {
     const { providers, open } = unnamed([userMessage(1, "質問")]);
     const release = { open: [{ type: "textDelta", text: "返" }] } as const;
@@ -953,6 +973,16 @@ describe("approving", () => {
     expect(providers.turns).toHaveLength(0);
   });
 
+  it("asks for each call that was allowed only once", async () => {
+    const { server, open } = awaiting("post_memo", "post_memo");
+    const screen = open();
+    await screen.session.approve("t2-0", false);
+    expect(toolStates(server.messages)).toEqual([
+      ["post_memo", "completed"],
+      ["post_memo", "awaitingApproval"],
+    ]);
+  });
+
   it("refuses while a summary is made, and then sends the summary", async () => {
     const { server, providers, open } = awaiting("post_memo");
     server.messages = [
@@ -1034,6 +1064,19 @@ describe("editing and making again", () => {
       firstMessageId: "m2",
       leavesWrites: true,
     });
+  });
+
+  it("does not count a write that was turned down", async () => {
+    const { open } = setUp([
+      userMessage(1, "質問"),
+      botMessage(2, "", [
+        {
+          tool: "post_memo",
+          state: { status: "rejected", reason: null, settledAt: new Date(0) },
+        },
+      ]),
+    ]);
+    expect((await open().session.findLastReply())?.leavesWrites).toBe(false);
   });
 
   it("reads back to where the reply starts", async () => {
@@ -1158,6 +1201,16 @@ describe("a write that fails", () => {
     },
   );
 
+  it("keeps the text when the last message is another one", async () => {
+    const { server, open } = setUp(answered);
+    const screen = open();
+    server.changeElsewhere(() => {
+      server.messages.push(userMessage(3, "別の画面から"));
+    });
+    expect(await screen.session.send("次")).toBe(false);
+    expect(screen.state().messages.at(-1)?.text).toBe("別の画面から");
+  });
+
   it("settles a lost edit by reading again", async () => {
     const { server, providers, open } = setUp(threePairs(10).slice(0, 4));
     server.fail("editUserMessage", { error: lostAnswer(), recorded: true });
@@ -1181,7 +1234,8 @@ describe("a write that fails", () => {
     const screen = open();
     const sent = screen.session.send("次");
     await screen.until(() => screen.state().reloadFailed);
-    await screen.session.resume();
+    expect(await screen.session.send("次")).toBe(false);
+    expect(server.count("appendUserMessage")).toBe(1);
     expect(providers.turns).toHaveLength(0);
     screen.session.retryReload();
     await screen.until(() => server.count("getConversation") === 2);
@@ -1218,5 +1272,19 @@ describe("renaming", () => {
     const screen = open();
     await expect(screen.session.rename("新しい名前")).rejects.toThrow();
     expect(await screen.session.send("次")).toBe(true);
+  });
+
+  it("does not hide what another screen added", async () => {
+    const { server, open } = setUp(answered);
+    const screen = open();
+    server.changeElsewhere(() => {
+      server.messages.push(
+        userMessage(3, "別の画面から"),
+        botMessage(4, "返事"),
+      );
+    });
+    await expect(screen.session.rename("新しい名前")).rejects.toThrow();
+    expect(await screen.session.send("次")).toBe(false);
+    expect(screen.state().messages).toHaveLength(4);
   });
 });
