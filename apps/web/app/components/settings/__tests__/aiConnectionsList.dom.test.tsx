@@ -113,6 +113,17 @@ describe("AiConnectionsList", () => {
     expect(screen.getByText("接続中のAIアプリはありません")).toBeTruthy();
   });
 
+  it("with the bot's connection beside an AI app's, does not say that no app is connected", async () => {
+    await drawList(
+      connections.slice(0, 2).map((connection, index) => ({
+        ...connection,
+        kind: index === 0 ? "oauth" : "bot",
+      })),
+    );
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByText("接続中のAIアプリはありません")).toBeNull();
+  });
+
   it("with no active connection, says how to connect one and where", async () => {
     await drawList(connections.slice(2));
     expect(screen.getByText("接続中のAIアプリはありません")).toBeTruthy();

@@ -20,7 +20,7 @@
 
 ## ADR-004: 入力の項目名と `delete` の出力は、公開済みの面を正とする
 
-- **Context:** 仕様は `update_memo` などの入力を `memoId` / `topicId` / `documentId` と書き、申し送りは `delete` の出力を「無い」としていた。公開済みの MCP / REST は `id` を受け、`{ type, id, trashed: true }` を返す。
+- **Context:** 仕様は `update_memo` などの入力を `memoId` / `topicId` / `documentId` と書き、申し送りは `delete` の出力を「無い」としていた。公開済みの MCP / REST は `id` を受け、`{ type, id, trashed: true }`（トピックでは `trashedDocumentIds` も）を返す。
 - **Decision:** 公開済みの面に仕様を合わせる。
 - **Consequences:** 接続済みの AI アプリの呼び出しが変わらない。bot が記録する入力と出力も同じ形になる。
 
