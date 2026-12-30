@@ -13,6 +13,7 @@ import {
   type Router,
   serve,
 } from "@/presentation/__tests__/productionRoutes";
+import { AppServerError } from "@/presentation/errorResponse";
 
 /** The memo that `/bot/new` is about. */
 const attachment = vi.hoisted(() => ({
@@ -38,7 +39,7 @@ const { backend, hold, keepKey, listItem, USER } = await import(
 const { browserRead, button, composer, press, write } = await import(
   "./screenQueries"
 );
-const { botMessage, userMessage } = await import(
+const { botMessage, completedWith, userMessage } = await import(
   "@/presentation/bot/__tests__/messages"
 );
 const { lostAnswer, systemFailure } = await import(
@@ -248,6 +249,79 @@ describe("the screens the router holds", () => {
     expect(await screen.findByText("Timeline 2")).toBeDefined();
   });
 
+  it("are loaded again when the conversation was opened anew before the write was answered", async () => {
+    awaitingWrite();
+    const router = await openFromTimeline();
+    const answer = backend.hold("approveToolCall");
+    press("今回だけ許可");
+    await go(router, "/");
+    await go(router, "/bot/c1");
+    expect(button("今回だけ許可")).toBeDefined();
+    answer();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "今回だけ許可" })).toBeNull(),
+    );
+  });
+
+  it("are loaded again when /bot was opened anew before the bot was enabled", async () => {
+    backend.botEnabled = false;
+    backend.conversations = [listItem("c1")];
+    const router = await open("/bot");
+    await browserRead();
+    const answer = backend.hold("enableBot");
+    press("有効にし直す");
+    await go(router, "/");
+    await go(router, "/bot");
+    expect(button("有効にし直す")).toBeDefined();
+    answer();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "有効にし直す" })).toBeNull(),
+    );
+  });
+
+  it("are loaded again when the conversation was left while it was loaded again", async () => {
+    awaitingWrite();
+    const router = await openFromTimeline();
+    const answer = backend.hold("approveToolCall");
+    press("今回だけ許可");
+    const reread = backend.hold("loadBot");
+    act(() => void router.invalidate());
+    await waitFor(() => expect(backend.inputsOf("loadBot")).toHaveLength(2));
+    const release = holdFeed("Trash");
+    act(() => void router.navigate({ to: "/trash" }));
+    await waitFor(() => expect(loads.get("Trash")).toBe(1));
+    answer();
+    await browserRead();
+    release();
+    // The router never settles the load of the conversation, left by then.
+    expect(await screen.findByText("Trash 2")).toBeDefined();
+    reread();
+  });
+
+  it("are loaded anew when the conversation was left after the answer, while it was loaded again", async () => {
+    awaitingWrite();
+    // The approval is the only write.
+    backend.providers.replies = [{ open: [] }];
+    const router = await openFromTimeline();
+    const answer = backend.hold("approveToolCall");
+    press("今回だけ許可");
+    const reread = backend.hold("loadBot");
+    act(() => void router.invalidate());
+    await waitFor(() => expect(backend.inputsOf("loadBot")).toHaveLength(2));
+    answer();
+    await browserRead();
+    await go(router, "/trash");
+    const release = holdFeed("Timeline");
+    act(() => void router.navigate({ to: "/" }));
+    await waitFor(() => expect(loads.get("Timeline")).toBe(2));
+    await browserRead();
+    // What the router held of it is gone, not shown until the load ends.
+    expect(screen.queryByText("Timeline 1")).toBeNull();
+    release();
+    expect(await screen.findByText("Timeline 2")).toBeDefined();
+    reread();
+  });
+
   it("are loaded anew once the bot was enabled, which the settings list", async () => {
     backend.botEnabled = false;
     backend.conversations = [listItem("c1")];
@@ -436,6 +510,73 @@ describe("what is loaded again is taken", () => {
     expect(await screen.findByText("別の画面の返事")).toBeDefined();
   });
 
+  it("in a conversation, but not over the reason of a refusal being written", async () => {
+    awaitingWrite();
+    const router = await open("/bot/c1");
+    await browserRead();
+    press("操作しない");
+    const reason =
+      await screen.findByLabelText<HTMLTextAreaElement>("理由（任意）");
+    fireEvent.change(reason, { target: { value: "まだ早い" } });
+    await backend.conversation.rejectToolCall({
+      ...backend.conversation.page().conversation,
+      expectedVersion: backend.conversation.version,
+      toolCallId: "t2-0",
+      reason: null,
+    });
+    await reload(router);
+    expect(reason.isConnected && reason.value).toBe("まだ早い");
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "閉じる",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "今回だけ許可" })).toBeNull(),
+    );
+  });
+
+  it("in a conversation, before an earlier message is edited, asking about what is written since", async () => {
+    const conversation = hold(
+      userMessage(1, "最初"),
+      botMessage(2, "最初の返事"),
+      userMessage(3, "次"),
+      botMessage(4, "次の返事"),
+    );
+    conversation.pageSize = 2;
+    backend.providers.replies = [says("新しい返事")];
+    const router = await open("/bot/c1");
+    await browserRead();
+    press("以前のメッセージを表示");
+    await screen.findByText("最初の返事");
+    const [first] = within(screen.getByRole("main")).getAllByRole("button", {
+      name: "このメッセージを編集",
+    });
+    fireEvent.click(first as HTMLElement);
+    write("直した最初");
+    conversation.changeElsewhere(() => {
+      conversation.messages.push(
+        userMessage(5, "書いて"),
+        botMessage(6, "書きました", [
+          { tool: "post_memo", state: completedWith("{}") },
+        ]),
+      );
+    });
+    await reload(router);
+    expect(screen.queryByText("最初の返事")).toBeNull();
+    press("編集を保存して送信");
+    const dialog = await screen.findByRole("dialog");
+    expect(backend.inputsOf("editUserMessage")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+    await screen.findByText("新しい返事");
+    for (const gone of ["次の返事", "書いて", "書きました"]) {
+      expect(screen.queryByText(gone)).toBeNull();
+    }
+    expect(
+      backend.providers.replyTurns[0]?.messages.map(({ text }) => text),
+    ).toEqual(["直した最初"]);
+  });
+
   it("in a conversation, with what is written kept", async () => {
     hold(userMessage(1, "質問"), botMessage(2, "最初の返事"));
     const router = await open("/bot/c1");
@@ -463,6 +604,32 @@ describe("what is loaded again is taken", () => {
     press("添付なしで始める");
     await reload(router);
     expect(screen.queryByText("メモが見つかりません")).toBeNull();
+  });
+
+  it("on /bot/new, the memo that was gone as the words went out", async () => {
+    attachment.memo = {
+      id: "m1",
+      body: "メモの本文",
+      postedAt: new Date("2026-06-18T01:24:00.000Z"),
+    };
+    const router = await open("/bot/new?memo=m1");
+    await browserRead();
+    write("整理して");
+    backend.fail(
+      "startConversation",
+      new AppServerError({
+        kind: "notFound",
+        code: "ATTACHED_MEMO_NOT_FOUND",
+        message: "gone",
+      } as never),
+    );
+    press("送信");
+    await screen.findByText("メモが見つかりません");
+    attachment.memo = { ...attachment.memo };
+    await reload(router);
+    expect(screen.getByText("メモの本文")).toBeDefined();
+    expect(screen.queryByText("メモが見つかりません")).toBeNull();
+    expect(composer().value).toBe("整理して");
   });
 
   it("on /bot/new, and still tells which conversations there were before the words went out", async () => {

@@ -42,9 +42,14 @@ export function NewConversation({
   const server = useConversationStartServer();
   const bot = useBot({ loaded, messages: [] });
   const overlays = useBotOverlays(bot, { leaveLabel: "新しい会話に戻る" });
-  /** What sending or the user made of the attachment since. */
-  const [replaced, setReplaced] = useState<Attachment | null>(null);
-  const attachment = replaced ?? attached;
+  /** The attachment as it was loaded when sending found its memo gone. */
+  const [missedIn, setMissedIn] = useState<Attachment | null>(null);
+  const [detached, setDetached] = useState(false);
+  const attachment: Attachment = detached
+    ? { kind: "none" }
+    : attached === missedIn
+      ? { kind: "missing" }
+      : attached;
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +83,7 @@ export function NewConversation({
       case "found":
         break;
       case "memoMissing":
-        setReplaced({ kind: "missing" });
+        setMissedIn(attached);
         setSending(false);
         return;
       case "failed":
@@ -129,7 +134,7 @@ export function NewConversation({
                   <>
                     <Button
                       variant="primary-sm"
-                      onClick={() => setReplaced({ kind: "none" })}
+                      onClick={() => setDetached(true)}
                     >
                       添付なしで始める
                     </Button>

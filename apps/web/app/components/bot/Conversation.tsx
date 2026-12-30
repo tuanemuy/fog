@@ -24,15 +24,17 @@ import { SheetDialog } from "@/components/ui/SheetDialog";
 import { useToast } from "@/components/ui/Toast";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { browserApiKeyStore } from "@/presentation/bot/apiKeyStore";
-import { holdsCompletedWrite } from "@/presentation/bot/conversationMessages";
-import { ConversationSession } from "@/presentation/bot/conversationSession";
+import {
+  ConversationSession,
+  type FoundReply,
+} from "@/presentation/bot/conversationSession";
 import { LLM_PROVIDER_CLIENTS } from "@/presentation/bot/providers";
 import { ResumePoint } from "@/presentation/bot/resumePoint";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { extractSerializedError } from "@/presentation/errorResponse";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { AccessNotice, READ_ONLY_TEXT } from "./AccessNotice";
-import { ApprovalCard } from "./ApprovalCard";
+import { ApprovalCard, type ApprovalSheet } from "./ApprovalCard";
 import { deleteConversationFn } from "./actions";
 import { BotRail } from "./BotRail";
 import { Composer, isSendable } from "./Composer";
@@ -62,7 +64,8 @@ import { useStickToBottom } from "./useStickToBottom";
 type Asking =
   | Readonly<{ kind: "rename" | "delete" | "summary" }>
   | Readonly<{ kind: "edit" }>
-  | Readonly<{ kind: "regenerate"; firstMessageId: string }>;
+  | Readonly<{ kind: "regenerate"; reply: FoundReply }>
+  | Readonly<{ kind: "approval"; toolCallId: string; sheet: ApprovalSheet }>;
 
 /**
  * P-15's conversation at `/bot/:id`. Mount it once per conversation: from
@@ -131,7 +134,20 @@ export function Conversation({
   const [saving, setSaving] = useState(false);
   /** The text written was not recorded, and is still in the composer. */
   const [unsaved, setUnsaved] = useState(false);
-  const [asking, setAsking] = useState<Asking | null>(null);
+  const waiting =
+    last?.role === "assistant" && ResumePoint.of(last).kind !== "botTurn"
+      ? last.toolCalls.filter(
+          ({ state: { status: callStatus } }) =>
+            callStatus === "awaitingApproval",
+        )
+      : [];
+  const first = waiting[0];
+  const [asked, setAsking] = useState<Asking | null>(null);
+  // What was asked of a call goes with it.
+  const asking =
+    asked?.kind === "approval" && asked.toolCallId !== first?.toolCallId
+      ? null
+      : asked;
   // A question is answered about the conversation it was asked of.
   useEffect(() => {
     if (asking === null) session.takeReload(page);
@@ -182,31 +198,36 @@ export function Conversation({
       setDraft("");
     }
   };
-  const submitEdit = () => {
+  const submitEdit = async () => {
     if (editing === null) return;
-    const from = messages.findIndex(
-      ({ messageId }) => messageId === editing.message.messageId,
+    begin("edit");
+    setSaving(true);
+    const leavesWrites = await session.leavesWritesAfter(
+      editing.message.messageId,
     );
-    if (from !== -1 && holdsCompletedWrite(messages.slice(from))) {
+    setSaving(false);
+    if (leavesWrites === null) {
+      setUnsaved(true);
+    } else if (leavesWrites) {
       setAsking({ kind: "edit" });
     } else {
       void submit("edit");
     }
   };
 
-  const regenerate = (firstMessageId: string) => {
+  const regenerate = (reply: FoundReply) => {
     begin("regenerate");
     setEditing(null);
-    void session.regenerate(firstMessageId);
+    void session.regenerate(reply);
   };
   const askToRegenerate = async (messageId: string) => {
     begin("read");
     const reply = await session.findReply(messageId);
     if (reply === null) return;
     if (reply.leavesWrites) {
-      setAsking({ kind: "regenerate", firstMessageId: reply.firstMessageId });
+      setAsking({ kind: "regenerate", reply });
     } else {
-      regenerate(reply.firstMessageId);
+      regenerate(reply);
     }
   };
 
@@ -254,14 +275,6 @@ export function Conversation({
 
   if (state.missing) return <ConversationMissing />;
 
-  const waiting =
-    last?.role === "assistant" && ResumePoint.of(last).kind !== "botTurn"
-      ? last.toolCalls.filter(
-          ({ state: { status: callStatus } }) =>
-            callStatus === "awaitingApproval",
-        )
-      : [];
-  const first = waiting[0];
   const onBotTurn =
     last !== undefined && ResumePoint.of(last).kind === "botTurn";
   const stopped =
@@ -276,7 +289,7 @@ export function Conversation({
           canSubmit
             ? editing === null
               ? { label: "再送信", onRetry: () => void submit("send") }
-              : { label: "再試行", onRetry: submitEdit }
+              : { label: "再試行", onRetry: () => void submitEdit() }
             : undefined
         }
       >
@@ -375,8 +388,17 @@ export function Conversation({
               approval={
                 first === undefined || !idle ? null : (
                   <ApprovalCard
-                    key={first.toolCallId}
                     call={first}
+                    open={asking?.kind === "approval" ? asking.sheet : null}
+                    onOpen={(sheet) =>
+                      setAsking(
+                        sheet && {
+                          kind: "approval",
+                          toolCallId: first.toolCallId,
+                          sheet,
+                        },
+                      )
+                    }
                     waiting={waiting.length}
                     alike={
                       waiting.filter(({ tool }) => tool === first.tool).length -
@@ -466,7 +488,7 @@ export function Conversation({
                     : setEditing({ ...editing, text })
                 }
                 onSend={() =>
-                  editing === null ? void submit("send") : submitEdit()
+                  editing === null ? void submit("send") : void submitEdit()
                 }
                 sendLabel={editing === null ? "送信" : "編集を保存して送信"}
                 disabled={!composes}
@@ -544,7 +566,7 @@ export function Conversation({
         confirmLabel="再生成"
         pendingLabel="再生成しています…"
         onConfirm={() => {
-          if (asking?.kind === "regenerate") regenerate(asking.firstMessageId);
+          if (asking?.kind === "regenerate") regenerate(asking.reply);
         }}
         onCancel={() => setAsking(null)}
       />

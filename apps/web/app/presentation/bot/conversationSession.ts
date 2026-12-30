@@ -96,6 +96,13 @@ export type SessionEnvironment = Readonly<{
   onBotRefused: () => void;
 }>;
 
+/** A bot's reply: its first message, and whether it wrote to fog. */
+export type FoundReply = Readonly<{
+  firstMessageId: string;
+  firstSeq: number;
+  leavesWrites: boolean;
+}>;
+
 type Turn =
   | Readonly<{ kind: "aborted"; text: string }>
   | Readonly<{ kind: "failed"; error: ProviderError }>
@@ -226,7 +233,7 @@ export class ConversationSession {
             text,
           }),
         ({ message, digestDiscarded }) => ({
-          messages: [...this.#messagesBefore(messageId), message],
+          messages: [...this.#messagesBefore(message.seq), message],
           ...(digestDiscarded && { digest: null }),
         }),
       );
@@ -234,41 +241,56 @@ export class ConversationSession {
   }
 
   /**
-   * The reply a bot message belongs to, and whether what goes with it leaves
-   * writes behind; `null` when it could not be read.
+   * Whether writes would be left behind by editing a message, which takes it
+   * and all that follows; `null` when that could not be read.
    */
-  async findReply(messageId: string): Promise<Readonly<{
-    firstMessageId: string;
-    leavesWrites: boolean;
-  }> | null> {
-    const startOfReply = () => {
-      const { messages } = this.#state;
+  async leavesWritesAfter(messageId: string): Promise<boolean | null> {
+    const from = await this.#readFrom((messages) =>
+      messages.findIndex((message) => message.messageId === messageId),
+    );
+    return from && holdsCompletedWrite(from);
+  }
+
+  /** The reply a bot message belongs to; `null` when it could not be read. */
+  async findReply(messageId: string): Promise<FoundReply | null> {
+    const from = await this.#readFrom((messages) => {
       const end = messages.findIndex(
         (message) => message.messageId === messageId,
       );
-      return end === -1 ? 0 : lastUserIndex(messages.slice(0, end)) + 1;
-    };
-    const operation = this.#begin();
-    if (operation === null) return null;
-    const read = await this.#guard(operation, () =>
-      this.#loadBackUntil(() => startOfReply() > 0),
-    );
-    if (operation.screen.aborted) return null;
-    this.#update({ activity: { kind: "idle" } });
-    const from = this.#state.messages.slice(startOfReply());
-    const first = from[0];
-    if (!read || first?.role !== "assistant") {
-      this.#settleReload();
-      return null;
-    }
-    // A reload waits on: the reply is made again over what was asked about.
+      const user = lastUserIndex(messages.slice(0, Math.max(end, 0)));
+      return user === -1 ? -1 : user + 1;
+    });
+    const first = from?.[0];
+    if (!from || first?.role !== "assistant") return null;
     return {
       firstMessageId: first.messageId,
+      firstSeq: first.seq,
       leavesWrites: holdsCompletedWrite(from),
     };
   }
 
-  async regenerate(firstMessageId: string): Promise<void> {
+  /**
+   * The messages from where `startIn` finds it on, read back to there; none
+   * when it is nowhere, and `null` when that could not be read. A reload waits
+   * on: what is found is what the user is asked about.
+   */
+  async #readFrom(
+    startIn: (messages: readonly MessageView[]) => number,
+  ): Promise<readonly MessageView[] | null> {
+    const operation = this.#begin();
+    if (operation === null) return null;
+    const start = () => startIn(this.#state.messages);
+    const read = await this.#guard(operation, () =>
+      this.#loadBackUntil(() => start() !== -1),
+    );
+    if (operation.screen.aborted) return null;
+    this.#update({ activity: { kind: "idle" } });
+    if (start() !== -1) return this.#state.messages.slice(start());
+    this.#settleReload();
+    return read ? [] : null;
+  }
+
+  async regenerate({ firstMessageId, firstSeq }: FoundReply): Promise<void> {
     const operation = this.#begin();
     if (operation === null) return;
     this.#modelCalls = 0;
@@ -281,7 +303,7 @@ export class ConversationSession {
             fromMessageId: firstMessageId,
           }),
         ({ digestDiscarded }) => ({
-          messages: this.#messagesBefore(firstMessageId),
+          messages: this.#messagesBefore(firstSeq),
           ...(digestDiscarded && { digest: null }),
         }),
       );
@@ -554,12 +576,8 @@ export class ConversationSession {
     });
   }
 
-  #messagesBefore(messageId: string): readonly MessageView[] {
-    const { messages } = this.#state;
-    const index = messages.findIndex(
-      (message) => message.messageId === messageId,
-    );
-    return index === -1 ? messages : messages.slice(0, index);
+  #messagesBefore(end: number): readonly MessageView[] {
+    return this.#state.messages.filter(({ seq }) => seq < end);
   }
 
   async #loadBackUntil(isLoaded: () => boolean): Promise<void> {

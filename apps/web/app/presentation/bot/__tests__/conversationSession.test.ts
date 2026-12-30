@@ -47,6 +47,12 @@ const setUp = (
 
 const answered = [userMessage(1, "質問"), botMessage(2, "返事")];
 
+const replyFrom = (seq: number) => ({
+  firstMessageId: `m${seq}`,
+  firstSeq: seq,
+  leavesWrites: false,
+});
+
 const resumePointOf = (screen: ReturnType<typeof openScreen>) => {
   const last = screen.state().messages.at(-1);
   if (last === undefined) throw new Error("no message");
@@ -175,7 +181,7 @@ describe("without a model to call", () => {
     expect(await session.send("次")).toBe(false);
     expect(await session.edit("m3", "変更")).toBe(false);
     expect(await session.findReply("m4")).toBeNull();
-    await session.regenerate("m4");
+    await session.regenerate(replyFrom(4));
     await session.resume();
     await session.approve("t4-0", false);
     await session.reject("t4-0", null);
@@ -793,7 +799,7 @@ describe("naming a conversation", () => {
       expect(server.title).toBeNull();
       expect(screen.state().halt).toBeNull();
       screen.settings.model = M2;
-      await screen.session.regenerate("m2");
+      await screen.session.regenerate(replyFrom(2));
       await settle();
       expect(providers.helperTurns).toHaveLength(2);
       expect(providers.helperTurns[1]).toMatchObject({
@@ -1020,7 +1026,7 @@ describe("while a reply is made", () => {
     expect(await session.send("割り込み")).toBe(false);
     expect(await session.edit("m1", "変更")).toBe(false);
     expect(await session.findReply("m2")).toBeNull();
-    await session.regenerate("m2");
+    await session.regenerate(replyFrom(2));
     await session.compact();
     await session.resume();
     expect(server.calls).toHaveLength(before);
@@ -1047,10 +1053,11 @@ describe("editing and making again", () => {
     const { session } = open();
     expect(await session.findReply("m3")).toEqual({
       firstMessageId: "m2",
+      firstSeq: 2,
       leavesWrites: false,
     });
     expect(server.writes).toHaveLength(0);
-    await session.regenerate("m2");
+    await session.regenerate(replyFrom(2));
     expect(server.inputsOf("rewindConversation")).toEqual([
       expect.objectContaining({ fromMessageId: "m2" }),
     ]);
@@ -1062,6 +1069,7 @@ describe("editing and making again", () => {
     const { open } = setUp(withSearch("post_memo"));
     expect(await open().session.findReply("m3")).toEqual({
       firstMessageId: "m2",
+      firstSeq: 2,
       leavesWrites: true,
     });
   });
@@ -1085,6 +1093,7 @@ describe("editing and making again", () => {
     const screen = open();
     expect(await screen.session.findReply("m3")).toEqual({
       firstMessageId: "m2",
+      firstSeq: 2,
       leavesWrites: true,
     });
     expect(seqs(screen.state().messages)).toEqual([1, 2, 3]);
@@ -1101,9 +1110,47 @@ describe("editing and making again", () => {
     const { session } = open();
     expect(await session.findReply("m2")).toEqual({
       firstMessageId: "m2",
+      firstSeq: 2,
       leavesWrites: true,
     });
     expect((await session.findReply("m5"))?.firstMessageId).toBe("m4");
+  });
+
+  it("tells of the writes after a message to be edited, also when it is not loaded", async () => {
+    const { server, open } = setUp([
+      ...answered,
+      userMessage(3, "投稿して"),
+      botMessage(4, "", [{ tool: "post_memo", state: DONE }]),
+      userMessage(5, "次"),
+      botMessage(6, "返事"),
+    ]);
+    server.pageSize = 2;
+    const screen = open();
+    expect(await screen.session.leavesWritesAfter("m5")).toBe(false);
+    expect(server.calls).toHaveLength(0);
+    expect(await screen.session.leavesWritesAfter("m1")).toBe(true);
+    expect(seqs(screen.state().messages)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(await screen.session.leavesWritesAfter("m9")).toBe(false);
+  });
+
+  it("does not tell of the writes when they could not be read", async () => {
+    const { server, open } = setUp([...answered, userMessage(3, "次")]);
+    server.pageSize = 1;
+    server.fail("getConversation", { error: systemFailure() });
+    const screen = open();
+    expect(await screen.session.leavesWritesAfter("m1")).toBeNull();
+    expect(screen.state().halt?.kind).toBe("requestFailed");
+    expect(await screen.session.leavesWritesAfter("m1")).toBe(false);
+  });
+
+  it("keeps nothing that went with an edit of a message that is not loaded", async () => {
+    const { server, providers, open } = setUp(threePairs(10));
+    server.pageSize = 2;
+    const screen = open();
+    expect(await screen.session.edit("m3", "変更")).toBe(true);
+    await screen.idle();
+    expect(seqs(providers.replyTurns[0]?.messages)).toEqual([1, 2, 3]);
+    expect(seqs(screen.state().messages)).toEqual([1, 2, 3, 4]);
   });
 
   it("drops the digest that held the edited message", async () => {
@@ -1476,7 +1523,7 @@ describe("the conversation as the route loads it again", () => {
     screen.session.takeReload(server.page());
     answer();
     const reply = await reading;
-    await screen.session.regenerate(reply?.firstMessageId ?? "");
+    await screen.session.regenerate(reply ?? replyFrom(0));
     expect(server.messages).toHaveLength(4);
     expect(screen.state().halt).toMatchObject({ kind: "requestFailed" });
     expect(screen.state().messages.at(-1)?.text).toBe("別の画面の返事");

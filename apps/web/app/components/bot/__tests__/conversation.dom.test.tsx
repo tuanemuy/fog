@@ -692,6 +692,37 @@ describe("a write that waits for an answer", () => {
     expect(within(dialog).getByText("川沿いを歩く")).toBeDefined();
   });
 
+  it("takes what was opened over it along when another screen has answered it", async () => {
+    const server = hold(userMessage(1, "質問"));
+    server.mode = "askEveryWrite";
+    server.title = null;
+    backend.providers.replies = [says("返事"), calls("post_memo", "post_memo")];
+    backend.providers.helpers = [says("題名")];
+    let name = () => {};
+    backend.providers.helpersReady = new Promise<void>((resolve) => {
+      name = resolve;
+    });
+    await open();
+    press("続ける");
+    await screen.findByText("返事");
+    await settled();
+    write("投稿して");
+    press("送信");
+    await waitFor(() => expect(textOf(card())).toContain("確認待ち 1 / 2"));
+    press("投稿しない");
+    await screen.findByLabelText("理由（任意）");
+    await server.rejectToolCall({
+      conversationId: "c1",
+      expectedVersion: server.version,
+      toolCallId: "t4-0",
+      reason: null,
+    });
+    // The name of the conversation finds the change, and it is read again.
+    name();
+    expect(await screen.findByText("確認待ち")).toBeDefined();
+    expect(screen.queryByLabelText("理由（任意）")).toBeNull();
+  });
+
   it("goes on once it is allowed, for this time", async () => {
     await open(userMessage(1, "投稿して"), botMessage(2, "", [post("一つめ")]));
     expect(screen.getByText("確認待ち")).toBeDefined();
@@ -849,6 +880,43 @@ describe("changing what was said", () => {
     write("質問を直した");
     press("再試行");
     expect(await screen.findByText("返事")).toBeDefined();
+  });
+
+  it("reads back to the message first, and keeps an edit when it cannot", async () => {
+    const server = hold(...TALK, userMessage(3, "次"), botMessage(4, "はい"));
+    server.pageSize = 2;
+    await open();
+    press("以前のメッセージを表示");
+    await screen.findByText("質問");
+    const [first] = within(screen.getByRole("main")).getAllByRole("button", {
+      name: "このメッセージを編集",
+    });
+    fireEvent.click(first as HTMLElement);
+    write("質問を直した");
+    // The save finds a change of another screen, and the latest page is shown.
+    server.changeElsewhere(() => {});
+    press("編集を保存して送信");
+    await screen.findByText("編集内容を保存できませんでした。");
+    expect(screen.queryByText("最初の返事")).toBeNull();
+    expect(backend.inputsOf("editUserMessage")).toHaveLength(1);
+
+    backend.fail("getConversation", systemFailure());
+    const answer = backend.hold("getConversation");
+    press("再試行");
+    expect(button("編集を保存して送信").disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "停止" })).toBeNull();
+    expect(screen.queryByText("編集内容を保存できませんでした。")).toBeNull();
+    answer();
+    await screen.findByText("編集内容を保存できませんでした。");
+    expect(composer().value).toBe("質問を直した");
+    expect(backend.inputsOf("editUserMessage")).toHaveLength(1);
+
+    press("再試行");
+    expect(await screen.findByText("返事")).toBeDefined();
+    expect(server.messages.map(({ text }) => text)).toEqual([
+      "質問を直した",
+      "返事",
+    ]);
   });
 
   it("makes a reply again, asking first only when writes stay behind", async () => {

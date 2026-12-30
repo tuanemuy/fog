@@ -2,7 +2,6 @@
 
 import type { ToolCallView } from "@repo/core/application/bot/view";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { DiffView } from "@/components/memoHistory/DiffView";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -14,12 +13,17 @@ import { operationOf, operationWords } from "./labels";
 import { type Proposal, readProposal } from "./proposal";
 import { RejectSheet } from "./RejectSheet";
 
+/** What is opened over the card. */
+export type ApprovalSheet = "detail" | "reject" | "always";
+
 /** One write waiting for its answer, and the four answers it takes. */
 export function ApprovalCard({
   call,
   waiting,
   alike,
   disabled,
+  open,
+  onOpen,
   onApprove,
   onReject,
 }: Readonly<{
@@ -29,14 +33,15 @@ export function ApprovalCard({
   /** Those after this one that ask for the same operation. */
   alike: number;
   disabled: boolean;
+  open: ApprovalSheet | null;
+  onOpen: (sheet: ApprovalSheet | null) => void;
   onApprove: (alwaysAllow: boolean) => void;
   onReject: (reason: string | null) => void;
 }>) {
-  const [open, setOpen] = useState<"detail" | "reject" | "always" | null>(null);
   const proposal = readProposal(call);
   if (proposal === null) return null;
   const { noun, act, kind } = operationWords(call.tool);
-  const close = () => setOpen(null);
+  const close = () => onOpen(null);
   const excerpt =
     proposal.body?.text ??
     proposal.changes[0]?.after.body ??
@@ -46,7 +51,7 @@ export function ApprovalCard({
       <Button
         variant="quiet"
         disabled={disabled}
-        onClick={() => setOpen("reject")}
+        onClick={() => onOpen("reject")}
       >
         {`${kind}しない`}
       </Button>
@@ -86,7 +91,7 @@ export function ApprovalCard({
               </p>
             )}
           </div>
-          <Button variant="text-sm" onClick={() => setOpen("detail")}>
+          <Button variant="text-sm" onClick={() => onOpen("detail")}>
             {proposal.detailLabel}
           </Button>
           {answers}
@@ -94,7 +99,7 @@ export function ApprovalCard({
             <Button
               variant="text-sm-muted"
               disabled={disabled}
-              onClick={() => setOpen("always")}
+              onClick={() => onOpen("always")}
             >
               {`この会話では${noun}を常に許可`}
             </Button>

@@ -49,6 +49,8 @@ const isOpenTurn = (turn: ScriptedTurn): turn is OpenTurn => "open" in turn;
 export class ScriptedProviders {
   replies: ScriptedTurn[] = [says("返事")];
   helpers: ScriptedTurn[] = [fails("network")];
+  /** What the summaries and titles asked for from here on wait for. */
+  helpersReady: Promise<void> = Promise.resolve();
   models: ListModelsResult = { ok: true, models: [] };
   readonly turns: StreamTurnParams[] = [];
   listed = 0;
@@ -85,6 +87,7 @@ export class ScriptedProviders {
     this.turns.push(params);
     const script = params.tools.length > 0 ? this.replies : this.helpers;
     const turn = (script.length > 1 ? script.shift() : script[0]) ?? says("");
+    if (script === this.helpers) await this.helpersReady;
     for (const event of isOpenTurn(turn) ? turn.open : turn) {
       await Promise.resolve();
       if (params.signal.aborted) return;
