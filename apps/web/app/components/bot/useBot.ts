@@ -40,7 +40,8 @@ export type Bot = Readonly<{
   enable: () => Promise<void>;
   /** The providers with a key in this browser; `null` until it is read. */
   providers: readonly Provider[] | null;
-  refreshProviders: () => Promise<void>;
+  /** Answers the model that is chosen where none was. */
+  refreshProviders: () => Promise<ModelChoice | null>;
   access: BotAccess;
   /** The chosen model; `undefined` until the browser is read. */
   choice: ModelChoice | null | undefined;
@@ -75,31 +76,26 @@ export function useBot({
   const [choice, setChoice] = useState<ModelChoice | null | undefined>();
   const opening = useRef(messages);
 
+  // A key registered while no model was chosen may bring back the one the
+  // conversation was held with. A chosen model is never taken away.
   const refreshProviders = useCallback(async () => {
-    setProviders(await browserApiKeyStore.listProviders(userId));
+    const [registered, initial] = await Promise.all([
+      browserApiKeyStore.listProviders(userId),
+      initialModelChoice({
+        userId,
+        messages: opening.current,
+        keys: browserApiKeyStore,
+        preferences: browserModelPreferenceStore,
+      }),
+    ]);
+    setProviders(registered);
+    setChoice((picked) => picked ?? initial);
+    return initial;
   }, [userId]);
 
   useEffect(() => {
     void refreshProviders();
   }, [refreshProviders]);
-
-  // A key registered while no model was chosen may bring back the one the
-  // conversation was held with. A chosen model is never taken away.
-  useEffect(() => {
-    if (providers === null || choice) return;
-    let current = true;
-    void initialModelChoice({
-      userId,
-      messages: opening.current,
-      keys: browserApiKeyStore,
-      preferences: browserModelPreferenceStore,
-    }).then((initial) => {
-      if (current) setChoice((picked) => picked ?? initial);
-    });
-    return () => {
-      current = false;
-    };
-  }, [providers, choice, userId]);
 
   const refreshStatus = useCallback(async () => {
     setStatus(

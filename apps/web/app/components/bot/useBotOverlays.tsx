@@ -60,6 +60,13 @@ export function useBotOverlays(
     [],
   );
 
+  // Without a model a key alone does not let the user go on.
+  const goOn = async () => {
+    const initial = await bot.refreshProviders();
+    if (bot.choice ?? initial) close();
+    else openModels();
+  };
+
   let step: ReactNode = null;
   let sheet: ReactNode = null;
   switch (overlay?.kind) {
@@ -69,8 +76,12 @@ export function useBotOverlays(
           bot={bot}
           leaveLabel={leaveLabel}
           onFinish={() => {
-            close();
-            onOnboarded?.();
+            if (onOnboarded === undefined) {
+              void goOn();
+            } else {
+              close();
+              onOnboarded();
+            }
           }}
           onLeave={() => {
             close();
@@ -104,11 +115,8 @@ export function useBotOverlays(
           registered={bot.providers ?? []}
           provider={overlay.provider}
           onRegistered={() => {
-            void bot.refreshProviders();
             toast("API キーを登録しました");
-            // Without a model the key alone does not let the user go on.
-            if (bot.choice) close();
-            else openModels();
+            void goOn();
           }}
           onClose={close}
         />
