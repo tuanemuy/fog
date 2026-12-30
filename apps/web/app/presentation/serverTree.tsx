@@ -47,6 +47,14 @@ export async function readServerTree(value: unknown): Promise<void> {
   }
 }
 
+/**
+ * Whether what `readServerTree` rejected with is the server's own failure while
+ * it rendered, and not a lost connection. React's decoder marks it with a
+ * `digest`, empty here, and in a production build tells nothing else of it.
+ */
+export const failedOnServer = (error: unknown): boolean =>
+  isObject(error) && "digest" in error;
+
 /** Runs what may only be called while React draws, away from the page. */
 async function draw(read: () => unknown): Promise<unknown> {
   if (import.meta.env.SSR) throw new Error("Only the browser draws here");

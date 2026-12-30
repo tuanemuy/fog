@@ -15,6 +15,9 @@ import { toSafeRedirect } from "./redirectSearch";
  * `Cache-Control: no-store` on every document under those layouts — so a
  * layout that needs a session takes this as its `beforeLoad`, not a copy.
  *
+ * `withKeptScreens` runs it once more when the server fails while it renders a
+ * reload, since the session may have ended after this check.
+ *
  * In the browser a check that got no answer (offline) lets the navigation
  * through: the screen's own loads fail then, in the shell, where the user is.
  */

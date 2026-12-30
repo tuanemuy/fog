@@ -4,10 +4,11 @@ import {
   isNotFound,
   isRedirect,
 } from "@tanstack/react-router";
+import { requireSessionBeforeLoad } from "./authGuard";
 import { reportRouteError, toDisplayError } from "./errorDisplay";
 import { markLoadFailed } from "./failedLoads";
 import type { ReloadState } from "./reloadState";
-import { isThenable, readServerTree } from "./serverTree";
+import { failedOnServer, isThenable, readServerTree } from "./serverTree";
 
 type LoaderData = Readonly<Record<string, unknown>>;
 
@@ -20,6 +21,8 @@ type Loads = {
   settled: number;
   /** The one on the screen. */
   shown: number;
+  /** The parts of the screen that are of an earlier load, and which. */
+  kept: Map<string, number>;
   /** The last one that failed while something was kept in its place. */
   failed: number;
 };
@@ -34,11 +37,17 @@ type Loads = {
  * all of it is known to be readable, and only then takes the place of what is
  * shown. If it is not, what is shown stays and the match says so
  * (`reloadFailed`), for the frame to draw (`ReloadNotice`). A loader that gives
- * several promises keeps only the parts that failed.
+ * several promises keeps only the parts that failed. Reloads can meet, so each
+ * part has the number of its own load, and only a later one takes its place.
  *
  * Not kept, because there is nothing to keep or it is no longer the user's to
  * see: a first load, another target (it is another match), a part that had
  * already failed, and an answer that says so — a redirect, not found, 401, 403.
+ * Limit: of what the server throws while it renders (`renderServerComponent`)
+ * the browser is told only that it did. The session is asked for again then,
+ * and a user without one goes to the login; a 403 or a not-found thrown there
+ * would be kept like any other failure, so a screen renders those
+ * (`KnowledgeNotFound`).
  *
  * It relies on these internals of `@tanstack/react-router` 1.169.2:
  * - a reload runs behind a match that stays `success` (`loadRouteMatch`), and
@@ -64,6 +73,7 @@ export function withKeptScreens<TRouter extends AnyRouter>(
       begun: 0,
       settled: 0,
       shown: 0,
+      kept: new Map(),
       failed: 0,
     };
     known.set(_nonReactive, loads);
@@ -71,10 +81,10 @@ export function withKeptScreens<TRouter extends AnyRouter>(
   };
 
   const withState = (match: AnyRouteMatch): AnyRouteMatch => {
-    const { begun, settled, shown, failed } = loadsOf(match);
+    const { begun, settled, shown, kept, failed } = loadsOf(match);
     const state: ReloadState = {
       reloading: begun > settled,
-      reloadFailed: failed > shown,
+      reloadFailed: failed > Math.min(shown, ...kept.values()),
     };
     return { ...match, ...state };
   };
@@ -112,6 +122,22 @@ export function withKeptScreens<TRouter extends AnyRouter>(
     router.stores.loadedAt.set((last) => Math.max(Date.now(), last + 1));
   };
 
+  /**
+   * Sends a user whose session has ended to the login, as the layouts' check
+   * does. An answer that there is one, or none, changes nothing.
+   */
+  const leaveWithoutSession = () =>
+    requireSessionBeforeLoad({ location: router.latestLocation }).catch(
+      async (answer: unknown) => {
+        if (!isRedirect(answer)) return;
+        await router.navigate({
+          ...answer.options,
+          replace: true,
+          ignoreBlocker: true,
+        });
+      },
+    );
+
   const settle = async (
     held: AnyRouteMatch,
     load: number,
@@ -141,15 +167,46 @@ export function withKeptScreens<TRouter extends AnyRouter>(
     if ("error" in brought || failures.length > 0) {
       await readParts(held.loaderData);
     }
+    if (
+      failures.some(([, part]) => failedOnServer(missing.get(part))) &&
+      router.stores.matchStores.get(held.id)?.get()._nonReactive ===
+        held._nonReactive
+    ) {
+      await leaveWithoutSession();
+    }
 
     loads.settled = Math.max(loads.settled, load);
     const now = copiesOf(held)[0]?.get();
     if (now === undefined) return;
     if (load <= loads.shown) {
-      change(held, withState);
+      const later = Object.entries(
+        "data" in brought ? partsThere(brought.data) : {},
+      ).filter(([key]) => load > (loads.kept.get(key) ?? loads.shown));
+      for (const [key] of later) loads.kept.set(key, load);
+      change(held, (match) =>
+        withState(
+          later.length === 0
+            ? match
+            : {
+                ...match,
+                loaderData: {
+                  ...match.loaderData,
+                  ...Object.fromEntries(later),
+                },
+              },
+        ),
+      );
       return;
     }
     const there = partsThere(now.loaderData);
+    const showAll = () => {
+      loads.shown = load;
+      loads.kept.clear();
+    };
+    const keep = (why: unknown) => {
+      loads.failed = Math.max(loads.failed, load);
+      reportRouteError(why);
+    };
 
     if ("error" in brought) {
       const { error } = brought;
@@ -157,11 +214,10 @@ export function withKeptScreens<TRouter extends AnyRouter>(
         Object.keys(there).length > 0 ||
         partsOf(now.loaderData).length === 0
       ) {
-        loads.failed = load;
-        reportRouteError(error);
+        keep(error);
         change(held, withState);
       } else {
-        loads.shown = load;
+        showAll();
         change(held, (match) =>
           withState({ ...match, status: "error", error }),
         );
@@ -172,27 +228,32 @@ export function withKeptScreens<TRouter extends AnyRouter>(
     const { data } = brought;
     const errors = failures.map(([, part]) => missing.get(part));
     const kept = errors.every(mayStay)
-      ? failures.flatMap(([key]) => (key in there ? [[key, there[key]]] : []))
+      ? failures.flatMap(([key]) =>
+          key in there ? [[key, there[key]] as const] : [],
+        )
       : [];
     if (kept.length === 0) {
-      loads.shown = load;
+      showAll();
       if (failures.length > 0) markLoadFailed(data);
       change(held, (match) => withState({ ...match, loaderData: data }));
     } else {
-      loads.failed = load;
-      reportRouteError(errors[0]);
+      keep(errors[0]);
       // Nothing came: what is shown stays whole, with what it says of its load.
-      const nothing = failures.length === partsOf(data).length;
-      change(held, (match) =>
-        withState(
-          nothing
-            ? match
-            : {
-                ...match,
-                loaderData: { ...data, ...Object.fromEntries(kept) },
-              },
-        ),
-      );
+      if (failures.length === partsOf(data).length) {
+        change(held, withState);
+      } else {
+        const loadsKept = kept.map(
+          ([key]) => [key, loads.kept.get(key) ?? loads.shown] as const,
+        );
+        loads.shown = load;
+        loads.kept = new Map(loadsKept);
+        change(held, (match) =>
+          withState({
+            ...match,
+            loaderData: { ...data, ...Object.fromEntries(kept) },
+          }),
+        );
+      }
     }
     if (lacksPart(now.loaderData)) resetBoundaries();
   };
@@ -220,6 +281,7 @@ export function withKeptScreens<TRouter extends AnyRouter>(
       if (!mayWait) {
         loads.settled = loads.begun;
         loads.shown = loads.begun;
+        loads.kept.clear();
         return withState(next);
       }
       reload = [match, loads.begun, brought];

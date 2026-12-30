@@ -17,6 +17,7 @@ import { type ReactNode, use, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { MemoEntry } from "@/components/timeline/MemoEntry";
+import { requireSessionBeforeLoad } from "@/presentation/authGuard";
 import { AppServerError } from "@/presentation/errorResponse";
 import { getRouter } from "@/router";
 
@@ -62,6 +63,8 @@ const lost = () => new TypeError("Failed to fetch");
 
 /** How a load goes wrong, by where the connection was lost. */
 type Cut = "the call" | "the promise" | "the whole tree" | "a part of the tree";
+/** Where the server can fail while it renders, once the call is answered. */
+type Rendered = Extract<Cut, "the whole tree" | "a part of the tree">;
 const CUTS: Cut[] = [
   "the call",
   "the promise",
@@ -86,19 +89,33 @@ function streamed(tree: Promise<ReactNode>): ReactNode {
 }
 
 /** A part of a tree that did not come, as React's decoder leaves it there. */
-const missingPart = () =>
+const missingPart = (why: unknown) =>
   ({
     $$typeof: Symbol.for("react.lazy"),
     _payload: { status: "rejected" },
     _init: () => {
-      throw lost();
+      throw why;
     },
   }) as unknown as ReactNode;
 
-const content = (page: ReactNode, cut: Cut | null): Promise<ReactNode> => {
+/**
+ * What the browser gets of anything the server throws while it renders: that it
+ * did, and nothing of what it was.
+ */
+const failedOnServer = () =>
+  Object.assign(
+    new Error("An error occurred in the Server Components render."),
+    { digest: "" },
+  );
+
+const content = (
+  page: ReactNode,
+  cut: Cut | null,
+  why: unknown,
+): Promise<ReactNode> => {
   if (cut === "the promise") return Promise.reject(lost());
   if (cut === "the whole tree") {
-    return Promise.resolve(streamed(Promise.reject(lost())));
+    return Promise.resolve(streamed(Promise.reject(why)));
   }
   if (cut === "a part of the tree") {
     return Promise.resolve(
@@ -106,7 +123,7 @@ const content = (page: ReactNode, cut: Cut | null): Promise<ReactNode> => {
         Promise.resolve(
           <div>
             {page}
-            {missingPart()}
+            {missingPart(why)}
           </div>,
         ),
       ),
@@ -129,6 +146,8 @@ function Draft() {
 let cut: Cut | null;
 /** What a cut call answers with. */
 let refusal: () => unknown;
+/** Why a cut tree did not come. */
+let undrawn: () => unknown;
 let loads: number;
 /** When the content of a load has come, once its call is answered. */
 let arrival: (load: number) => Promise<void>;
@@ -139,6 +158,7 @@ let recentDocuments: () => Promise<ReactNode>;
 beforeEach(() => {
   cut = null;
   refusal = lost;
+  undrawn = lost;
   loads = 0;
   arrival = async () => {};
   page = (load) => (
@@ -162,7 +182,9 @@ beforeEach(() => {
     if (cut === "the call") throw refusal();
     const load = loads;
     const where = cut;
-    const streaming = arrival(load).then(() => content(page(load), where));
+    const streaming = arrival(load).then(() =>
+      content(page(load), where, undrawn()),
+    );
     streaming.catch(() => {});
     return {
       [name[1]]: streaming,
@@ -247,6 +269,12 @@ const OWN_HEADER = [
   "/_app/topics_/$topicId_/documents/new",
 ];
 
+/** The routes from the root to this one. */
+const chainOf = (route: AnyRoute): AnyRoute[] =>
+  route.parentRoute === undefined
+    ? [route]
+    : [...chainOf(route.parentRoute as AnyRoute), route];
+
 describe("a reload that fails", () => {
   it("is tested here for every route that loads something", () => {
     const { routesById } = getRouter();
@@ -254,6 +282,16 @@ describe("a reload that fails", () => {
       .filter((route) => route.options.loader !== undefined)
       .map((route) => route.id);
     expect(loading.sort()).toEqual([...Object.keys(SCREENS), ...PLAIN].sort());
+  });
+
+  // The session is asked for again after some failures, and a user without one
+  // is sent to the login: right only where a session is needed to begin with.
+  it("is of a route that needs a session", () => {
+    const routes = Object.values(getRouter().routesById) as AnyRoute[];
+    for (const route of routes.filter(({ options }) => options.loader)) {
+      const guards = chainOf(route).map(({ options }) => options.beforeLoad);
+      expect(guards, route.id).toContain(requireSessionBeforeLoad);
+    }
   });
 
   describe.each(Object.entries(SCREENS))("on %s", (id, path) => {
@@ -396,6 +434,54 @@ describe("再試行 in the notice", () => {
     expect(screen.getByText("1回目の内容")).toBeTruthy();
   });
 
+  it.each(["a reload of something else", "one that succeeds at once"])(
+    "leaves the focus in its place when %s takes the button away",
+    async (which) => {
+      const router = await open("/trash");
+      await draft();
+      cut = "the call";
+      await reload(router);
+      await notice();
+      const button = screen.getByRole("button", { name: "再試行" });
+      button.focus();
+      cut = null;
+      const answer = deferred();
+      if (which === "a reload of something else") {
+        arrival = () => answer.promise;
+        await reload(router);
+        expect(await screen.findByText("読み込み中…")).toBeTruthy();
+      } else {
+        answer.resolve();
+        await reload(router);
+      }
+      expect(button.isConnected).toBe(false);
+      expect(document.activeElement).not.toBe(document.body);
+      await act(async () => answer.resolve());
+      await noNotice();
+      expect(document.activeElement).not.toBe(document.body);
+    },
+  );
+
+  it.each(["elsewhere", "nowhere"])(
+    "leaves a focus that is %s alone",
+    async (where) => {
+      const router = await open("/trash");
+      await draft();
+      cut = "the call";
+      await reload(router);
+      await notice();
+      const elsewhere = screen.getAllByRole("button", {
+        name: "メモを書く",
+      })[0] as HTMLElement;
+      if (where === "elsewhere") elsewhere.focus();
+      const focused = document.activeElement;
+      cut = null;
+      await reload(router);
+      await noNotice();
+      expect(document.activeElement).toBe(focused);
+    },
+  );
+
   it("reloads the shell when it was the shell's", async () => {
     let asked = 0;
     const router = await open("/trash");
@@ -409,6 +495,53 @@ describe("再試行 in the notice", () => {
     await retry();
     await noNotice();
     expect(asked).toBe(2);
+  });
+});
+
+describe("the room a scroll leaves for the header", () => {
+  const room = () =>
+    document.documentElement.style.getPropertyValue("--space-notice");
+  let measure: () => void;
+
+  beforeEach(() => {
+    measure = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          measure = callback;
+        }
+        observe() {
+          measure();
+        }
+        disconnect() {
+          measure = () => {};
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("grows by the notice while it is there, and with it", async () => {
+    const height = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockReturnValue(84);
+    const router = await open("/");
+    await draft();
+    expect(room()).toBe("");
+    cut = "the call";
+    await reload(router);
+    await notice();
+    expect(room()).toBe("84px");
+    height.mockReturnValue(108);
+    act(() => measure());
+    expect(room()).toBe("108px");
+    cut = null;
+    await reload(router);
+    await noNotice();
+    expect(room()).toBe("");
   });
 });
 
@@ -433,6 +566,26 @@ describe("what a failed reload left", () => {
       expect(screen.queryByText("1回目の内容")).toBeNull();
     },
   );
+
+  it("is there with the notice when a screen seen before is opened after a change", async () => {
+    const router = await open("/trash");
+    const field = await draft();
+    write(field);
+    await act(() => router.navigate({ to: "/settings" }));
+    expect(await screen.findByText("2回目の内容")).toBeTruthy();
+    await reload(router);
+    expect(await screen.findByText("3回目の内容")).toBeTruthy();
+    cut = "the promise";
+    act(() => router.history.back());
+    expect(await screen.findByText("1回目の内容")).toBeTruthy();
+    await notice();
+    expect(screen.getByText("1回目の内容")).toBeTruthy();
+    expect(screen.queryByText("読み込めませんでした")).toBeNull();
+    cut = null;
+    await retry();
+    expect(await screen.findByText("5回目の内容")).toBeTruthy();
+    await noNotice();
+  });
 
   it("is loaded again by the next move when it is the shell's, and not by a preload", async () => {
     const router = await open("/trash");
@@ -459,6 +612,98 @@ describe("what is not kept", () => {
     await reload(router);
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
     expect(screen.queryByText(KEPT)).toBeNull();
+  });
+
+  describe("a session that ended after the check", () => {
+    const RENDERED: Rendered[] = ["the whole tree", "a part of the tree"];
+
+    /** The check lets the reload through; whoever asks after it is told. */
+    const endAfterCheck = () => {
+      const checkSession = vi
+        .fn(async () => ({ authenticated: false }))
+        .mockResolvedValueOnce({ authenticated: true });
+      mocks.checkSession = checkSession;
+      return checkSession;
+    };
+
+    it.each(
+      ["/documents/d1", "/", "/password-reset/done"].flatMap((path) =>
+        RENDERED.map((where) => [path, where] as const),
+      ),
+    )(
+      "goes to the login from %s when the server found it in %s",
+      async (path, where) => {
+        const router = await open(path);
+        await screen.findByText(KEPT);
+        endAfterCheck();
+        cut = where;
+        undrawn = failedOnServer;
+        await reload(router);
+        await waitFor(() =>
+          expect(router.state.location.pathname).toBe("/login"),
+        );
+        expect(router.state.location.search).toEqual(
+          path === "/" ? {} : { redirect: path },
+        );
+        expect(screen.queryByText(KEPT)).toBeNull();
+        // Nor is it there for whoever signs in next.
+        mocks.checkSession = async () => ({ authenticated: true });
+        cut = null;
+        await act(async () => router.history.push(path));
+        expect(await screen.findByText("3回目の内容")).toBeTruthy();
+        expect(screen.queryByText(KEPT)).toBeNull();
+      },
+    );
+
+    it.each([
+      ["is there", async () => ({ authenticated: true })],
+      ["cannot be asked for", () => Promise.reject(lost())],
+    ])(
+      "is no reason to leave when the session %s",
+      async (_what, checkSession) => {
+        const router = await open("/documents/d1");
+        await screen.findByText(KEPT);
+        mocks.checkSession = checkSession;
+        cut = "a part of the tree";
+        undrawn = failedOnServer;
+        await reload(router);
+        await notice();
+        expect(screen.getByText(KEPT)).toBeTruthy();
+        expect(router.state.location.pathname).toBe("/documents/d1");
+      },
+    );
+
+    it("is not asked for again for a screen that was left", async () => {
+      const router = await open("/documents/d1");
+      await screen.findByText(KEPT);
+      const answer = deferred();
+      arrival = (load) => (load === 2 ? answer.promise : Promise.resolve());
+      cut = "the whole tree";
+      undrawn = failedOnServer;
+      await reload(router);
+      cut = null;
+      await act(() => router.navigate({ to: "/trash" }));
+      expect(await screen.findByText("3回目の内容")).toBeTruthy();
+      const checkSession = vi.fn(async () => ({ authenticated: false }));
+      mocks.checkSession = checkSession;
+      await act(async () => answer.resolve());
+      await pause();
+      expect(checkSession).not.toHaveBeenCalled();
+      expect(router.state.location.pathname).toBe("/trash");
+    });
+
+    it.each(CUTS)(
+      "is not asked for again when the connection was lost in %s",
+      async (where) => {
+        const router = await open("/documents/d1");
+        await screen.findByText(KEPT);
+        const checkSession = endAfterCheck();
+        cut = where;
+        await reload(router);
+        await notice();
+        expect(checkSession).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 
   it.each(["unauthorized", "forbidden", "notFound"] as const)(
@@ -629,6 +874,146 @@ describe("reloads that meet", () => {
   });
 });
 
+describe("more reloads that meet", () => {
+  /** Reloads that wait until they are told how they end, by their number. */
+  const reloadAll = async (
+    router: Router,
+    ends: Record<number, Cut | null>,
+  ) => {
+    const answers = new Map(
+      Object.keys(ends).map((load) => [Number(load), deferred()]),
+    );
+    arrival = async (load) => answers.get(load)?.promise;
+    for (const end of Object.values(ends)) {
+      cut = end;
+      await reload(router);
+    }
+    cut = null;
+    return async (load: number) => {
+      await act(async () => answers.get(load)?.resolve());
+      await pause();
+    };
+  };
+
+  it("says it is out of date while the last one has failed, whatever came of the ones before", async () => {
+    const router = await open("/topics");
+    await draft();
+    const finish = await reloadAll(router, {
+      2: "the promise",
+      3: null,
+      4: "the promise",
+    });
+    await finish(4);
+    await notice();
+    await finish(2);
+    await finish(3);
+    expect(screen.getByText("3回目の内容")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(NOTICE);
+    await act(() => router.navigate({ to: "/trash" }));
+    expect(await screen.findByText("5回目の内容")).toBeTruthy();
+    act(() => router.history.back());
+    expect(await screen.findByText("6回目の内容")).toBeTruthy();
+    await noNotice();
+  });
+
+  it("says nothing once the last one has come, whatever came of the ones before", async () => {
+    const router = await open("/topics");
+    await draft();
+    const finish = await reloadAll(router, {
+      2: "the promise",
+      3: "the promise",
+      4: null,
+    });
+    await finish(3);
+    await finish(4);
+    await finish(2);
+    expect(screen.getByText("4回目の内容")).toBeTruthy();
+    await noNotice();
+  });
+
+  it.each([2, 3])(
+    "never puts an older list over a newer one that came with a failed part, and takes the newest of that part (%i first)",
+    async (first) => {
+      const cards: Record<number, () => Promise<ReactNode>> = {
+        2: async () => <p>2回目のドキュメント</p>,
+        3: () => Promise.reject(lost()),
+      };
+      const router = await open("/");
+      await screen.findByText("最近のドキュメント");
+      const answers = { 2: deferred(), 3: deferred() };
+      arrival = async (load) => answers[load as 2 | 3]?.promise;
+      recentDocuments = () => cards[loads]?.() ?? Promise.reject(lost());
+      await reload(router);
+      await reload(router);
+      const finish = async (load: 2 | 3) => {
+        await act(async () => answers[load].resolve());
+        await pause();
+      };
+      await finish(first as 2 | 3);
+      expect(screen.getByText(`${first}回目の内容`)).toBeTruthy();
+      await finish(first === 2 ? 3 : 2);
+      expect(screen.getByText("3回目の内容")).toBeTruthy();
+      expect(screen.getByText("2回目のドキュメント")).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toMatch(NOTICE);
+    },
+  );
+
+  it("takes an older part that came late also after two newer ones have failed", async () => {
+    const router = await open("/");
+    await screen.findByText("最近のドキュメント");
+    const late = deferred();
+    recentDocuments = async () => {
+      await late.promise;
+      return <p>2回目のドキュメント</p>;
+    };
+    await reload(router);
+    recentDocuments = () => Promise.reject(lost());
+    await reload(router);
+    expect(await screen.findByText("3回目の内容")).toBeTruthy();
+    await reload(router);
+    expect(await screen.findByText("4回目の内容")).toBeTruthy();
+    await act(async () => late.resolve());
+    expect(await screen.findByText("2回目のドキュメント")).toBeTruthy();
+    expect(screen.getByText("4回目の内容")).toBeTruthy();
+    await notice();
+  });
+
+  it("still takes what is shown for a failed load after an older one has come late", async () => {
+    recentDocuments = () => Promise.reject(lost());
+    const router = await open("/");
+    await draft();
+    const finish = await reloadAll(router, { 2: null, 3: null });
+    await finish(3);
+    await finish(2);
+    expect(screen.getByText("3回目の内容")).toBeTruthy();
+    recentDocuments = async () => <p>最近のドキュメント</p>;
+    await act(() => router.navigate({ to: "/trash" }));
+    expect(await screen.findByText("4回目の内容")).toBeTruthy();
+    act(() => router.history.back());
+    expect(await screen.findByText("5回目の内容")).toBeTruthy();
+    expect(await screen.findByText("最近のドキュメント")).toBeTruthy();
+  });
+
+  it("keeps the newer of two that failed for the same part", async () => {
+    const router = await open("/");
+    await screen.findByText("最近のドキュメント");
+    const answers = { 2: deferred(), 3: deferred(), 4: deferred() };
+    arrival = async (load) => answers[load as 2 | 3 | 4]?.promise;
+    recentDocuments = async () => <p>{`${loads}回目のドキュメント`}</p>;
+    await reload(router);
+    await reload(router);
+    recentDocuments = () => Promise.reject(lost());
+    await reload(router);
+    for (const load of [4, 3, 2] as const) {
+      await act(async () => answers[load].resolve());
+      await pause();
+    }
+    expect(screen.getByText("4回目の内容")).toBeTruthy();
+    expect(screen.getByText("3回目のドキュメント")).toBeTruthy();
+    await notice();
+  });
+});
+
 describe("a screen of several parts", () => {
   it("keeps the part that failed, beside the one that came", async () => {
     const router = await open("/");
@@ -638,6 +1023,10 @@ describe("a screen of several parts", () => {
     expect(await screen.findByText("2回目の内容")).toBeTruthy();
     await notice();
     expect(card.isConnected).toBe(true);
+    recentDocuments = async () => <p>新しいドキュメント</p>;
+    await retry();
+    expect(await screen.findByText("新しいドキュメント")).toBeTruthy();
+    await noNotice();
   });
 
   it("keeps the list also after the other part had failed before", async () => {

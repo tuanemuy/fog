@@ -1,7 +1,13 @@
 "use client";
 
 import { useMatches, useRouter } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { LoadingRow } from "@/components/ui/LoadingRow";
 import { reloadStateOf } from "@/presentation/reloadState";
@@ -29,11 +35,25 @@ export function ReloadNotice() {
           match.isFetching !== false || reloadStateOf(match).reloading === true,
       ),
   });
-  const [retrying, setRetrying] = useState(false);
   const place = useRef<HTMLDivElement>(null);
+  // The header is higher by the notice, and what is scrolled to has to stop
+  // under it (`--space-landing`).
+  useEffect(() => {
+    const notice = place.current;
+    if (!failed || notice === null) return;
+    if (typeof ResizeObserver === "undefined") return;
+    const { style } = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      style.setProperty("--space-notice", `${notice.offsetHeight}px`),
+    );
+    observer.observe(notice);
+    return () => {
+      observer.disconnect();
+      style.removeProperty("--space-notice");
+    };
+  }, [failed]);
+  const [retrying, setRetrying] = useState(false);
   const retry = async () => {
-    // The button goes while it loads, and all of this once it has.
-    place.current?.focus({ preventScroll: true });
     setRetrying(true);
     try {
       await router.invalidate();
@@ -48,14 +68,37 @@ export function ReloadNotice() {
           {retrying || reloading ? (
             <LoadingRow label="読み込み中…" />
           ) : (
-            <InlineAlert
-              retry={{ label: "再試行", onRetry: () => void retry() }}
-            >
-              最新の内容を読み込めませんでした。通信環境を確認してください。
-            </InlineAlert>
+            <Failure place={place} onRetry={() => void retry()} />
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The sentence and its button. Any reload takes them away, not only the
+ * button's own: a focus on the button goes to `place`, which stays.
+ */
+function Failure({
+  place,
+  onRetry,
+}: Readonly<{
+  place: RefObject<HTMLElement | null>;
+  onRetry: () => void;
+}>) {
+  // The cleanup of a layout effect runs while what goes is still in the page.
+  useLayoutEffect(
+    () => () => {
+      if (place.current?.contains(document.activeElement)) {
+        place.current.focus({ preventScroll: true });
+      }
+    },
+    [place],
+  );
+  return (
+    <InlineAlert retry={{ label: "再試行", onRetry }}>
+      最新の内容を読み込めませんでした。通信環境を確認してください。
+    </InlineAlert>
   );
 }
