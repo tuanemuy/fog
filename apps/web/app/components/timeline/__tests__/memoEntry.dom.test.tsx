@@ -125,7 +125,7 @@ describe("MemoEntry", () => {
     expect(look?.contains("font-semibold")).toBe(false);
   });
 
-  it("says 編集済み from the second revision on", async () => {
+  it("says 編集済み in the same grey from the second revision on", async () => {
     const postedAt = new Date("2026-01-01T14:05:00Z");
     const once = await draw({ memo: memo("body", postedAt) });
     expect(screen.queryByText(/編集済み/)).toBeNull();
@@ -133,9 +133,11 @@ describe("MemoEntry", () => {
     await draw({
       memo: { ...memo("body", postedAt), latestRevisionNumber: 2 },
     });
-    expect(screen.getByText(/編集済み/).textContent).toBe(
-      "23:05   ·   編集済み",
-    );
+    const edited = screen.getByText(/編集済み/);
+    expect(edited.textContent).toBe("23:05   ·   編集済み");
+    expect(edited.classList.contains("text-meta")).toBe(true);
+    expect(edited.classList.contains("text-muted")).toBe(true);
+    expect(edited.classList.contains("font-semibold")).toBe(false);
   });
 
   it("marks the memo a position-specified visit asked for as current", async () => {
