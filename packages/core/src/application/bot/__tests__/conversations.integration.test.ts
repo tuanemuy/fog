@@ -271,6 +271,20 @@ describe("listConversations", () => {
     ]);
   });
 
+  it("has no head to show for a message of tool calls alone", async () => {
+    const user = await botUser();
+    const chat = await Chat.start(user, "探して");
+    await chat.answer([{ tool: "search", input: { keyword: "x" } }], {
+      text: "",
+    });
+
+    const { items } = await list(user);
+
+    expect(items).toMatchObject([
+      { latestMessageHead: { role: "assistant", text: "" } },
+    ]);
+  });
+
   it("answers no conversation with an empty page", async () => {
     expect(await list(await botUser())).toEqual({
       items: [],
