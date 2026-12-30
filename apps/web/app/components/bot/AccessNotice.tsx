@@ -1,10 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
-import { displayFailure } from "@/presentation/errorDisplay";
 import { ArrowText } from "./ArrowText";
 import { NoticeCard } from "./NoticeCard";
 import type { Bot } from "./useBot";
@@ -84,18 +82,9 @@ export function AccessNotice({
 
 function EnableAgain({ bot }: Readonly<{ bot: Bot }>) {
   const toast = useToast();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { pending, failure } = bot.enablingAgain;
   const enable = async () => {
-    setPending(true);
-    setError(null);
-    try {
-      await bot.enable();
-      toast("bot を有効にしました");
-    } catch (failure) {
-      setError(displayFailure(failure, "bot を有効にできませんでした。"));
-      setPending(false);
-    }
+    if (await bot.enableAgain()) toast("bot を有効にしました");
   };
   return (
     <>
@@ -114,7 +103,7 @@ function EnableAgain({ bot }: Readonly<{ bot: Bot }>) {
       >
         {READ_ONLY_TEXT}
       </NoticeCard>
-      {error === null ? null : <InlineAlert>{error}</InlineAlert>}
+      {failure === null ? null : <InlineAlert>{failure}</InlineAlert>}
     </>
   );
 }

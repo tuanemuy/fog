@@ -1108,6 +1108,102 @@ describe("who can talk to the bot", () => {
     ).toBe(true);
   });
 
+  const refusedWhileReading = async () => {
+    await open(...TALK);
+    backend.botEnabled = false;
+    const answerRead = backend.delay("getBotSettings");
+    backend.fail(
+      "appendUserMessage",
+      refusal("forbidden", BotErrorCode.BotNotEnabled),
+    );
+    write("まだ使える？");
+    press("送信");
+    await waitFor(() =>
+      expect(backend.inputsOf("getBotSettings")).toHaveLength(1),
+    );
+    await chooseFromMenu("bot の設定");
+    fireEvent.click(screen.getByRole("radio", { name: "確認しない" }));
+    return answerRead;
+  };
+
+  it("still finds out that the bot was disabled when settings were saved since", async () => {
+    const answerRead = await refusedWhileReading();
+    press("保存する");
+    await screen.findByText("bot の設定を保存しました");
+    answerRead();
+    expect(await screen.findByText("bot は無効です")).toBeDefined();
+  });
+
+  it("does not take a read from before a save for what became of it", async () => {
+    const answerRead = await refusedWhileReading();
+    backend.lose("changeApprovalMode");
+    backend.fail("getBotSettings", systemFailure());
+    press("保存する");
+    await screen.findByText("設定を保存できたか確かめられませんでした。");
+    answerRead();
+    await browserRead();
+    press("戻る");
+    await chooseFromMenu("bot の設定");
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLInputElement>("radio", { name: "確認しない" })
+          .checked,
+      ).toBe(true),
+    );
+  });
+
+  it("does not take a read from before it was enabled for whether it is", async () => {
+    backend.botEnabled = false;
+    await open(...TALK);
+    await chooseFromMenu("bot の設定");
+    fireEvent.click(screen.getByRole("radio", { name: "確認しない" }));
+    backend.lose("changeApprovalMode");
+    backend.fail("getBotSettings", systemFailure());
+    press("保存する");
+    await screen.findByText("設定を保存できたか確かめられませんでした。");
+    press("戻る");
+    const answerRead = backend.delay("getBotSettings");
+    await chooseFromMenu("bot の設定");
+    await screen.findByText("設定を読み込んでいます…");
+    press("戻る");
+    press("有効にし直す");
+    await waitFor(() =>
+      expect(screen.queryByText("bot は無効です")).toBeNull(),
+    );
+    answerRead();
+    await browserRead();
+    expect(screen.queryByText("bot は無効です")).toBeNull();
+    await chooseFromMenu("bot の設定");
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: "確認しない" })
+        .checked,
+    ).toBe(true);
+    expect(backend.inputsOf("getBotSettings")).toHaveLength(2);
+  });
+
+  it("shows that the bot was not enabled though a step was opened meanwhile", async () => {
+    backend.botEnabled = false;
+    await open(...TALK);
+    const release = backend.hold("enableBot");
+    backend.fail("enableBot", systemFailure());
+    press("有効にし直す");
+    await chooseFromMenu("bot の設定");
+    press("戻る");
+    expect(button("有効にし直す").disabled).toBe(true);
+    await chooseFromMenu("bot の設定");
+    release();
+    await browserRead();
+    press("戻る");
+    expect(
+      await screen.findByText("bot を有効にできませんでした。"),
+    ).toBeDefined();
+    expect(screen.queryByText("bot を有効にしました")).toBeNull();
+    press("有効にし直す");
+    await waitFor(() =>
+      expect(screen.queryByText("bot は無効です")).toBeNull(),
+    );
+  });
+
   it("keeps the key when the session has ended", async () => {
     await open(...TALK);
     backend.fail("appendUserMessage", refusal("unauthorized", "UNAUTHORIZED"));

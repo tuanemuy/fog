@@ -488,10 +488,11 @@ describe("the bot's settings", () => {
     });
 
     describe("and cannot be read either", () => {
+      const NOT_KNOWN = "設定を保存できたか確かめられませんでした。";
       const saveUnreadably = async () => {
         backend.fail("getBotSettings", systemFailure());
         press("保存する");
-        await screen.findByText("設定を保存できませんでした。");
+        await screen.findByText(NOT_KNOWN);
       };
 
       it("are read before anything is sent again", async () => {
@@ -529,8 +530,10 @@ describe("the bot's settings", () => {
         backend.fail("changeApprovalMode", systemFailure());
         await saveUnreadably();
         backend.fail("changeApprovalMode", systemFailure());
+        button("再試行").focus();
         press("再試行");
         await screen.findByText("設定を保存できませんでした。");
+        expect(document.activeElement).toBe(screen.getByRole("form"));
         fireEvent.click(mode("毎回確認"));
         expect(button("保存する").disabled).toBe(true);
       });
@@ -544,7 +547,7 @@ describe("the bot's settings", () => {
         backend.lose("changeSystemPrompt");
         backend.fail("getBotSettings", systemFailure());
         press("自分の文のまま保存");
-        await screen.findByText("設定を保存できませんでした。");
+        await screen.findByText(NOT_KNOWN);
         press("再試行");
         await settingsClosed();
         expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(1);
@@ -562,17 +565,24 @@ describe("the bot's settings", () => {
         expect(button("保存する").disabled).toBe(true);
       });
 
-      it("are read as the settings open again", async () => {
+      it("are read before any is shown as the settings open again", async () => {
         await openSettings();
         fireEvent.click(mode("確認しない"));
         backend.lose("changeApprovalMode");
         await saveUnreadably();
         press("戻る");
+        const release = backend.hold("getBotSettings");
         backend.fail("getBotSettings", systemFailure());
         press("bot の設定");
+        await screen.findByText("設定を読み込んでいます…");
+        expect(screen.queryByRole("form")).toBeNull();
+        release();
         await screen.findByText("最新の設定を読み込めませんでした。");
+        expect(screen.queryByRole("form")).toBeNull();
+        button("再読み込み").focus();
         press("再読み込み");
         await waitFor(() => expect(mode("確認しない").checked).toBe(true));
+        expect(document.activeElement).toBe(screen.getByRole("form"));
         expect(screen.queryByText(/別の画面/)).toBeNull();
         press("戻る");
         press("bot の設定");

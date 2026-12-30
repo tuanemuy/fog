@@ -7,7 +7,14 @@ import {
 } from "@repo/core/domain/bot/valueObject";
 import { codePointLength } from "@repo/core/domain/common/text";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { StepHeader } from "@/components/layout/PageHeader";
 import { DiffView } from "@/components/memoHistory/DiffView";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +22,7 @@ import { Card } from "@/components/ui/Card";
 import { FieldError } from "@/components/ui/FieldError";
 import { Icon } from "@/components/ui/Icon";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { LoadingRow } from "@/components/ui/LoadingRow";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
 import { useFocusKept } from "@/components/ui/useFocusKept";
@@ -42,13 +50,15 @@ const APPROVAL_MODES: readonly Readonly<{
 const PROMPT_LIMIT_TEXT = `${SYSTEM_PROMPT_MAX_CODE_POINTS.toLocaleString("ja-JP")}文字`;
 
 const ELSEWHERE = "別の画面で設定が更新されました。";
+const EDIT_AGAIN = "最新の設定から編集し直してください。";
 const NOT_READ = "最新の設定を読み込めませんでした。";
+const NOT_SAVED = "設定を保存できませんでした。";
+const NOT_KNOWN = "設定を保存できたか確かめられませんでした。";
 
-type Failure = Readonly<{
-  text: string;
-  /** What did not come about, which is what is tried again. */
-  again: "save" | "saveKeepingPrompt" | "reread" | "read" | null;
-}>;
+type Failure =
+  /** Another screen saved first; `reread` once its settings are shown. */
+  | Readonly<{ kind: "elsewhere"; reread: boolean }>
+  | Readonly<{ kind: "save"; error: unknown; keepsPrompt: boolean }>;
 
 /** `null` is the default prompt. */
 type PromptDraft = string | null;
@@ -72,6 +82,13 @@ const isMadeBy = (
   promptOf(latest) ===
     (change.kind === "prompt" ? change.prompt : promptOf(over));
 
+function failureText(failure: Failure, unanswered: boolean): string {
+  if (failure.kind === "save") {
+    return displayFailure(failure.error, unanswered ? NOT_KNOWN : NOT_SAVED);
+  }
+  return `${ELSEWHERE}${failure.reread ? EDIT_AGAIN : NOT_READ}`;
+}
+
 function refusalOf(prompt: PromptDraft): string | null {
   if (prompt === null) return null;
   if (prompt.trim() === "") {
@@ -84,10 +101,8 @@ function refusalOf(prompt: PromptDraft): string | null {
 
 /**
  * 「bot の設定」: what the bot asks before, and the instructions it works on.
- * Nothing changes until 「保存する」. What is shown, compared and saved over is
- * one version of the settings, the one the step opened on: when another screen
- * saved since, the save loses, and the settings read again are shown, to be
- * edited from there.
+ * When it was left before it was known what became of a save, the settings are
+ * read before any is shown.
  */
 export function BotSettingsStep({
   bot,
@@ -98,6 +113,80 @@ export function BotSettingsStep({
   onBusy: (busy: boolean) => void;
   onClose: () => void;
 }>) {
+  const [unread, setUnread] = useState<"reading" | "failed" | null>(
+    bot.settingsInDoubt ? "reading" : null,
+  );
+  const [pending, setPending] = useState(false);
+  const kept = useFocusKept<HTMLFormElement & HTMLDivElement>(
+    pending || unread === "reading",
+  );
+
+  const read = async () => {
+    setUnread("reading");
+    try {
+      await bot.refreshStatus();
+      setUnread(null);
+    } catch {
+      setUnread("failed");
+    }
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens
+  useEffect(() => {
+    if (unread !== null) void read();
+  }, []);
+
+  return (
+    <>
+      {unread === null ? (
+        <SettingsForm
+          bot={bot}
+          pending={pending}
+          onPending={(waits) => {
+            setPending(waits);
+            onBusy(waits);
+          }}
+          onClose={onClose}
+          ref={kept}
+        />
+      ) : (
+        <>
+          <StepHeader title="bot の設定" onBack={onClose} />
+          <div ref={kept} tabIndex={-1} className="outline-none">
+            {unread === "reading" ? (
+              <LoadingRow label="設定を読み込んでいます…" />
+            ) : (
+              <InlineAlert
+                retry={{ label: "再読み込み", onRetry: () => void read() }}
+              >
+                {NOT_READ}
+              </InlineAlert>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * Nothing changes until 「保存する」. What is shown, compared and saved over is
+ * one version of the settings, the one the step opened on: when another screen
+ * saved since, the save loses, and the settings read again are shown, to be
+ * edited from there.
+ */
+function SettingsForm({
+  bot,
+  pending,
+  onPending,
+  onClose,
+  ref,
+}: Readonly<{
+  bot: Bot;
+  pending: boolean;
+  onPending: (pending: boolean) => void;
+  onClose: () => void;
+  ref: Ref<HTMLFormElement>;
+}>) {
   const changeMode = useServerFn(changeApprovalModeFn);
   const changePrompt = useServerFn(changeSystemPromptFn);
   const resetPrompt = useServerFn(resetSystemPromptFn);
@@ -107,12 +196,10 @@ export function BotSettingsStep({
   const [prompt, setPrompt] = useState(() => promptOf(settings));
   const [editing, setEditing] = useState(false);
   const [comparing, setComparing] = useState(false);
-  const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   /** Sent, and neither its answer nor the settings since could be read. */
   const [unanswered, setUnanswered] = useState<Change | null>(null);
   const inFlight = useRef(false);
-  const form = useFocusKept<HTMLFormElement>(pending);
   const modeName = useId();
   const promptId = useId();
   const promptLimitId = `${promptId}-limit`;
@@ -127,13 +214,11 @@ export function BotSettingsStep({
   const run = async (act: () => Promise<void>) => {
     if (inFlight.current) return;
     inFlight.current = true;
-    setPending(true);
-    onBusy(true);
+    onPending(true);
     setFailure(null);
     await act();
     inFlight.current = false;
-    setPending(false);
-    onBusy(false);
+    onPending(false);
   };
 
   const take = (latest: BotSettingsView) => {
@@ -146,10 +231,7 @@ export function BotSettingsStep({
 
   const showElsewhere = (latest: BotSettingsView) => {
     take(latest);
-    setFailure({
-      text: `${ELSEWHERE}最新の設定から編集し直してください。`,
-      again: null,
-    });
+    setFailure({ kind: "elsewhere", reread: true });
   };
 
   const reread = async () => {
@@ -157,15 +239,7 @@ export function BotSettingsStep({
       showElsewhere((await bot.refreshStatus()).settings);
     } catch {
       bot.doubtSettings();
-      setFailure({ text: `${ELSEWHERE}${NOT_READ}`, again: "reread" });
-    }
-  };
-
-  const read = async () => {
-    try {
-      take((await bot.refreshStatus()).settings);
-    } catch {
-      setFailure({ text: NOT_READ, again: "read" });
+      setFailure({ kind: "elsewhere", reread: false });
     }
   };
 
@@ -247,45 +321,27 @@ export function BotSettingsStep({
       toast("bot の設定を保存しました");
       onClose();
     } catch (error) {
-      setFailure({
-        text: displayFailure(error, "設定を保存できませんでした。"),
-        again: keepsPrompt ? "saveKeepingPrompt" : "save",
-      });
+      setFailure({ kind: "save", error, keepsPrompt });
     }
   };
 
-  // The step was left before it was known what became of a save.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens
-  useEffect(() => {
-    if (bot.settingsInDoubt) void run(read);
-  }, []);
-
-  const retryOf = (again: Failure["again"]) => {
-    switch (again) {
-      case null:
-        return undefined;
-      case "read":
-        return { label: "再読み込み", onRetry: () => void run(read) };
-      case "reread":
-        return { label: "再読み込み", onRetry: () => void run(reread) };
-      case "save":
-      case "saveKeepingPrompt": {
-        const keepsPrompt = again === "saveKeepingPrompt";
-        return refusal === null && (changed || keepsPrompt)
-          ? {
-              label: "再試行",
-              onRetry: () => void run(() => save(keepsPrompt)),
-            }
-          : undefined;
-      }
+  const retryOf = (failure: Failure) => {
+    if (failure.kind === "elsewhere") {
+      return failure.reread
+        ? undefined
+        : { label: "再読み込み", onRetry: () => void run(reread) };
     }
+    const { keepsPrompt } = failure;
+    return refusal === null && (changed || keepsPrompt)
+      ? { label: "再試行", onRetry: () => void run(() => save(keepsPrompt)) }
+      : undefined;
   };
 
   return (
     <>
       <StepHeader title="bot の設定" onBack={onClose} disabled={pending} />
       <form
-        ref={form}
+        ref={ref}
         tabIndex={-1}
         noValidate
         aria-label="bot の設定"
@@ -430,8 +486,8 @@ export function BotSettingsStep({
           )}
         </section>
         {failure === null ? null : (
-          <InlineAlert retry={retryOf(failure.again)}>
-            {failure.text}
+          <InlineAlert retry={retryOf(failure)}>
+            {failureText(failure, unanswered !== null)}
           </InlineAlert>
         )}
         <div className="mt-auto grid grid-cols-2 gap-sm">

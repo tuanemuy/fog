@@ -11,6 +11,7 @@ import {
   browserModelPreferenceStore,
   type ModelChoice,
 } from "@/presentation/bot/modelPreferenceStore";
+import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { enableBotFn, getBotSettingsFn } from "./actions";
 import { isBotSettingsStatusResult, isEnableBotResult } from "./schema";
@@ -41,6 +42,10 @@ export type Bot = Readonly<{
   /** Reads the settings and whether the bot is enabled from the server again. */
   refreshStatus: () => Promise<BotSettingsStatusView>;
   enable: () => Promise<void>;
+  /** Enabling a bot that was disabled, kept while a step hides who asked. */
+  enablingAgain: Readonly<{ pending: boolean; failure: string | null }>;
+  /** Answers whether it was enabled; the failure is kept in `enablingAgain`. */
+  enableAgain: () => Promise<boolean>;
   /** The providers with a key in this browser; `null` until it is read. */
   providers: readonly Provider[] | null;
   /** Answers the model that is chosen where none was. */
@@ -76,8 +81,15 @@ export function useBot({
   const enableBot = useServerFn(enableBotFn);
   const [status, setStatus] = useState(loaded);
   const [settingsInDoubt, setSettingsInDoubt] = useState(false);
-  /** Reads and changes in the order they began, and the last that was shown. */
-  const order = useRef({ begun: 0, shown: 0 });
+  const [enablingAgain, setEnablingAgain] = useState<Bot["enablingAgain"]>({
+    pending: false,
+    failure: null,
+  });
+  /**
+   * Reads and changes in the order they began: the last to have begun, those
+   * each part shown is from, and the last when the settings came in doubt.
+   */
+  const order = useRef({ begun: 0, settings: 0, botEnabled: 0, doubted: 0 });
   const [providers, setProviders] = useState<readonly Provider[] | null>(null);
   const [choice, setChoice] = useState<ModelChoice | null | undefined>();
   const opening = useRef(messages);
@@ -107,11 +119,17 @@ export function useBot({
   const show = useCallback(
     (
       turn: number,
-      next: (current: BotSettingsStatusView) => BotSettingsStatusView,
+      { settings, botEnabled }: Partial<BotSettingsStatusView>,
     ) => {
-      if (turn < order.current.shown) return;
-      order.current.shown = turn;
-      setStatus(next);
+      if (settings !== undefined && turn > order.current.settings) {
+        order.current.settings = turn;
+        setStatus((current) => ({ ...current, settings }));
+        if (turn > order.current.doubted) setSettingsInDoubt(false);
+      }
+      if (botEnabled !== undefined && turn > order.current.botEnabled) {
+        order.current.botEnabled = turn;
+        setStatus((current) => ({ ...current, botEnabled }));
+      }
     },
     [],
   );
@@ -123,25 +141,36 @@ export function useBot({
       isBotSettingsStatusResult,
       "getBotSettingsFn",
     );
-    show(turn, () => read);
-    setSettingsInDoubt(false);
+    show(turn, read);
     return read;
   }, [readStatus, show]);
 
   const enable = useCallback(async () => {
     readServerFnResult(await enableBot({}), isEnableBotResult, "enableBotFn");
-    show(++order.current.begun, (current) => ({
-      ...current,
-      botEnabled: true,
-    }));
+    show(++order.current.begun, { botEnabled: true });
   }, [enableBot, show]);
+
+  const enableAgain = useCallback(async () => {
+    setEnablingAgain({ pending: true, failure: null });
+    let failure: string | null = null;
+    try {
+      await enable();
+    } catch (error) {
+      failure = displayFailure(error, "bot を有効にできませんでした。");
+    }
+    setEnablingAgain({ pending: false, failure });
+    return failure === null;
+  }, [enable]);
 
   const settingsChanged = useCallback(
     (settings: BotSettingsStatusView["settings"]) =>
-      show(++order.current.begun, (current) => ({ ...current, settings })),
+      show(++order.current.begun, { settings }),
     [show],
   );
-  const doubtSettings = useCallback(() => setSettingsInDoubt(true), []);
+  const doubtSettings = useCallback(() => {
+    order.current.doubted = order.current.begun;
+    setSettingsInDoubt(true);
+  }, []);
 
   const pick = useCallback(
     (picked: ModelChoice) => {
@@ -163,6 +192,8 @@ export function useBot({
     doubtSettings,
     refreshStatus,
     enable,
+    enablingAgain,
+    enableAgain,
     providers,
     refreshProviders,
     access: accessOf(status.botEnabled, providers),
