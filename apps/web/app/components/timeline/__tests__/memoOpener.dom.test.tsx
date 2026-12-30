@@ -5,6 +5,7 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
+  useLoaderData,
 } from "@tanstack/react-router";
 import {
   act,
@@ -14,13 +15,18 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { useState } from "react";
+import { type ReactElement, Suspense, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
+import { SourceMemos } from "@/components/documents/SourceMemos";
 import { useLandingFocus } from "@/components/layout/useLandingFocus";
+import { HistorySubjectMissing } from "@/components/memoHistory/HistorySubject";
+import { RevisionHistory } from "@/components/memoHistory/RevisionHistory";
 import { useOpenMemo } from "@/components/timeline/MemoOpener";
+import { RelatedMemos } from "@/components/topics/RelatedMemos";
+import { Deferred } from "@/components/ui/Deferred";
 import { AppServerError } from "@/presentation/errorResponse";
 
 type Input<T> = { data: T };
@@ -41,7 +47,13 @@ vi.mock("@/components/timeline/actions", () => ({
   editMemoFn: mocks.editMemoFn,
 }));
 
+vi.mock("@/components/memoHistory/actions", () => ({
+  diffMemoRevisionsFn: vi.fn(),
+  rollbackMemoFn: vi.fn(),
+}));
+
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.resetAllMocks();
 });
 
@@ -272,8 +284,10 @@ describe("a memo that cannot be opened", () => {
     const second = await screen.findByRole("alert");
     expect(second.textContent).toContain("認証が必要です");
     // The button that had the focus went with the first failure.
-    expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement?.contains(second)).toBe(true);
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement?.contains(second)).toBe(true);
+    });
 
     mocks.loadMemoToEditFn.mockResolvedValueOnce(FOUND);
     fireEvent.click(within(second).getByRole("button", { name: "再試行" }));
@@ -298,6 +312,170 @@ describe("a memo that cannot be opened", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(toastsShown()).toEqual([]);
     expect(invalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe("a row that leaves the screen under the editor", () => {
+  const LINE = { memoId: "m1", snippet: "抜粋", postedAt: MEMO.postedAt };
+  const related = (deleted: boolean) => (
+    <RelatedMemos memos={[{ ...LINE, deleted }]} />
+  );
+  const sources = (deleted: boolean) => (
+    <SourceMemos memos={[{ ...LINE, deleted, linkedAt: MEMO.postedAt }]} />
+  );
+  const history = (
+    <RevisionHistory
+      memoId="m1"
+      memo={{ body: MEMO.body, postedAt: MEMO.postedAt, isTrashed: false }}
+      revisions={[
+        {
+          revisionNumber: 1,
+          createdAt: MEMO.postedAt,
+          actor: { kind: "user" },
+        },
+      ]}
+    />
+  );
+  const historyGone = (
+    <HistorySubjectMissing title="メモが見つかりません">
+      <a href="/">タイムラインへ →</a>
+    </HistorySubjectMissing>
+  );
+
+  /**
+   * One screen as its route draws it: the loader hands over what streams in,
+   * and a reload keeps the old content until the answer to it is there.
+   */
+  async function drawStreamed(first: ReactElement) {
+    let content: Promise<ReactElement> = Promise.resolve(first);
+    const root = createRootRoute({ component: () => withShell(<Outlet />) });
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: "/",
+      staleTime: Number.POSITIVE_INFINITY,
+      loader: () => ({ content }),
+      component: function Page() {
+        const loaded: { content: Promise<ReactElement> } = useLoaderData({
+          strict: false,
+        });
+        return (
+          <>
+            <h1>画面</h1>
+            <Suspense fallback={null}>
+              <Deferred promise={loaded.content} />
+            </Suspense>
+          </>
+        );
+      },
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([page]),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    });
+    await router.load();
+    await act(async () => {
+      render(<RouterProvider router={router} />);
+    });
+    return {
+      router,
+      /** What the next reload answers, once it is told to. */
+      answerWith: (next: ReactElement) => {
+        const answer = deferred<ReactElement>();
+        content = answer.promise;
+        return () => act(async () => answer.resolve(next));
+      },
+    };
+  }
+
+  const open = (name: string | RegExp) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+
+  it.each([
+    ["関連メモ", related, /抜粋$/],
+    ["元になったメモ", sources, /抜粋$/],
+  ])(
+    "keeps the focus in %s when the refetch tells the memo is deleted",
+    async (name, section, button) => {
+      mocks.loadMemoToEditFn.mockResolvedValue({ state: "trashed" });
+      const { answerWith } = await drawStreamed(section(false));
+      const arrive = answerWith(section(true));
+      open(button);
+      await waitFor(() => expect(toastsShown()).toHaveLength(1));
+      await settle();
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: button }),
+      );
+      await arrive();
+      expect(screen.getByText("削除済みのメモ")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: button })).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole("region", { name }),
+        ),
+      );
+    },
+  );
+
+  it.each([
+    ["the memo above it", "メモを開く"],
+    ["the right column", "6月18日 10:24のメモを開く"],
+  ])(
+    "goes to the heading when the whole history is replaced, opened from %s",
+    async (_, button) => {
+      mocks.loadMemoToEditFn.mockResolvedValue({ state: "trashed" });
+      const { answerWith } = await drawStreamed(history);
+      const arrive = answerWith(historyGone);
+      open(button);
+      await waitFor(() => expect(toastsShown()).toHaveLength(1));
+      await arrive();
+      expect(screen.getByText("メモが見つかりません")).toBeTruthy();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole("heading", { name: "画面" }),
+        ),
+      );
+    },
+  );
+
+  it("finds a place on closing when the row had left before", async () => {
+    mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
+    const { router, answerWith } = await drawStreamed(related(false));
+    const arrive = answerWith(related(true));
+    open(/抜粋$/);
+    await editor();
+    await act(() => router.invalidate());
+    await arrive();
+    expect(document.activeElement).toBe(await editor());
+    cancel();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("region", { name: "関連メモ" }),
+      ),
+    );
+  });
+
+  it("leaves a focus that the reader has moved on where it is", async () => {
+    mocks.loadMemoToEditFn.mockResolvedValue({ state: "trashed" });
+    const { answerWith } = await drawStreamed(
+      <>
+        {related(false)}
+        <button type="button">ほか</button>
+      </>,
+    );
+    const arrive = answerWith(
+      <>
+        {related(true)}
+        <button type="button">ほか</button>
+      </>,
+    );
+    open(/抜粋$/);
+    await waitFor(() => expect(toastsShown()).toHaveLength(1));
+    const other = screen.getByRole("button", { name: "ほか" });
+    other.focus();
+    await arrive();
+    expect(screen.getByText("削除済みのメモ")).toBeTruthy();
+    await settle();
+    expect(document.activeElement).toBe(other);
   });
 });
 
@@ -381,21 +559,99 @@ describe("leaving the screen the editor was opened over", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("still says that a save under way went through", async () => {
+  /** jsdom knows no `inert`: behind a modal dialog nothing takes the focus. */
+  const blockFocusBehindDialog = () => {
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
+      this: HTMLElement,
+      options,
+    ) {
+      const modal = document.querySelector("dialog[open]");
+      if (modal === null || modal.contains(this)) focus.call(this, options);
+    });
+  };
+
+  /** Saves, and goes back to `/` before the answer is there. */
+  async function leaveWhileSaving() {
+    blockFocusBehindDialog();
     mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
-    const saving = deferred<unknown>();
-    mocks.editMemoFn.mockReturnValue(saving.promise);
+    const answer = deferred<unknown>();
+    mocks.editMemoFn.mockReturnValueOnce(answer.promise);
     const router = await drawScreens();
     press();
     fireEvent.change(await editor(), { target: { value: "書き直した" } });
     fireEvent.click(submit());
-    await back(router);
-    saving.resolve(SAVED);
+    act(() => router.history.back());
+    await waitFor(() => expect(router.state.status).toBe("pending"));
+    expect(submit("保存中").disabled).toBe(true);
+    const finishMove = async () => {
+      await act(async () => arrive());
+      await screen.findByRole("heading", { name: "タイムライン" });
+      await waitFor(() => expect(router.state.status).toBe("idle"));
+    };
+    return { router, answer, finishMove };
+  }
+
+  it("waits for a save under way, says that it went through and leaves the focus to the next screen", async () => {
+    const { answer, finishMove } = await leaveWhileSaving();
+    await finishMove();
+    expect((await editor()).value).toBe("書き直した");
+    expect(toastsShown()).toEqual([]);
+    answer.resolve(SAVED);
     await waitFor(() => expect(toastsShown()).toEqual(["メモを保存しました"]));
     expect(dialog()).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "タイムライン" }),
+      ),
+    );
   });
 
-  it("closes when a navigation already under way arrives", async () => {
+  const CONFLICT = {
+    result: "conflict",
+    memo: { ...MEMO, body: "別の端末で書いた", version: 7 },
+    conflict: {
+      currentBody: "別の端末で書いた",
+      currentVersion: 7,
+      latestRevision: {
+        revisionNumber: 4,
+        actor: { kind: "user" },
+        createdAt: new Date("2026-06-18T02:00:00Z"),
+      },
+    },
+  };
+
+  it.each([
+    [
+      "a failure",
+      "before",
+      { status: 500 },
+      /保存できませんでした。/,
+      "再試行",
+    ],
+    ["a failure", "after", { status: 500 }, /保存できませんでした。/, "再試行"],
+    ["a conflict", "before", CONFLICT, /^編集中に/, "上書き保存"],
+    ["a conflict", "after", CONFLICT, /^編集中に/, "上書き保存"],
+  ])(
+    "keeps what is written with %s that comes %s the next screen, until the move after",
+    async (_, when, given, reason, button) => {
+      const { router, answer, finishMove } = await leaveWhileSaving();
+      if (when === "after") await finishMove();
+      answer.resolve(given);
+      expect((await screen.findByRole("alert")).textContent).toMatch(reason);
+      if (when === "before") await finishMove();
+      const textarea = await editor();
+      expect(textarea.value).toBe("書き直した");
+      await waitFor(() => expect(document.activeElement).toBe(textarea));
+      expect(submit(button).disabled).toBe(false);
+
+      await act(() => router.navigate({ href: "/search" }));
+      await waitFor(() => expect(dialog()).toBeNull());
+    },
+  );
+
+  /** `/search` on its way to `/topics`, which it reaches on `release`. */
+  async function drawOnItsWay() {
     mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
     const { router } = await draw();
     let release: () => void = () => {};
@@ -412,9 +668,29 @@ describe("leaving the screen the editor was opened over", () => {
     });
     press();
     await editor();
-    await act(async () => release());
-    await waitFor(() => expect(router.state.location.pathname).toBe("/topics"));
+    return async () => {
+      await act(async () => release());
+      await waitFor(() => expect(router.state.status).toBe("idle"));
+      expect(router.state.location.pathname).toBe("/topics");
+    };
+  }
+
+  it("closes when a navigation already under way arrives", async () => {
+    const finishMove = await drawOnItsWay();
+    await finishMove();
     await waitFor(() => expect(dialog()).toBeNull());
+  });
+
+  it("stays when such a navigation arrives while a save is on its way", async () => {
+    const finishMove = await drawOnItsWay();
+    const answer = deferred<unknown>();
+    mocks.editMemoFn.mockReturnValueOnce(answer.promise);
+    fireEvent.change(await editor(), { target: { value: "書き直した" } });
+    fireEvent.click(submit());
+    await finishMove();
+    answer.resolve({ status: 500 });
+    await screen.findByRole("alert");
+    expect((await editor()).value).toBe("書き直した");
   });
 
   it("closes when the same screen goes to another search, and not when it reloads", async () => {

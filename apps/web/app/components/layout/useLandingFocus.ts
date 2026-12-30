@@ -12,7 +12,7 @@ const headingOf = (main: Element): HTMLElement | null =>
   ) ?? null;
 
 /** The focus is nowhere: what had it left with the screen before. */
-const isFocusLost = () =>
+export const isFocusLost = () =>
   document.activeElement === null || document.activeElement === document.body;
 
 /**
@@ -37,9 +37,10 @@ function land(element: HTMLElement): void {
 /**
  * Lands on the heading, or on `main` until one arrives, and follows it while
  * the screen fills in: a stand-in's title is another element than the title
- * that replaces it. What the reader does first ends the following.
+ * that replaces it. What the reader does first ends the following, and so does
+ * the returned call.
  */
-function landOnScreen(main: HTMLElement): () => void {
+export function landOnScreen(main: HTMLElement): () => void {
   let landed = headingOf(main) ?? main;
   land(landed);
   const observer = new MutationObserver(() => {

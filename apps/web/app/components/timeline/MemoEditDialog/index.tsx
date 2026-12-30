@@ -18,10 +18,15 @@ import { MemoEditor } from "../MemoEditor";
 import { isEditMemoResult } from "../schema";
 
 export type MemoEditDialogProps = Readonly<{
-  /** The memo as it stood when the editor opened. */
+  /**
+   * May be refetched while the editor is open: the body and the version the
+   * editor starts from are read once, when it opens.
+   */
   memo: MemoView;
   /** The saved memo, for an owner that holds a list of its own. */
   onSaved?: (memo: MemoView) => void;
+  /** Told when a save starts, and again once its answer has been dealt with. */
+  onSavingChange?: (saving: boolean) => void;
   onClose: () => void;
 }>;
 
@@ -33,6 +38,7 @@ export type MemoEditDialogProps = Readonly<{
 export function MemoEditDialog({
   memo,
   onSaved,
+  onSavingChange,
   onClose,
 }: MemoEditDialogProps) {
   const router = useRouter();
@@ -51,6 +57,7 @@ export function MemoEditDialog({
   const save = async () => {
     if (inFlight.current) return;
     inFlight.current = true;
+    onSavingChange?.(true);
     setPending(true);
     setError(null);
     try {
@@ -88,6 +95,7 @@ export function MemoEditDialog({
       if (isOptimisticLockFailure(failure)) await router.invalidate();
     } finally {
       inFlight.current = false;
+      onSavingChange?.(false);
       setPending(false);
     }
   };

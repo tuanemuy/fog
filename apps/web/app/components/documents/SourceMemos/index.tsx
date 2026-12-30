@@ -21,7 +21,12 @@ export function SourceMemos({
   const openMemo = useOpenMemo();
   if (memos.length === 0) return null;
   return (
-    <section aria-labelledby={HEADING_ID}>
+    <section
+      aria-labelledby={HEADING_ID}
+      // Where the focus goes when the memo that held it leaves (`useOpenMemo`).
+      tabIndex={-1}
+      className="outline-none"
+    >
       <SectionHeading id={HEADING_ID}>元になったメモ</SectionHeading>
       <ul className="mt-lg flex flex-col gap-lg">
         {memos.map((memo) =>

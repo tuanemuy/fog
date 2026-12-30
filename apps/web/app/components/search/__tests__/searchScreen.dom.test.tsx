@@ -2,10 +2,20 @@ import type {
   SearchOutputView,
   SearchResultItemView,
 } from "@repo/core/application/search/view";
-import { useRouterState } from "@tanstack/react-router";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+  useLoaderData,
+  useRouterState,
+} from "@tanstack/react-router";
 import {
   act,
   fireEvent,
+  render,
   screen,
   waitFor,
   within,
@@ -14,6 +24,7 @@ import { type ReactElement, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
+import { toastsShown } from "@/components/__tests__/toastFrame";
 import {
   type SearchOutcome,
   SearchResults,
@@ -29,6 +40,7 @@ import { AppServerError } from "@/presentation/errorResponse";
 const mocks = vi.hoisted(() => ({
   searchMoreFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
   loadMemoToEditFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
+  editMemoFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
@@ -42,7 +54,7 @@ vi.mock("@/components/search/actions", () => ({
 
 vi.mock("@/components/timeline/actions", () => ({
   loadMemoToEditFn: mocks.loadMemoToEditFn,
-  editMemoFn: vi.fn(),
+  editMemoFn: mocks.editMemoFn,
 }));
 
 const TOPICS: SearchTopic[] = [
@@ -600,6 +612,90 @@ describe("さらに表示", () => {
     });
     expect(await more()).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("is folded by saving a memo, whose new search takes the focus from the row", async () => {
+    const opened = {
+      id: "m1",
+      body: "鴨川を歩くなら、朝のうちに。",
+      postedAt: new Date("2026-06-18T01:24:00Z"),
+      updatedAt: new Date("2026-06-18T01:24:00Z"),
+      latestRevisionNumber: 1,
+      version: 1,
+    };
+    mocks.loadMemoToEditFn.mockResolvedValue({ state: "found", memo: opened });
+    mocks.editMemoFn.mockResolvedValue({
+      result: "saved",
+      memo: { ...opened, body: "朝の鴨川", version: 2 },
+      conflict: null,
+    });
+    mocks.searchMoreFn.mockResolvedValue(
+      page([{ ...MEMO, id: "m2", snippet: "橋の下は涼しい。" }]),
+    );
+    // The search anew on every reload, as the route's loader makes it.
+    const snippets = ["鴨川を歩くなら、朝のうちに。", "朝の鴨川"];
+    let count = 0;
+    const root = createRootRoute({ component: () => withShell(<Outlet />) });
+    const route = createRoute({
+      getParentRoute: () => root,
+      path: "/search",
+      staleTime: Number.POSITIVE_INFINITY,
+      loader: () => {
+        const snippet = snippets[count] ?? "";
+        count += 1;
+        return { loadId: String(count), snippet };
+      },
+      component: function Page() {
+        const load: { loadId: string; snippet: string } = useLoaderData({
+          strict: false,
+        });
+        return (
+          <SearchScreen search={{ q: "朝" }}>
+            <SearchLoad keyword="朝" loadId={load.loadId}>
+              <SearchResults
+                topics={TOPICS}
+                search={{ q: "朝" }}
+                outcome={results(
+                  "朝",
+                  [{ ...MEMO, snippet: load.snippet }],
+                  "c1",
+                )}
+              />
+            </SearchLoad>
+          </SearchScreen>
+        );
+      },
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([route]),
+      history: createMemoryHistory({ initialEntries: ["/search?q=朝"] }),
+    });
+    await router.load();
+    render(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole("button", { name: "さらに表示" }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+
+    fireEvent.click(rows()[0] as HTMLElement);
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: "メモの本文" }),
+      { target: { value: "朝の鴨川" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(rows().map((row) => row.textContent)).toEqual([
+        "メモ6月18日 10:24朝の鴨川",
+      ]),
+    );
+    expect(toastsShown()).toEqual(["メモを保存しました"]);
+    await waitFor(() => {
+      const focused = globalThis.document.activeElement;
+      expect(
+        focused?.contains(
+          screen.getByRole("region", { name: "「朝」の検索結果" }),
+        ),
+      ).toBe(true);
+      expect(focused?.contains(field())).toBe(false);
+    });
   });
 
   it("asks for a new search once the set has expired", async () => {

@@ -37,7 +37,9 @@ export function RelatedMemos({
       ref={section}
       id={RELATED_MEMOS_ID}
       aria-labelledby={HEADING_ID}
-      className="pt-xs"
+      // Where the focus goes when the memo that held it leaves (`useOpenMemo`).
+      tabIndex={-1}
+      className="pt-xs outline-none"
     >
       <SectionHeading id={HEADING_ID}>関連メモ</SectionHeading>
       <ul className="mt-lg flex flex-col gap-lg font-base">

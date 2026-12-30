@@ -24,15 +24,20 @@ import { loadMemoToEditFn } from "../actions";
 import { MemoEditDialog } from "../MemoEditDialog";
 import { MISSING_MEMO_TOAST } from "../missingMemo";
 import { isMemoToEdit, type MemoToEdit } from "../schema";
+import { keepFocusFrom, type Opener, openerOf } from "./focusReturn";
 
-/** Opens the memo; `opener` is what was pressed, and gets the focus back. */
+/**
+ * Opens the memo; `opener` is what was pressed, and gets the focus back. If it
+ * has left the screen, the nearest thing around it with `tabIndex={-1}` gets
+ * the focus instead, or else the heading of the screen.
+ */
 export type OpenMemo = (memoId: string, opener: HTMLElement) => void;
 
-const Opener = createContext<OpenMemo | null>(null);
+const OpenMemoContext = createContext<OpenMemo | null>(null);
 
 /** Opens a memo's edit over the screen that names it. */
 export function useOpenMemo(): OpenMemo {
-  const open = useContext(Opener);
+  const open = useContext(OpenMemoContext);
   if (open === null) {
     throw new Error(
       "useOpenMemo must be called inside a MemoOpenerProvider (the AppShell hosts one)",
@@ -49,21 +54,38 @@ export function useOpenMemo(): OpenMemo {
 export function MemoOpenerProvider({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  const [memoId, setMemoId] = useState<string | null>(null);
-  const open = useCallback<OpenMemo>((id, opener) => {
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const open = useCallback<OpenMemo>((memoId, pressed) => {
     // Safari leaves the focus where it was when a button is pressed, and the
     // dialog hands it back to whatever held it.
-    opener.focus({ preventScroll: true });
-    setMemoId((opened) => opened ?? id);
+    pressed.focus({ preventScroll: true });
+    const opener = openerOf(pressed);
+    setEditor((now) =>
+      now?.kind === "open" ? now : { kind: "open", memoId, opener },
+    );
   }, []);
-  const close = useCallback(() => setMemoId(null), []);
+  const close = useCallback(
+    () => setEditor((now) => now && { kind: "closed", opener: now.opener }),
+    [],
+  );
+  useEffect(
+    () =>
+      editor?.kind === "closed" ? keepFocusFrom(editor.opener) : undefined,
+    [editor],
+  );
   return (
-    <Opener.Provider value={open}>
+    <OpenMemoContext.Provider value={open}>
       {children}
-      {memoId === null ? null : <OpenedMemo memoId={memoId} onClose={close} />}
-    </Opener.Provider>
+      {editor?.kind === "open" ? (
+        <OpenedMemo memoId={editor.memoId} onClose={close} />
+      ) : null}
+    </OpenMemoContext.Provider>
   );
 }
+
+type Editor =
+  | Readonly<{ kind: "open"; memoId: string; opener: Opener }>
+  | Readonly<{ kind: "closed"; opener: Opener }>;
 
 type Reading =
   | Readonly<{ kind: "loading" }>
@@ -123,19 +145,26 @@ function OpenedMemo({
     };
   }, [read]);
 
-  // The editor belongs to the screen it was opened over. A navigation that was
-  // already under way when it opened has only its end left to tell. The page's
-  // own first load comes from nowhere, and is no move.
+  // The editor belongs to the screen it was opened over, and closes when that
+  // is left — but not while a save is on its way, whose failure would have
+  // nowhere to show: it stands until the answer, and closes with the move after
+  // that. A navigation that was already under way when it opened has only its
+  // end left to tell. The page's own first load comes from nowhere, and is no
+  // move.
+  const saving = useRef(false);
   useEffect(() => {
-    const closeOnMove = (move: {
-      fromLocation?: unknown;
-      hrefChanged: boolean;
-    }) => {
-      if (move.fromLocation !== undefined && move.hrefChanged) onClose();
-    };
+    let leftWhileSaving = false;
+    const isMove = (event: { fromLocation?: unknown; hrefChanged: boolean }) =>
+      event.fromLocation !== undefined && event.hrefChanged;
     const unsubscribe = [
-      router.subscribe("onBeforeNavigate", closeOnMove),
-      router.subscribe("onResolved", closeOnMove),
+      router.subscribe("onBeforeNavigate", (event) => {
+        if (!isMove(event)) return;
+        if (saving.current) leftWhileSaving = true;
+        else onClose();
+      }),
+      router.subscribe("onResolved", (event) => {
+        if (isMove(event) && !saving.current && !leftWhileSaving) onClose();
+      }),
     ];
     return () => {
       for (const stop of unsubscribe) stop();
@@ -145,7 +174,15 @@ function OpenedMemo({
   const area = useFocusKept<HTMLDivElement>(reading.kind === "loading");
 
   if (reading.kind === "found") {
-    return <MemoEditDialog memo={reading.memo} onClose={onClose} />;
+    return (
+      <MemoEditDialog
+        memo={reading.memo}
+        onSavingChange={(now) => {
+          saving.current = now;
+        }}
+        onClose={onClose}
+      />
+    );
   }
   return (
     <EditorDialog
