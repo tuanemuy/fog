@@ -142,7 +142,7 @@ What is on the screen stays, with everything written on it, and the frame says s
 - A screen opened again from the router's cache is kept as well. Where a change leads to the screen of what was changed, `useOpenChanged` (`presentation/useOpenChanged.ts`) drops the copy from before the change first: saved, a document never opens as it was.
 - Not kept: a first load, another target (other params or `loaderDeps`), and a call that answers with a redirect, not found, 401 or 403. These go to the router or the boundaries (see "Error / Not Found").
 - Limit: of what a server component throws while it streams, the browser learns only that the server failed. The session is then asked for again, and a user without one goes to the login. A 403 or a `notFound` thrown there is kept with the notice like any other failure, so render an absence instead of throwing it (`KnowledgeNotFound`).
-- `ReloadNotice` makes the header higher, and gives its height to `--space-landing` (`styles/tokens.css`), so that what is scrolled to stops under it.
+- `ReloadNotice` makes the header higher, and gives its height to `--space-landing` (`styles/tokens.css`), so that what is scrolled to stops under it. While it loads again it keeps that height: a retry that fails puts the same notice back over the same place.
 - What was kept is not taken for new: `withoutFailedLoads` loads it again on the next move.
 - Put a value that describes a load (`loadId`) in the same loader result as its promise: with one promise, they stay or change together. With several, a part that was kept stands beside the new `loadId`.
 - A screen that must look busy while the same content is asked for again reads `reloading` from its match (`presentation/reloadState.ts`), as the search does.
