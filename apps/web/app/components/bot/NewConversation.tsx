@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "@tanstack/react-router";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
@@ -9,6 +9,7 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { startConversation } from "@/presentation/bot/conversationStart";
 import { displayFailure } from "@/presentation/errorDisplay";
+import { beganAt } from "@/presentation/madeHere";
 import { AccessNotice } from "./AccessNotice";
 import { AttachedMemoCard } from "./AttachedMemoCard";
 import { BotRail } from "./BotRail";
@@ -42,16 +43,12 @@ export function NewConversation({
   const server = useConversationStartServer();
   const bot = useBot({ loaded, messages: [] });
   const overlays = useBotOverlays(bot, { leaveLabel: "新しい会話に戻る" });
-  const latestAttached = useRef(attached);
-  useLayoutEffect(() => {
-    latestAttached.current = attached;
-  });
-  /** The attachment as it was loaded when sending found its memo gone. */
-  const [missedIn, setMissedIn] = useState<Attachment | null>(null);
+  /** When sending found the memo gone. What was loaded from before may still have it. */
+  const [missedAt, setMissedAt] = useState<number | null>(null);
   const [detached, setDetached] = useState(false);
   const attachment: Attachment = detached
     ? { kind: "none" }
-    : attached === missedIn
+    : missedAt !== null && beganAt(loaded) <= missedAt
       ? { kind: "missing" }
       : attached;
   const [text, setText] = useState("");
@@ -87,7 +84,7 @@ export function NewConversation({
       case "found":
         break;
       case "memoMissing":
-        setMissedIn(latestAttached.current);
+        setMissedAt(Date.now());
         setSending(false);
         return;
       case "failed":

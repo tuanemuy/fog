@@ -31,6 +31,8 @@ const long = (tokens: number) => "あ".repeat(Math.round(tokens / 1.2));
 /** Lets what runs beside the loop, a title above all, come to its end. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+type Session = ReturnType<typeof openScreen>["session"];
+
 const setUp = (
   messages: readonly MessageView[],
   initial?: Parameters<typeof openScreen>[2],
@@ -932,6 +934,222 @@ describe("stopping", () => {
   });
 });
 
+describe("a screen that is left and entered again", () => {
+  it("takes in what the user sent before, and goes no further by itself", async () => {
+    const { server, providers, open } = setUp(answered);
+    const screen = open();
+    const release = server.hold("appendUserMessage");
+    const sent = screen.session.send("次");
+    await screen.until(() => server.count("appendUserMessage") === 1);
+    screen.leave();
+    screen.session.enter();
+    expect(screen.state().activity.kind).toBe("loading");
+    release();
+    expect(await sent).toBe(true);
+    await screen.idle();
+    expect(screen.state().messages).toHaveLength(3);
+    expect(providers.turns).toHaveLength(0);
+    await screen.session.resume();
+    expect(providers.replyTurns).toHaveLength(1);
+  });
+
+  it("has sent what waited for another write as it was left", async () => {
+    const { server, open } = setUp(answered);
+    const screen = open();
+    const release = server.hold("renameConversation");
+    const renamed = screen.session.rename("新しい名前");
+    const sent = screen.session.send("次");
+    await screen.until(() => server.count("renameConversation") === 1);
+    screen.leave();
+    release();
+    await renamed;
+    expect(await sent).toBe(true);
+    expect(server.messages.at(-1)?.text).toBe("次");
+  });
+
+  it("writes nothing for the bot that waited for another write as it was left", async () => {
+    const { server, open } = setUp([
+      userMessage(1, "探して"),
+      botMessage(2, "", [{ tool: "search", state: { status: "requested" } }]),
+    ]);
+    const screen = open();
+    const release = server.hold("renameConversation");
+    const renamed = screen.session.rename("新しい名前");
+    const run = screen.session.resume();
+    await screen.until(() => server.count("renameConversation") === 1);
+    screen.leave();
+    release();
+    await renamed;
+    await run;
+    expect(server.count("executeToolCall")).toBe(0);
+    expect(server.count("getConversation")).toBe(0);
+    expect(screen.state()).toMatchObject({
+      activity: { kind: "idle" },
+      halt: null,
+    });
+  });
+
+  it("shows the older messages that were being read", async () => {
+    const { server, open } = setUp([
+      userMessage(1, "質問"),
+      botMessage(2, "返事"),
+      userMessage(3, "続き"),
+      botMessage(4, "続きの返事"),
+    ]);
+    server.pageSize = 2;
+    const screen = open();
+    const release = server.hold("getConversation");
+    const read = screen.session.loadOlder();
+    screen.leave();
+    release();
+    await read;
+    expect(screen.state().messages).toHaveLength(4);
+  });
+
+  it.each([
+    ["for a reply", (session: Session) => session.findReply("m3")],
+    ["for an edit", (session: Session) => session.leavesWritesAfter("m1")],
+  ])(
+    "answers nothing that was still being read up %s as it was left",
+    async (_, read) => {
+      const { server, open } = setUp([
+        userMessage(1, "投稿して"),
+        botMessage(2, "", [{ tool: "post_memo", state: DONE }]),
+        botMessage(3, "投稿しました"),
+      ]);
+      server.pageSize = 1;
+      const screen = open();
+      const release = server.hold("getConversation");
+      const found = read(screen.session);
+      screen.leave();
+      screen.session.enter();
+      release();
+      expect(await found).toBeNull();
+      expect(screen.state().activity.kind).toBe("idle");
+    },
+  );
+
+  describe("what waits for another write as it is left", () => {
+    const talk = [
+      userMessage(1, "投稿して"),
+      botMessage(2, "", [
+        { tool: "post_memo", state: AWAITING },
+        { tool: "post_memo", state: AWAITING },
+      ]),
+    ];
+    const leaveBefore = async (
+      messages: readonly MessageView[],
+      act: (screen: ReturnType<typeof openScreen>) => Promise<void>,
+    ) => {
+      const { server, open } = setUp(messages);
+      server.mode = "askEveryWrite";
+      const screen = open();
+      const release = server.hold("renameConversation");
+      const renamed = screen.session.rename("新しい名前");
+      const done = act(screen);
+      await screen.until(() => server.count("renameConversation") === 1);
+      screen.leave();
+      release();
+      await renamed;
+      await done;
+      return server;
+    };
+
+    it("is still done when the user approved a call", async () => {
+      const server = await leaveBefore(talk, ({ session }) =>
+        session.approve("t2-0", false),
+      );
+      expect(server.count("approveToolCall")).toBe(1);
+    });
+
+    it("is still done when the user rejected a call", async () => {
+      const server = await leaveBefore(talk, ({ session }) =>
+        session.reject("t2-0", null),
+      );
+      expect(server.count("rejectToolCall")).toBe(1);
+    });
+
+    it("is still done when the user asked for another reply", async () => {
+      const server = await leaveBefore(answered, ({ session }) =>
+        session.regenerate(replyFrom(2)),
+      );
+      expect(server.messages.map(({ seq }) => seq)).toEqual([1]);
+    });
+
+    it("is still done when the user gave another name", async () => {
+      const server = await leaveBefore(answered, ({ session }) =>
+        session.rename("もっと新しい名前"),
+      );
+      expect(server.title).toBe("もっと新しい名前");
+    });
+  });
+
+  it("approves no further call by itself", async () => {
+    const { server, open } = setUp([
+      userMessage(1, "投稿して"),
+      botMessage(2, "", [
+        { tool: "post_memo", state: AWAITING },
+        { tool: "post_memo", state: AWAITING },
+      ]),
+    ]);
+    server.mode = "askEveryWrite";
+    const screen = open();
+    const release = server.hold("renameConversation");
+    const run = screen.session.approve("t2-0", true);
+    const renamed = screen.session.rename("新しい名前");
+    await screen.until(() => server.count("renameConversation") === 1);
+    screen.leave();
+    release();
+    await renamed;
+    await run;
+    expect(server.count("approveToolCall")).toBe(1);
+  });
+
+  describe("as its first reply is recorded", () => {
+    const unnamed = () => {
+      const arranged = setUp([userMessage(1, "質問")]);
+      arranged.server.title = null;
+      arranged.providers.helpers = [says("朝の散歩")];
+      return arranged;
+    };
+
+    it("asks the model for no name", async () => {
+      const { server, providers, open } = unnamed();
+      const screen = open();
+      const release = server.hold("appendAssistantMessage");
+      const run = screen.session.resume();
+      await screen.until(() => server.count("appendAssistantMessage") === 1);
+      screen.leave();
+      release();
+      await run;
+      await settle();
+      expect(server.messages).toHaveLength(2);
+      expect(providers.helperTurns).toHaveLength(0);
+    });
+
+    it("writes no name that waited for another write", async () => {
+      const { server, providers, open } = unnamed();
+      const screen = open();
+      let ready = () => {};
+      providers.helpersReady = new Promise((resolve) => {
+        ready = resolve;
+      });
+      await screen.session.resume();
+      await screen.until(() => providers.helperTurns.length === 1);
+      const release = server.hold("appendUserMessage");
+      const sent = screen.session.send("次");
+      await screen.until(() => server.count("appendUserMessage") === 1);
+      ready();
+      await settle();
+      screen.leave();
+      release();
+      await sent;
+      await settle();
+      expect(server.count("applyGeneratedTitle")).toBe(0);
+    });
+  });
+});
+
 describe("approving", () => {
   const awaiting = (...tools: readonly string[]) => {
     const arranged = setUp([
@@ -1382,6 +1600,17 @@ describe("renaming", () => {
     expect(screen.state().messages).toHaveLength(4);
     await screen.session.rename("新しい名前");
     expect(screen.state().conversation.title).toBe("新しい名前");
+  });
+
+  it("shows the one thing another screen changed, also for the name it had", async () => {
+    const { server, open } = setUp(answered);
+    const screen = open();
+    await screen.session.rename("新しい名前");
+    server.changeElsewhere(() => {
+      server.messages.push(userMessage(3, "別の画面から"));
+    });
+    await expect(screen.session.rename("新しい名前")).rejects.toThrow();
+    expect(screen.state().messages).toHaveLength(3);
   });
 
   it("leaves what another screen added to the loop's own write while the bot runs", async () => {

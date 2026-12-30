@@ -119,6 +119,19 @@ const openFromTimeline = async () => {
   return router;
 };
 
+/**
+ * Moves on to a screen that is still loading: the conversation is there, hidden
+ * behind what says so. Answers the function that lets the load end.
+ */
+const startToLeave = async (router: Router, shown: HTMLElement) => {
+  const release = holdFeed("Trash");
+  act(() => void router.navigate({ to: "/trash" }));
+  await waitFor(() =>
+    expect(shown.isConnected && shown.closest("[style*=none]")).toBeTruthy(),
+  );
+  return release;
+};
+
 it("the bot does nothing more once the user has moved to a screen that still loads", async () => {
   hold(
     userMessage(1, "書いて"),
@@ -131,15 +144,7 @@ it("the bot does nothing more once the user has moved to a screen that still loa
   await waitFor(() =>
     expect(backend.inputsOf("executeToolCall")).toHaveLength(1),
   );
-  const conversation = button("停止");
-  const release = holdFeed("Trash");
-  act(() => void router.navigate({ to: "/trash" }));
-  // The conversation is still there, behind what says that the next one loads.
-  await waitFor(() =>
-    expect(
-      conversation.isConnected && conversation.closest("[style*=none]"),
-    ).toBeTruthy(),
-  );
+  const release = await startToLeave(router, button("停止"));
   answer();
   await browserRead();
   await browserRead();
@@ -147,6 +152,133 @@ it("the bot does nothing more once the user has moved to a screen that still loa
   expect(backend.providers.replyTurns).toHaveLength(0);
   release();
   expect(await screen.findByText("Trash 2")).toBeDefined();
+});
+
+describe("back in a conversation before the next screen has loaded,", () => {
+  const TALK = [userMessage(1, "質問"), botMessage(2, "最初の返事")];
+  const back = async (router: Router) => {
+    act(() => router.history.back());
+    await browserRead();
+    await browserRead();
+  };
+  const shownTimes = (text: string) =>
+    within(screen.getByRole("main")).queryAllByText(text, {
+      ignore: "textarea",
+    }).length;
+
+  describe.each([
+    ["was answered on the way", true],
+    ["is answered only then", false],
+  ])("what the user sent and %s", (_, before) => {
+    const answered = async (name: string, router: Router, act: () => void) => {
+      const answer = backend.delay(name);
+      act();
+      await waitFor(() => expect(backend.inputsOf(name)).toHaveLength(1));
+      await startToLeave(router, composer());
+      if (before) {
+        answer();
+        await browserRead();
+      }
+      await back(router);
+      answer();
+      await browserRead();
+      await browserRead();
+    };
+
+    it("is in the conversation, once, and not in the composer", async () => {
+      hold(...TALK);
+      const router = await open("/bot/c1");
+      await browserRead();
+      write("つづき");
+      await answered("appendUserMessage", router, () => press("送信"));
+      expect(shownTimes("つづき")).toBe(1);
+      expect(composer().value).toBe("");
+      expect(backend.providers.replyTurns).toHaveLength(0);
+      press("続ける");
+      expect(await screen.findByText("返事")).toBeDefined();
+    });
+
+    it("has taken the edited message's place", async () => {
+      hold(...TALK);
+      const router = await open("/bot/c1");
+      await browserRead();
+      press("このメッセージを編集");
+      write("別の質問");
+      await answered("editUserMessage", router, () =>
+        press("編集を保存して送信"),
+      );
+      expect(shownTimes("別の質問")).toBe(1);
+      expect(shownTimes("質問")).toBe(0);
+      expect(screen.queryByText("メッセージを編集中")).toBeNull();
+      expect(composer().value).toBe("");
+    });
+  });
+
+  it("what could not be saved on the way is told, and still written", async () => {
+    hold(...TALK);
+    const router = await open("/bot/c1");
+    await browserRead();
+    const answer = backend.hold("appendUserMessage");
+    backend.fail("appendUserMessage", systemFailure());
+    write("つづき");
+    press("送信");
+    await startToLeave(router, composer());
+    answer();
+    await back(router);
+    expect(
+      await screen.findByText("メッセージを保存できませんでした。"),
+    ).toBeDefined();
+    expect(composer().value).toBe("つづき");
+    press("再送信");
+    expect(await screen.findByText("返事")).toBeDefined();
+    expect(shownTimes("つづき")).toBe(1);
+  });
+
+  it("a conversation that could not be read again is read", async () => {
+    hold(...TALK);
+    const router = await open("/bot/c1");
+    await browserRead();
+    backend.fail("appendUserMessage", systemFailure());
+    backend.fail("getConversation", systemFailure());
+    write("つづき");
+    press("送信");
+    const notice = await screen.findByText(
+      "会話を再読み込みできませんでした。",
+    );
+    await startToLeave(router, notice);
+    await back(router);
+    await waitFor(() =>
+      expect(
+        screen.queryByText("会話を再読み込みできませんでした。"),
+      ).toBeNull(),
+    );
+    expect(composer().value).toBe("つづき");
+    expect(button("再送信").disabled).toBe(false);
+  });
+
+  it("the bot's operation that ran is done, and the next waits for the user", async () => {
+    hold(
+      userMessage(1, "書いて"),
+      botMessage(2, "", [WRITE("requested"), WRITE("requested")]),
+    );
+    const router = await open("/bot/c1");
+    await browserRead();
+    const answer = backend.hold("executeToolCall");
+    press("続ける");
+    await waitFor(() =>
+      expect(backend.inputsOf("executeToolCall")).toHaveLength(1),
+    );
+    await startToLeave(router, button("停止"));
+    await back(router);
+    expect(button("停止")).toBeDefined();
+    answer();
+    await screen.findByRole("button", { name: "続ける" });
+    expect(backend.inputsOf("executeToolCall")).toHaveLength(1);
+    press("続ける");
+    await waitFor(() =>
+      expect(backend.inputsOf("executeToolCall")).toHaveLength(2),
+    );
+  });
 });
 
 describe("the screens the router holds", () => {
@@ -698,6 +830,31 @@ describe("what is loaded again is taken", () => {
     await reload(router);
     answer();
     expect(await screen.findByText("メモが見つかりません")).toBeDefined();
+  });
+
+  it("on /bot/new, but not the memo as it was before it was gone", async () => {
+    attachment.memo = {
+      id: "m1",
+      body: "メモの本文",
+      postedAt: new Date("2026-06-18T01:24:00.000Z"),
+    };
+    const router = await open("/bot/new?memo=m1");
+    await browserRead();
+    write("整理して");
+    // A load that began at the very time counts as one from before.
+    vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    const loadedAgain = backend.delay("loadBot");
+    act(() => void router.invalidate());
+    await browserRead();
+    backend.fail("startConversation", memoGone());
+    press("送信");
+    await screen.findByText("メモが見つかりません");
+    loadedAgain();
+    await browserRead();
+    await browserRead();
+    expect(screen.getByText("メモが見つかりません")).toBeDefined();
+    expect(screen.queryByText("メモの本文")).toBeNull();
+    vi.mocked(Date.now).mockRestore();
   });
 
   it("on /bot/new, and still tells which conversations there were before the words went out", async () => {

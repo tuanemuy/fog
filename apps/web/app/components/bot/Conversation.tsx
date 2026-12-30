@@ -3,6 +3,7 @@
 import { aiToolDefinitions } from "@repo/core/application/ai/toolDefinition";
 import type {
   ConversationPageView,
+  MessageView,
   UserMessageView,
 } from "@repo/core/application/bot/view";
 import { BotErrorCode } from "@repo/core/domain/bot/errorCode";
@@ -65,10 +66,12 @@ type Opened =
   | Readonly<{ kind: "rename" | "delete" | "summary" }>
   | Readonly<{ kind: "approval"; toolCallId: string; sheet: ApprovalSheet }>;
 
-/** Asked once the conversation is read back, over what is opened by then. */
-type Question =
-  | Readonly<{ kind: "edit" }>
-  | Readonly<{ kind: "regenerate"; reply: FoundReply }>;
+/** Asked of the conversation as it is read then, once nothing else is opened. */
+type Question = Readonly<{ last: MessageView | undefined }> &
+  (
+    | Readonly<{ kind: "edit" }>
+    | Readonly<{ kind: "regenerate"; reply: FoundReply }>
+  );
 
 /**
  * P-15's conversation at `/bot/:id`. Mount it once per conversation: from
@@ -154,9 +157,13 @@ export function Conversation({
     lastOpened.toolCallId !== first?.toolCallId
       ? null
       : lastOpened;
-  const [question, setQuestion] = useState<Question | null>(null);
-  const asking = opened === null && overlays.sheet === null ? question : null;
-  // A question is answered about the conversation it was asked of.
+  const [lastAsked, setQuestion] = useState<Question | null>(null);
+  // A name that failed may have read it again: it is another conversation then.
+  const question = lastAsked?.last === last ? lastAsked : null;
+  const asking =
+    opened === null && overlays.sheet === null && overlays.step === null
+      ? question
+      : null;
   useEffect(() => {
     if (opened === null && question === null) session.takeReload(page);
   }, [opened, question, page, session]);
@@ -225,7 +232,7 @@ export function Conversation({
     setSaving(false);
     if (leavesWrites === null) return;
     if (leavesWrites) {
-      setQuestion({ kind: "edit" });
+      setQuestion({ kind: "edit", last });
     } else {
       void submit("edit");
     }
@@ -240,7 +247,7 @@ export function Conversation({
     const reply = await readBack("read", () => session.findReply(messageId));
     if (reply === null) return;
     if (reply.leavesWrites) {
-      setQuestion({ kind: "regenerate", reply });
+      setQuestion({ kind: "regenerate", reply, last });
     } else {
       regenerate(reply);
     }

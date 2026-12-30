@@ -147,7 +147,10 @@ export class ConversationSession {
   #state: SessionState;
   readonly #environment: SessionEnvironment;
   readonly #listeners = new Set<() => void>();
-  /** Aborted on leaving; everything in flight is thrown away then. */
+  /**
+   * Aborted on leaving. The bot does nothing more then; what was sent before is
+   * still taken in, for a screen that is entered again.
+   */
   #screen = new AbortController();
   #stop = new AbortController();
   /** Writes one at a time, each with the version the last one answered. */
@@ -184,10 +187,7 @@ export class ConversationSession {
   enter(): () => void {
     if (this.#screen.signal.aborted) this.#screen = new AbortController();
     const screen = this.#screen;
-    return () => {
-      screen.abort();
-      this.#update({ activity: { kind: "idle" } });
-    };
+    return () => screen.abort();
   }
 
   stop(): void {
@@ -203,7 +203,7 @@ export class ConversationSession {
     return this.#recordUserMessage(text, async (operation) => {
       const endedReply = await this.#openFirstReply();
       await this.#write(
-        operation.screen,
+        null,
         (observed) =>
           this.#environment.server.appendUserMessage({ ...observed, text }),
         ({ message, cancelledToolCallIds }) => ({
@@ -223,9 +223,9 @@ export class ConversationSession {
   }
 
   async edit(messageId: string, text: string): Promise<boolean> {
-    return this.#recordUserMessage(text, async (operation) => {
+    return this.#recordUserMessage(text, async () => {
       await this.#write(
-        operation.screen,
+        null,
         (observed) =>
           this.#environment.server.editUserMessage({
             ...observed,
@@ -280,13 +280,12 @@ export class ConversationSession {
     const operation = this.#begin();
     if (operation === null) return null;
     const start = () => startIn(this.#state.messages);
-    const { stop } = operation;
+    const { signal } = operation;
     const read = await this.#guard(operation, () =>
-      this.#loadBackUntil(() => stop.aborted || start() !== -1),
+      this.#loadBackUntil(() => signal.aborted || start() !== -1),
     );
-    if (operation.screen.aborted) return null;
     this.#update({ activity: { kind: "idle" } });
-    const known = read && !stop.aborted;
+    const known = read && !signal.aborted;
     if (known && start() !== -1) return this.#state.messages.slice(start());
     this.#settleReload();
     return known ? [] : null;
@@ -298,7 +297,7 @@ export class ConversationSession {
     this.#modelCalls = 0;
     await this.#run(operation, async () => {
       await this.#write(
-        operation.screen,
+        null,
         (observed) =>
           this.#environment.server.rewindConversation({
             ...observed,
@@ -325,7 +324,7 @@ export class ConversationSession {
     const operation = this.#begin();
     if (operation === null) return;
     await this.#run(operation, async () => {
-      const approved = await this.#settle(operation, toolCallId, (observed) =>
+      const approved = await this.#settle(null, toolCallId, (observed) =>
         this.#environment.server.approveToolCall({
           ...observed,
           toolCallId,
@@ -341,7 +340,7 @@ export class ConversationSession {
     const operation = this.#begin();
     if (operation === null) return;
     await this.#run(operation, async () => {
-      await this.#settle(operation, toolCallId, (observed) =>
+      await this.#settle(null, toolCallId, (observed) =>
         this.#environment.server.rejectToolCall({
           ...observed,
           toolCallId,
@@ -375,21 +374,19 @@ export class ConversationSession {
 
   /** Rejects when the name was not changed. Goes on beside whatever the bot does. */
   async rename(title: string): Promise<void> {
-    const { signal } = this.#screen;
-    await this.#nameConversation(signal, title, (observed) =>
+    await this.#nameConversation(null, title, (observed) =>
       this.#environment.server.renameConversation({ ...observed, title }),
     );
   }
 
   async loadOlder(): Promise<void> {
-    const { signal } = this.#screen;
     const before = this.#state.messages[0]?.seq;
     if (!this.#state.hasOlder || before === undefined) return;
     const page = await this.#environment.server.getConversation({
       conversationId: this.#state.conversation.conversationId,
       beforeSeq: before,
     });
-    if (signal.aborted || this.#state.messages[0]?.seq !== before) return;
+    if (this.#state.messages[0]?.seq !== before) return;
     this.#update({
       messages: [...page.messages, ...this.#state.messages],
       hasOlder: page.hasOlder,
@@ -463,16 +460,21 @@ export class ConversationSession {
     };
   }
 
-  /** Whether the step went through; its failure is shown and the conversation read again. */
+  /**
+   * Whether the step went through. Its failure is shown and the conversation
+   * read again, unless it only stopped because the screen was left.
+   */
   async #guard(
     { screen }: Operation,
     step: () => Promise<unknown>,
   ): Promise<boolean> {
     try {
       await step();
-      return !screen.aborted;
+      return true;
     } catch (error) {
-      if (!screen.aborted) await this.#recover(error, screen);
+      if (!screen.aborted || error !== screen.reason) {
+        await this.#recover(error);
+      }
       return false;
     }
   }
@@ -480,10 +482,8 @@ export class ConversationSession {
   async #run(operation: Operation, step: () => Promise<void>): Promise<void> {
     this.#update({ halt: null });
     const completed = await this.#guard(operation, step);
-    if (operation.screen.aborted) return;
     if (completed && operation.finishedReply)
       await this.#titleFirstReply(operation);
-    if (operation.screen.aborted) return;
     this.#update({ activity: { kind: "idle" } });
     this.#settleReload();
   }
@@ -496,7 +496,6 @@ export class ConversationSession {
     if (operation === null) return false;
     this.#update({ halt: null });
     const recorded = await this.#guard(operation, () => write(operation));
-    if (operation.screen.aborted) return false;
     if (!recorded) {
       this.#update({ activity: { kind: "idle" } });
       const last = this.#state.messages.at(-1);
@@ -510,22 +509,24 @@ export class ConversationSession {
     return true;
   }
 
-  #enqueue<T>(screen: AbortSignal, task: () => Promise<T>): Promise<T> {
-    const queued = this.#writes.then(() => {
-      screen.throwIfAborted();
-      return task();
-    });
+  #enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const queued = this.#writes.then(task);
     this.#writes = queued.catch(() => undefined);
     return queued;
   }
 
-  /** The answer is taken in before the next write starts. */
+  /**
+   * The answer is taken in before the next write starts. What the bot writes
+   * goes out only while its `screen` is open; what the user asked for, with
+   * `null`, goes out in any case.
+   */
   #write<T extends Readonly<{ conversation: ConversationHeaderView }>>(
-    screen: AbortSignal,
+    screen: AbortSignal | null,
     send: (observed: ObservedConversation) => Promise<T>,
     changesOf: (result: T) => Partial<SessionState>,
   ): Promise<T> {
-    return this.#enqueue(screen, async () => {
+    return this.#enqueue(async () => {
+      screen?.throwIfAborted();
       const { conversationId, version } = this.#state.conversation;
       const result = await send({ conversationId, expectedVersion: version });
       this.#update({
@@ -540,7 +541,7 @@ export class ConversationSession {
    * A write that failed may still have been recorded, so the conversation
    * is read again before anything else, as often as the user asks for it.
    */
-  async #recover(error: unknown, screen: AbortSignal): Promise<void> {
+  async #recover(error: unknown): Promise<void> {
     const code = codeOf(error);
     if (code === BotErrorCode.ConversationNotFound) {
       this.#update({ missing: true });
@@ -553,11 +554,10 @@ export class ConversationSession {
     });
     for (;;) {
       try {
-        const page = await this.#enqueue(screen, () => this.#readLatest());
+        const page = await this.#enqueue(() => this.#readLatest());
         this.#update({ ...contentOf(page), reloadFailed: false });
         return;
       } catch (reloadError) {
-        if (screen.aborted) return;
         if (codeOf(reloadError) === BotErrorCode.ConversationNotFound) {
           this.#update({ missing: true, reloadFailed: false });
           return;
@@ -622,7 +622,7 @@ export class ConversationSession {
               )
             : undefined;
         if (next === undefined) return;
-        await this.#settle(operation, next.toolCallId, (observed) =>
+        await this.#settle(operation.screen, next.toolCallId, (observed) =>
           this.#environment.server.approveToolCall({
             ...observed,
             toolCallId: next.toolCallId,
@@ -646,7 +646,7 @@ export class ConversationSession {
         ? last.toolCalls.find(({ state }) => state.status === "requested")
         : undefined;
     if (next === undefined) return;
-    await this.#settle(operation, next.toolCallId, (observed) =>
+    await this.#settle(operation.screen, next.toolCallId, (observed) =>
       this.#environment.server.executeToolCall({
         ...observed,
         toolCallId: next.toolCallId,
@@ -656,7 +656,7 @@ export class ConversationSession {
 
   /** Runs, approves or rejects one call and takes in what became of it. */
   async #settle(
-    operation: Operation,
+    screen: AbortSignal | null,
     toolCallId: string,
     send: (observed: ObservedConversation) => Promise<ToolCallResultView>,
   ): Promise<ToolCallView> {
@@ -671,13 +671,9 @@ export class ConversationSession {
         total: toolCalls.length,
       },
     });
-    const { toolCall } = await this.#write(
-      operation.screen,
-      send,
-      (result) => ({
-        messages: replaceToolCall(this.#state.messages, result.toolCall),
-      }),
-    );
+    const { toolCall } = await this.#write(screen, send, (result) => ({
+      messages: replaceToolCall(this.#state.messages, result.toolCall),
+    }));
     return toolCall;
   }
 
@@ -935,7 +931,7 @@ export class ConversationSession {
     screen: AbortSignal,
     firstReply: readonly MessageView[],
   ): void {
-    if (!this.#environment.settings().botEnabled) return;
+    if (screen.aborted || !this.#environment.settings().botEnabled) return;
     const last = lastBotMessage(firstReply);
     const choice = last === undefined ? null : recordedChoice(last);
     if (last === undefined || choice === null) return;
@@ -967,13 +963,14 @@ export class ConversationSession {
    * turn of the queue.
    */
   #nameConversation(
-    screen: AbortSignal,
+    screen: AbortSignal | null,
     title: string,
     send: (
       observed: ObservedConversation,
     ) => Promise<Readonly<{ conversation: ConversationHeaderView }>>,
   ): Promise<void> {
-    return this.#enqueue(screen, async () => {
+    return this.#enqueue(async () => {
+      screen?.throwIfAborted();
       const { conversationId, version } = this.#state.conversation;
       try {
         const { conversation } = await send({
@@ -983,7 +980,7 @@ export class ConversationSession {
         this.#update({ conversation });
       } catch (error) {
         const missing = await this.#rereadAfterNaming(error, title);
-        if (missing && !screen.aborted) this.#update({ missing: true });
+        if (missing) this.#update({ missing: true });
         throw error;
       }
     });
@@ -995,7 +992,7 @@ export class ConversationSession {
    */
   async #rereadAfterNaming(error: unknown, title: string): Promise<boolean> {
     if (codeOf(error) === BotErrorCode.ConversationNotFound) return true;
-    const { version } = this.#state.conversation;
+    const before = this.#state.conversation;
     let page: ConversationPageView;
     try {
       page = await this.#readLatest();
@@ -1003,10 +1000,12 @@ export class ConversationSession {
       return codeOf(reloadError) === BotErrorCode.ConversationNotFound;
     }
     const { conversation } = page;
-    if (conversation.version === version) return false;
+    if (conversation.version === before.version) return false;
+    // With the name it had, the one change since may be any.
     if (
-      conversation.version === version + 1 &&
-      conversation.title === title.trim()
+      conversation.version === before.version + 1 &&
+      conversation.title === title.trim() &&
+      conversation.title !== before.title
     ) {
       this.#update({ conversation });
     } else if (this.#state.activity.kind === "idle") {

@@ -998,30 +998,24 @@ describe("changing what was said", () => {
     expect(button("再試行").disabled).toBe(false);
   });
 
-  it.each([
-    [
-      "編集を保存しますか？",
-      "編集を保存して送信",
-      "会話の名前を変更",
-      "会話名",
-    ],
-    [
-      "返事を再生成しますか？",
-      "この返事を再生成",
-      "API キーを管理",
-      "API キー",
-    ],
-  ])(
-    "asks %s only after what was opened while it read back",
-    async (title, name, opened, label) => {
+  describe("a question found by reading back", () => {
+    const REGENERATE = "返事を再生成しますか？";
+    const nameIt = async (name: string) => {
+      await chooseFromMenu("会話の名前を変更");
+      fireEvent.change(await screen.findByRole("textbox", { name: "会話名" }), {
+        target: { value: name },
+      });
+      await inDialog("保存");
+    };
+    /** Only the last message is loaded, and what comes before it is held. */
+    const readBackLate = async (action: string) => {
       const server = hold(
         userMessage(1, "投稿して"),
         written,
         botMessage(3, "投稿しました"),
       );
       await open();
-      const editing = name === "編集を保存して送信";
-      if (editing) {
+      if (action === "編集を保存して送信") {
         press("このメッセージを編集");
         write("やっぱり");
       }
@@ -1029,30 +1023,85 @@ describe("changing what was said", () => {
       server.changeElsewhere(() => {});
       backend.fail("renameConversation", systemFailure());
       // The failed name shows the latest page alone.
-      await chooseFromMenu("会話の名前を変更");
-      fireEvent.change(await screen.findByRole("textbox", { name: "会話名" }), {
-        target: { value: "散歩" },
-      });
-      await inDialog("保存");
+      await nameIt("散歩");
       await waitFor(() =>
         expect(screen.queryAllByText("投稿して")).toEqual([]),
       );
       await inDialog("閉じる");
-
       const answer = backend.hold("getConversation");
-      press(name);
-      await chooseFromMenu(opened);
-      const field = await screen.findByLabelText<HTMLInputElement>(label);
-      fireEvent.change(field, { target: { value: "書きかけ" } });
-      answer();
-      await browserRead();
-      await browserRead();
-      expect(field.isConnected && field.value).toBe("書きかけ");
-      expect(screen.queryByText(title)).toBeNull();
+      press(action);
+      return {
+        server,
+        answer: async () => {
+          answer();
+          await browserRead();
+          await browserRead();
+        },
+      };
+    };
+
+    it.each([
+      [
+        "編集を保存しますか？",
+        "編集を保存して送信",
+        "会話の名前を変更",
+        "会話名",
+      ],
+      [REGENERATE, "この返事を再生成", "API キーを管理", "API キー"],
+    ])(
+      "asks %s only after what was opened by then",
+      async (title, action, opened, label) => {
+        const { answer } = await readBackLate(action);
+        await chooseFromMenu(opened);
+        const field = await screen.findByLabelText<HTMLInputElement>(label);
+        fireEvent.change(field, { target: { value: "書きかけ" } });
+        await answer();
+        expect(field.isConnected && field.value).toBe("書きかけ");
+        expect(screen.queryByText(title)).toBeNull();
+        await inDialog("閉じる");
+        expect(await screen.findByText(title)).toBeDefined();
+      },
+    );
+
+    it("asks only after the settings", async () => {
+      const { answer } = await readBackLate("この返事を再生成");
+      await chooseFromMenu("bot の設定");
+      await screen.findByRole("form", { name: "bot の設定" });
+      await answer();
+      expect(screen.queryByText(REGENERATE)).toBeNull();
+      press("戻る");
+      expect(await screen.findByText(REGENERATE)).toBeDefined();
+    });
+
+    it("is not asked of what another screen made of the conversation", async () => {
+      const { server, answer } = await readBackLate("この返事を再生成");
+      await chooseFromMenu("会話の名前を変更");
+      await answer();
+      server.changeElsewhere(() => {
+        server.messages.push(
+          userMessage(4, "別の画面の話"),
+          botMessage(5, "別の画面の返事"),
+        );
+      });
+      await inDialog("保存");
+      expect(await screen.findByText("別の画面の返事")).toBeDefined();
       await inDialog("閉じる");
-      expect(await screen.findByText(title)).toBeDefined();
-    },
-  );
+      await browserRead();
+      expect(screen.queryByText(REGENERATE)).toBeNull();
+      expect(server.messages).toHaveLength(5);
+      press("この返事を再生成");
+      expect(await screen.findByText("返事")).toBeDefined();
+      expect(server.messages).toHaveLength(5);
+    });
+
+    it("is still asked once the conversation has its new name", async () => {
+      const { answer } = await readBackLate("この返事を再生成");
+      await chooseFromMenu("会話の名前を変更");
+      await answer();
+      await inDialog("保存");
+      expect(await screen.findByText(REGENERATE)).toBeDefined();
+    });
+  });
 
   it("makes a reply again, asking first only when writes stay behind", async () => {
     await open(...TALK);
