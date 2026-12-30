@@ -5,6 +5,7 @@ import type {
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastRegion } from "@/components/__tests__/toastFrame";
@@ -888,6 +889,63 @@ describe("a fresh list from the server", () => {
       "4件中3件を削除しました。残り1件は削除できませんでした。再試行",
     );
     expect(screen.getByRole("link", { name: "7日間" })).toBeTruthy();
+  });
+
+  // Reloads can meet: one that began before the change may be the last to come.
+  describe("that was read before what was done here", () => {
+    const drawLoaded = async (initial: TrashListView) => {
+      const { element, arrive } = arriving(initial, (loaded) => (
+        <TrashBoard initial={loaded} />
+      ));
+      const { router } = await renderWithRouter(withShell(element), {
+        path: "/trash",
+      });
+      vi.spyOn(router, "invalidate").mockResolvedValue();
+      return arrive;
+    };
+
+    it("does not bring back what was erased or restored, nor count it", async () => {
+      mocks.hardDeleteTrashItemFn.mockResolvedValueOnce({ deleted: true });
+      mocks.restoreMemoFn.mockResolvedValueOnce({ memoId: "m1" });
+      const arrive = await drawLoaded(list(ALL));
+      press("春の展示 を完全に削除");
+      confirm(await dialogOf("完全に削除しますか？"), "完全に削除");
+      await waitFor(() => expect(rows()).toHaveLength(2));
+      press("三条の川辺で夕方の光を撮る。 を復元");
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      arrive(list(ALL));
+      expect(rows()).toHaveLength(1);
+      expect(rowOf(HOMELESS)).toBeTruthy();
+      press("空にする");
+      expect(await dialogOf("ゴミ箱の1件を完全に削除しますか？")).toBeTruthy();
+    });
+
+    it("keeps the trash empty once it was emptied", async () => {
+      mocks.emptyTrashFn.mockResolvedValueOnce({
+        deletedCount: 4,
+        failedCount: 0,
+      });
+      const arrive = await drawLoaded(list(ALL));
+      press("空にする");
+      confirm(
+        await dialogOf("ゴミ箱の4件を完全に削除しますか？"),
+        "完全に削除",
+      );
+      await screen.findByText("ゴミ箱は空です");
+      arrive(list(ALL));
+      expect(rows()).toHaveLength(0);
+      expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
+    });
+
+    it("lets in what was deleted again after it was restored here", async () => {
+      mocks.restoreMemoFn.mockResolvedValueOnce({ memoId: "m1" });
+      const arrive = await drawLoaded(list(ALL));
+      press("三条の川辺で夕方の光を撮る。 を復元");
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      arrive(list([{ ...MEMO, trashedAt: NOW }, TOPIC, IN_SET, HOMELESS]));
+      expect(rows()).toHaveLength(4);
+      expect(rowOf(MEMO)).toBeTruthy();
+    });
   });
 });
 

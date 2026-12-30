@@ -112,7 +112,14 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   const listMore = useServerFn(listTrashFn);
 
   const [extra, setExtra] = useState<readonly TrashItemView[]>([]);
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  // Row key → when the deletion that was undone or made final here had been
+  // made. A list read before that still has the row, and can come after one read
+  // later has failed; only a row deleted again since is let back in.
+  const [removed, setRemoved] = useState<ReadonlyMap<string, number>>(
+    new Map(),
+  );
+  const isThere = (item: TrashItemView) =>
+    item.trashedAt.getTime() > (removed.get(keyOf(item)) ?? -1);
   const [page, setPage] = useState(initial.page);
   const [totalCount, setTotalCount] = useState(initial.totalCount);
   // `router.invalidate()` hands in a fresh page: the local view re-bases on it.
@@ -120,9 +127,11 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   if (seed !== initial) {
     setSeed(initial);
     setExtra([]);
-    setRemoved(new Set());
     setPage(initial.page);
-    setTotalCount(initial.totalCount);
+    setTotalCount(
+      initial.totalCount -
+        initial.items.filter((item) => !isThere(item)).length,
+    );
   }
   // Row key → what is in flight on it, and what failed on it.
   const [busy, setBusy] = useState<ReadonlyMap<string, RowAction>>(new Map());
@@ -140,7 +149,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
     ...new Map(
       [...initial.items, ...extra].map((item) => [keyOf(item), item] as const),
     ).values(),
-  ].filter((item) => !removed.has(keyOf(item)));
+  ].filter(isThere);
 
   // The control that was pressed goes away with its row; the focus it leaves
   // behind goes to the list rather than to the top of the page.
@@ -160,9 +169,23 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   /** For the retries above the list, which leave with what they stood in. */
   const focusList = () => section.current?.focus({ preventScroll: true });
 
-  const drop = (keys: readonly string[]) => {
+  const remember = (keys: Iterable<string>, trashedAt: Date) => {
+    const known = new Map(items.map((row) => [keyOf(row), row.trashedAt]));
+    setRemoved(
+      (current) =>
+        new Map([
+          ...current,
+          ...[...keys].map(
+            (key) => [key, (known.get(key) ?? trashedAt).getTime()] as const,
+          ),
+        ]),
+    );
+  };
+
+  /** Takes out what left with `item`, which may have more than is listed. */
+  const drop = (item: TrashItemView, keys: readonly string[]) => {
     const gone = new Set(keys);
-    setRemoved((current) => new Set([...current, ...gone]));
+    remember(gone, item.trashedAt);
     setTotalCount((n) => Math.max(0, n - gone.size));
     // The counts it told are no longer the list's.
     setNotice(null);
@@ -170,7 +193,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
 
   // The answer is the same for a restored item and an erased one.
   const vanished = (item: TrashItemView) => {
-    drop([keyOf(item)]);
+    drop(item, [keyOf(item)]);
     setNotice({
       message: "項目は別の画面で復元されたか、完全に削除されました。",
       retry: () => {
@@ -198,7 +221,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
     try {
       const gone = await run();
       if (gone.length === 0) return;
-      drop(gone);
+      drop(item, gone);
       toast(success);
       void settle();
     } catch (error) {
@@ -301,7 +324,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
       const gone = await requestDocument(item, { destination });
       if (gone.length === 0) return;
       setDialog(null);
-      drop(gone);
+      drop(item, gone);
       toast("復元しました");
       void settle();
     } catch (error) {
@@ -339,7 +362,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
       );
       setTotalCount(failedCount);
       if (failedCount === 0) {
-        setRemoved(new Set(items.map(keyOf)));
+        for (const item of items) remember([keyOf(item)], item.trashedAt);
         toast("ゴミ箱を空にしました");
       } else {
         if (deletedCount > 0) toast(`${deletedCount}件を完全に削除しました`);

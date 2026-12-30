@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import {
@@ -221,6 +222,24 @@ describe("CredentialList on P-13", () => {
     await act(() => reload);
     expect(rows()).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Google と連携" })).toBeTruthy();
+  });
+
+  it("keeps the row out when a list read before the unlinking comes last", async () => {
+    mocks.unlinkSsoCredentialFn.mockResolvedValue({ credentialId: "c-google" });
+    const { element, arrive } = arriving([EMAIL, GOOGLE], (credentials) => (
+      <CredentialList
+        credentials={credentials}
+        email="user@example.com"
+        settings={P13}
+      />
+    ));
+    await renderWithRouter(withToasts(element), {
+      path: "/settings/login-methods",
+    });
+    await confirmUnlink();
+    await waitFor(() => expect(toastsShown()).toEqual(["連携を解除しました"]));
+    arrive([EMAIL, GOOGLE]);
+    expect(rows()).toHaveLength(1);
   });
 
   it("puts the row back with a failure to try again between the password entry and the link", async () => {

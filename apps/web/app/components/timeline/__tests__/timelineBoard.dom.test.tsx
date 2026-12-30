@@ -1131,6 +1131,22 @@ describe("TimelineBoard: delete is owned by the board", () => {
     );
   });
 
+  it("keeps it gone when a window read before the delete comes last", async () => {
+    mocks.softDeleteMemoFn.mockResolvedValue({ deleted: true });
+    const window = () => page([memo("m1", "goes", JAN_1_LATE)]);
+    const { router, swap } = await renderSwappable(window());
+    vi.spyOn(router, "invalidate").mockResolvedValue();
+    const dialog = await openDeleteDialog();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "ゴミ箱に移動" }),
+    );
+    await waitFor(() =>
+      expect(toastRegion().textContent).toBe("メモをゴミ箱に移動しました"),
+    );
+    swap(window());
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+  });
+
   it("brings the memo back with the failure under it and a retry", async () => {
     mocks.softDeleteMemoFn.mockRejectedValueOnce(
       new AppServerError({

@@ -1,6 +1,7 @@
 import type { AiClientConnectionView } from "@repo/core/application/identity/view";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import { AiConnectionsList } from "@/components/settings/AiConnectionsList";
@@ -63,6 +64,17 @@ const drawList = (list: readonly AiClientConnectionView[] = connections) =>
     </TodayProvider>,
     { path: "/settings/ai-clients" },
   );
+
+const drawArriving = async () => {
+  const { element, arrive } = arriving(connections, (list) => (
+    <AiConnectionsList connections={list} mcpUrl={MCP_URL} />
+  ));
+  await renderWithRouter(
+    <TodayProvider today="2026-09-10">{withToasts(element)}</TodayProvider>,
+    { path: "/settings/ai-clients" },
+  );
+  return arrive;
+};
 
 const rows = () =>
   within(screen.getByRole("list", { name: "AI クライアント" })).getAllByRole(
@@ -166,6 +178,18 @@ describe("AiConnectionsList", () => {
     expect(
       await screen.findByText("接続中のAIアプリはありません"),
     ).toBeTruthy();
+  });
+
+  it("the row stays gone when a list read before the revocation comes last", async () => {
+    mocks.revokeAiClientConnectionFn.mockResolvedValue({
+      connectionId: "conn-1",
+    });
+    const arrive = await drawArriving();
+    await revoke("Claude");
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    arrive([...connections]);
+    expect(rows()).toHaveLength(1);
+    expect(row(0).textContent).toContain("Cursor");
   });
 
   it("a failure stays under its own row, and 「再試行」 runs it again", async () => {

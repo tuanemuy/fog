@@ -1,6 +1,7 @@
 import type { AiClientConnectionView } from "@repo/core/application/identity/view";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import { AiConnectionsPanel } from "@/components/settings/AiConnectionsPanel";
@@ -129,6 +130,24 @@ describe("AiConnectionsPanel", () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).toBeNull();
     expect(await screen.findByText("有効な接続はありません。")).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("leaves nothing on the screen either when a list read before it comes last", async () => {
+    mocks.revokeAllAiClientConnectionsFn.mockResolvedValue({
+      revokedCount: 1,
+      failedCount: 0,
+    });
+    const { element, arrive } = arriving([connection("conn-1")], (list) => (
+      <AiConnectionsPanel connections={list} />
+    ));
+    await renderWithRouter(
+      <TodayProvider today="2026-06-20">{withToasts(element)}</TodayProvider>,
+      { path: "/password-reset/done" },
+    );
+    await revokeAll();
+    await screen.findByText("有効な接続はありません。");
+    arrive([connection("conn-1")]);
     expect(screen.queryByRole("list")).toBeNull();
   });
 
