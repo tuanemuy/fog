@@ -12,7 +12,7 @@ const isKnownRead = (tool: string) =>
   );
 
 /** Whether the bot wrote to fog with this call. */
-export const isCompletedWrite = ({ tool, state }: ToolCallView) =>
+const isCompletedWrite = ({ tool, state }: ToolCallView) =>
   state.status === "completed" && !isKnownRead(tool);
 
 /** Whether something the bot wrote to fog would stay behind without its message. */

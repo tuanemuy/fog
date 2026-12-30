@@ -8,17 +8,19 @@ import { RouteError } from "@/components/ui/RouteError";
 import { botRouteOptions } from "@/presentation/botRoute";
 import { extractSerializedError } from "@/presentation/errorResponse";
 import { routeHead } from "@/presentation/head";
+import { begun } from "@/presentation/madeHere";
 
 /** P-15, one conversation. */
 export const Route = createFileRoute("/_app/bot_/$conversationId")({
   staticData: { header: { kind: "screen" }, rail: true },
   ...botRouteOptions,
   loader: async ({ params: { conversationId } }) => {
+    const at = Date.now();
     const [bot, page] = await Promise.all([
       loadBotFn(),
       loadConversation(conversationId),
     ]);
-    return { bot, page };
+    return { bot: begun(bot, at), page };
   },
   head: ({ match, params }) =>
     routeHead(match, {

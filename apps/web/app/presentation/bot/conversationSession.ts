@@ -146,6 +146,8 @@ export class ConversationSession {
   /** Writes one at a time, each with the version the last one answered. */
   #writes: Promise<unknown> = Promise.resolve();
   #retryReload: (() => void) | null = null;
+  /** What the route loaded last, and whether it is still to be taken. */
+  #reload: Readonly<{ page: ConversationPageView; waits: boolean }>;
   #modelCalls = 0;
   readonly #limits = new Map<string, number>();
   /** By model, the estimate of the material its summary failed on as too long. */
@@ -153,6 +155,7 @@ export class ConversationSession {
 
   constructor(page: ConversationPageView, environment: SessionEnvironment) {
     this.#environment = environment;
+    this.#reload = { page, waits: false };
     this.#state = {
       ...contentOf(page),
       activity: { kind: "idle" },
@@ -254,12 +257,15 @@ export class ConversationSession {
     this.#update({ activity: { kind: "idle" } });
     const from = this.#state.messages.slice(startOfReply());
     const first = from[0];
-    return !read || first?.role !== "assistant"
-      ? null
-      : {
-          firstMessageId: first.messageId,
-          leavesWrites: holdsCompletedWrite(from),
-        };
+    if (!read || first?.role !== "assistant") {
+      this.#settleReload();
+      return null;
+    }
+    // A reload waits on: the reply is made again over what was asked about.
+    return {
+      firstMessageId: first.messageId,
+      leavesWrites: holdsCompletedWrite(from),
+    };
   }
 
   async regenerate(firstMessageId: string): Promise<void> {
@@ -370,6 +376,34 @@ export class ConversationSession {
     this.#retryReload?.();
   }
 
+  /**
+   * The route has loaded the conversation again. While something runs, that
+   * waits for its end: the loop finds at its next write what another screen
+   * changed.
+   */
+  takeReload(page: ConversationPageView): void {
+    if (page !== this.#reload.page) this.#reload = { page, waits: true };
+    if (this.#state.activity.kind === "idle") this.#settleReload();
+  }
+
+  #settleReload(): void {
+    const { page, waits } = this.#reload;
+    if (!waits) return;
+    this.#reload = { page, waits: false };
+    const { conversation, messages, reloadFailed } = this.#state;
+    if (reloadFailed) {
+      this.retryReload();
+    } else if (page.conversation.version > conversation.version) {
+      this.#update({ ...contentOf(page), halt: null });
+    } else if (page.conversation.version === conversation.version) {
+      // The memo of a message changes without the conversation.
+      const loaded = new Map(page.messages.map((one) => [one.messageId, one]));
+      this.#update({
+        messages: messages.map((one) => loaded.get(one.messageId) ?? one),
+      });
+    }
+  }
+
   #update(change: Partial<SessionState>): void {
     this.#state = { ...this.#state, ...change };
     for (const listener of this.#listeners) listener();
@@ -427,6 +461,7 @@ export class ConversationSession {
       await this.#titleFirstReply(operation);
     if (operation.screen.aborted) return;
     this.#update({ activity: { kind: "idle" } });
+    this.#settleReload();
   }
 
   async #recordUserMessage(
@@ -441,6 +476,7 @@ export class ConversationSession {
     if (!recorded) {
       this.#update({ activity: { kind: "idle" } });
       const last = this.#state.messages.at(-1);
+      this.#settleReload();
       return (
         !this.#state.missing && last?.role === "user" && last.text === text
       );

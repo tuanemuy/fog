@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
@@ -34,37 +34,42 @@ export type Attachment =
  * sending, and what was written stays until it is.
  */
 export function NewConversation({
-  loaded: { userId, status, conversations },
+  loaded,
   attached,
 }: Readonly<{ loaded: LoadedBot; attached: Attachment }>) {
+  const { conversations } = loaded;
   const router = useRouter();
   const server = useConversationStartServer();
-  const bot = useBot({ userId, loaded: status, messages: [] });
+  const bot = useBot({ loaded, messages: [] });
   const overlays = useBotOverlays(bot, { leaveLabel: "新しい会話に戻る" });
-  const [attachment, setAttachment] = useState(attached);
+  /** What sending or the user made of the attachment since. */
+  const [replaced, setReplaced] = useState<Attachment | null>(null);
+  const attachment = replaced ?? attached;
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** What went out without its being known whether a conversation was made. */
-  const [unsettled, setUnsettled] = useState<string | null>(null);
+  /**
+   * What went out without its being known whether a conversation was made, with
+   * the conversations there were before: by now the made one may be among the
+   * loaded.
+   */
+  const unsettled = useRef(new Map<string, readonly string[]>());
   const { choice } = bot;
 
   const send = async () => {
     if (!choice) return;
     setSending(true);
     setError(null);
+    const before = unsettled.current.get(text);
+    const knownIds =
+      before ?? conversations.items.map(({ conversationId }) => conversationId);
     const start = await startConversation(
       server,
       {
         text,
         attachedMemoId: attachment.kind === "memo" ? attachment.memo.id : null,
       },
-      {
-        knownIds: conversations.items.map(
-          ({ conversationId }) => conversationId,
-        ),
-        unsettled: unsettled === text,
-      },
+      { knownIds, unsettled: before !== undefined },
     );
     switch (start.kind) {
       case "started":
@@ -73,12 +78,12 @@ export function NewConversation({
       case "found":
         break;
       case "memoMissing":
-        setAttachment({ kind: "missing" });
+        setReplaced({ kind: "missing" });
         setSending(false);
         return;
       case "failed":
       case "unsettled":
-        setUnsettled(start.kind === "unsettled" ? text : null);
+        if (start.kind === "unsettled") unsettled.current.set(text, knownIds);
         setError(
           displayFailure(
             start.error,
@@ -124,7 +129,7 @@ export function NewConversation({
                   <>
                     <Button
                       variant="primary-sm"
-                      onClick={() => setAttachment({ kind: "none" })}
+                      onClick={() => setReplaced({ kind: "none" })}
                     >
                       添付なしで始める
                     </Button>

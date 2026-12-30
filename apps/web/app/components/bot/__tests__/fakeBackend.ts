@@ -84,6 +84,7 @@ class Backend {
   botEnabled = true;
   conversations: ConversationListItemView[] = [];
   nextPage: ConversationListItemView[] = [];
+  nextCursor: string | null = null;
   sent: Call[] = [];
   readonly #failures = new Map<string, unknown[]>();
   readonly #gates = new Map<string, Promise<void>>();
@@ -101,6 +102,7 @@ class Backend {
     this.botEnabled = true;
     this.conversations = [];
     this.nextPage = [];
+    this.nextCursor = null;
     this.sent = [];
     this.#failures.clear();
     this.#gates.clear();
@@ -153,7 +155,10 @@ class Backend {
     return {
       userId: USER,
       status: this.status,
-      conversations: { items: this.conversations, nextCursor: null },
+      conversations: {
+        items: this.conversations,
+        nextCursor: this.nextCursor,
+      },
     } as LoadedBot;
   }
 

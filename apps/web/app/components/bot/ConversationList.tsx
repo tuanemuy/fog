@@ -44,11 +44,10 @@ function byDay(items: readonly ConversationListItemView[]) {
 }
 
 /** P-15's list at `/bot`: every conversation, the last changed first. */
-export function ConversationList({
-  loaded: { userId, status, conversations },
-}: Readonly<{ loaded: LoadedBot }>) {
+export function ConversationList({ loaded }: Readonly<{ loaded: LoadedBot }>) {
+  const { conversations } = loaded;
   const router = useRouter();
-  const bot = useBot({ userId, loaded: status, messages: [] });
+  const bot = useBot({ loaded, messages: [] });
   const empty = conversations.items.length === 0;
   const overlays = useBotOverlays(bot, {
     leaveLabel: "会話一覧へ",
@@ -147,18 +146,38 @@ export function ConversationList({
   );
 }
 
+/** The list as read from its first page on. */
+type ReadList = Readonly<{
+  initial: ConversationListView;
+  items: readonly ConversationListItemView[];
+  cursor: string | null;
+  more: "idle" | "loading" | "failed";
+}>;
+
+const startOf = (initial: ConversationListView): ReadList => ({
+  initial,
+  items: initial.items,
+  cursor: initial.nextCursor,
+  more: "idle",
+});
+
 function Conversations({
   initial,
 }: Readonly<{ initial: ConversationListView }>) {
   const today = useToday();
   const listConversations = useServerFn(listConversationsFn);
-  const [items, setItems] = useState(initial.items);
-  const [cursor, setCursor] = useState(initial.nextCursor);
-  const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
+  const [read, setRead] = useState(() => startOf(initial));
+  // A reload hands in a fresh first page, and the list begins anew on it.
+  const { items, cursor, more } =
+    read.initial === initial ? read : startOf(initial);
   const lastDay = useRef<HTMLUListElement>(null);
 
   const loadMore = async (after: string) => {
-    setMore("loading");
+    const settle = (change: Partial<ReadList>) =>
+      setRead((current) =>
+        current.initial === initial ? { ...current, ...change } : current,
+      );
+    setRead({ initial, items, cursor, more: "loading" });
     try {
       const page = readServerFnResult(
         await listConversations({ data: { cursor: after } }),
@@ -166,17 +185,17 @@ function Conversations({
         "listConversationsFn",
       );
       // One that was continued elsewhere since has moved up, and may come twice.
-      setItems((current) => {
-        const known = new Set(current.map((item) => item.conversationId));
-        return [
-          ...current,
+      const known = new Set(items.map((item) => item.conversationId));
+      settle({
+        items: [
+          ...items,
           ...page.items.filter((item) => !known.has(item.conversationId)),
-        ];
+        ],
+        cursor: page.nextCursor,
+        more: "idle",
       });
-      setCursor(page.nextCursor);
-      setMore("idle");
     } catch {
-      setMore("failed");
+      settle({ more: "failed" });
     }
   };
 

@@ -66,19 +66,20 @@ type Asking =
 
 /**
  * P-15's conversation at `/bot/:id`. Mount it once per conversation: from
- * then on the session holds what is shown, whatever the route loads again.
+ * then on the session holds what is shown, and takes what the route loads again.
  */
 export function Conversation({
-  loaded: { userId, status, conversations },
+  loaded,
   page,
 }: Readonly<{ loaded: LoadedBot; page: ConversationPageView }>) {
+  const { userId, conversations } = loaded;
   const { conversationId } = page.conversation;
   const router = useRouter();
   const toast = useToast();
   const server = useConversationServer();
   const deleteConversation = useServerFn(deleteConversationFn);
 
-  const bot = useBot({ userId, loaded: status, messages: page.messages });
+  const bot = useBot({ loaded, messages: page.messages });
   const overlays = useBotOverlays(bot, { leaveLabel: "会話に戻る" });
   const latestBot = useRef(bot);
   useLayoutEffect(() => {
@@ -131,6 +132,10 @@ export function Conversation({
   /** The text written was not recorded, and is still in the composer. */
   const [unsaved, setUnsaved] = useState(false);
   const [asking, setAsking] = useState<Asking | null>(null);
+  // A question is answered about the conversation it was asked of.
+  useEffect(() => {
+    if (asking === null) session.takeReload(page);
+  }, [asking, page, session]);
   const [older, setOlder] = useState<"idle" | "loading" | "failed">("idle");
   const composer = useRef<HTMLTextAreaElement>(null);
   const region = useFocusKept<HTMLDivElement>(!idle);

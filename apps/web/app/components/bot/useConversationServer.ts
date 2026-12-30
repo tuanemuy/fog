@@ -1,6 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo } from "react";
-import { isCompletedWrite } from "@/presentation/bot/conversationMessages";
 import type { ConversationServer } from "@/presentation/bot/conversationServer";
 import type { ConversationStartServer } from "@/presentation/bot/conversationStart";
 import { readServerFnResult } from "@/presentation/serverFnResult";
@@ -32,6 +31,7 @@ import {
 
 /** The agent loop's port over the server functions. */
 export function useConversationServer(): ConversationServer {
+  // A read shows elsewhere too: the settings say when the bot was last used.
   const changeElsewhere = useChangeElsewhere();
   const getConversation = useServerFn(getConversationFn);
   const appendUserMessage = useServerFn(appendUserMessageFn);
@@ -74,24 +74,20 @@ export function useConversationServer(): ConversationServer {
           "appendAssistantMessageFn",
         ),
       executeToolCall: (data) =>
-        changeElsewhere(
-          async () =>
-            readServerFnResult(
-              await executeToolCall({ data }),
-              isToolCallResult,
-              "executeToolCallFn",
-            ),
-          ({ toolCall }) => isCompletedWrite(toolCall),
+        changeElsewhere(async () =>
+          readServerFnResult(
+            await executeToolCall({ data }),
+            isToolCallResult,
+            "executeToolCallFn",
+          ),
         ),
       approveToolCall: (data) =>
-        changeElsewhere(
-          async () =>
-            readServerFnResult(
-              await approveToolCall({ data }),
-              isToolCallResult,
-              "approveToolCallFn",
-            ),
-          ({ toolCall }) => isCompletedWrite(toolCall),
+        changeElsewhere(async () =>
+          readServerFnResult(
+            await approveToolCall({ data }),
+            isToolCallResult,
+            "approveToolCallFn",
+          ),
         ),
       rejectToolCall: async (data) =>
         readServerFnResult(

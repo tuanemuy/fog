@@ -1340,3 +1340,185 @@ describe("renaming", () => {
     expect(screen.state().missing).toBe(true);
   });
 });
+
+describe("the conversation as the route loads it again", () => {
+  const addElsewhere = (server: FakeConversationServer) =>
+    server.changeElsewhere(() => {
+      server.messages.push(
+        userMessage(3, "別の画面から"),
+        botMessage(4, "別の画面の返事"),
+      );
+    });
+
+  it("shows what another screen added, in the place of why the bot stopped", async () => {
+    const { server, providers, open } = setUp([userMessage(1, "質問")]);
+    providers.replies = [fails("network")];
+    const screen = open();
+    await screen.session.resume();
+    expect(screen.state().halt).not.toBeNull();
+    server.changeElsewhere(() => {
+      server.messages.push(botMessage(2, "別の画面の返事"));
+    });
+    screen.session.takeReload(server.page());
+    expect(screen.state().messages.at(-1)?.text).toBe("別の画面の返事");
+    expect(screen.state().halt).toBeNull();
+    expect(await screen.session.send("次")).toBe(true);
+  });
+
+  it("does not bring back what was there before a write made here", async () => {
+    const { server, open } = setUp([
+      userMessage(1, "書いて"),
+      botMessage(2, "", [{ tool: "search", state: AWAITING }]),
+    ]);
+    const screen = open();
+    const before = server.page();
+    await screen.session.reject("t2-0", null);
+    await screen.idle();
+    const { messages } = screen.state();
+    screen.session.takeReload(before);
+    expect(screen.state().messages).toEqual(messages);
+  });
+
+  it("is taken once", async () => {
+    const memo = (body: string) =>
+      userMessage(1, "質問", {
+        memoId: "m1",
+        memo: { body, postedAt: new Date(0) },
+      });
+    const { server, open } = setUp([memo("前の本文"), botMessage(2, "返事")]);
+    const screen = open();
+    const page = server.page();
+    screen.session.takeReload(page);
+    server.messages[0] = memo("直した本文");
+    server.fail("appendUserMessage", { error: systemFailure() });
+    server.fail("getConversation", { error: systemFailure() });
+    const sending = screen.session.send("次");
+    await screen.until(() => screen.state().reloadFailed);
+    screen.session.takeReload(page);
+    await settle();
+    expect(screen.state().reloadFailed).toBe(true);
+    screen.session.retryReload();
+    expect(await sending).toBe(false);
+    screen.session.takeReload(page);
+    expect(screen.state().messages).toEqual(server.messages);
+  });
+
+  it("keeps the older pages when only a memo changed, and shows the memo", async () => {
+    const { server, open } = setUp([
+      userMessage(1, "質問"),
+      botMessage(2, "返事"),
+      userMessage(3, "次", {
+        memoId: "m1",
+        memo: { body: "前の本文", postedAt: new Date(0) },
+      }),
+      botMessage(4, "次の返事"),
+    ]);
+    server.pageSize = 2;
+    const screen = open();
+    await screen.session.loadOlder();
+    server.messages[2] = userMessage(3, "次", {
+      memoId: "m1",
+      memo: { body: "直した本文", postedAt: new Date(0) },
+    });
+    screen.session.takeReload(server.page());
+    expect(screen.state().messages).toEqual(server.messages);
+  });
+
+  it("waits for the end of what the bot does", async () => {
+    const { server, providers, open } = setUp([userMessage(1, "質問")]);
+    providers.replies = [{ open: [] }];
+    const screen = open();
+    const run = screen.session.resume();
+    await screen.until(() => providers.replyTurns.length === 1);
+    server.changeElsewhere(() => {
+      server.title = "別の画面の名前";
+    });
+    screen.session.takeReload(server.page());
+    expect(screen.state().conversation.title).toBe("名前のある会話");
+    screen.settings.model = null;
+    server.fail("appendAssistantMessage", { error: systemFailure() });
+    server.fail("getConversation", { error: systemFailure() });
+    screen.session.stop();
+    await screen.until(() => screen.state().reloadFailed);
+    screen.session.retryReload();
+    await run;
+    expect(screen.state().conversation.title).toBe("別の画面の名前");
+  });
+
+  it("is shown once the bot has stopped without a write", async () => {
+    const { server, providers, open } = setUp([userMessage(1, "質問")]);
+    const { client } = providers;
+    providers.client = (provider) => ({
+      ...client.call(providers, provider),
+      async *streamTurn(params) {
+        addTitleElsewhere();
+        screen.session.takeReload(server.page());
+        yield* client.call(providers, provider).streamTurn(params);
+      },
+    });
+    const addTitleElsewhere = () =>
+      server.changeElsewhere(() => {
+        server.title = "別の画面の名前";
+      });
+    providers.replies = [fails("network")];
+    const screen = open();
+    await screen.session.resume();
+    expect(screen.state().conversation.title).toBe("別の画面の名前");
+  });
+
+  it("does not let a reply be made again over what came in since it was asked", async () => {
+    const { server, open } = setUp(answered);
+    server.pageSize = 1;
+    const screen = open();
+    const answer = server.hold("getConversation");
+    const reading = screen.session.findReply("m2");
+    addElsewhere(server);
+    screen.session.takeReload(server.page());
+    answer();
+    const reply = await reading;
+    await screen.session.regenerate(reply?.firstMessageId ?? "");
+    expect(server.messages).toHaveLength(4);
+    expect(screen.state().halt).toMatchObject({ kind: "requestFailed" });
+    expect(screen.state().messages.at(-1)?.text).toBe("別の画面の返事");
+  });
+
+  it("is shown when the reply to be made again is not there", async () => {
+    const { server, open } = setUp(answered);
+    server.pageSize = 1;
+    const screen = open();
+    const answer = server.hold("getConversation");
+    const reading = screen.session.findReply("m9");
+    addElsewhere(server);
+    screen.session.takeReload(server.page());
+    answer();
+    expect(await reading).toBeNull();
+    expect(screen.state().messages.at(-1)?.text).toBe("別の画面の返事");
+  });
+
+  it("is shown after a message that was not taken", async () => {
+    const { server, open } = setUp(answered);
+    const screen = open();
+    const answer = server.hold("appendUserMessage");
+    server.fail("appendUserMessage", { error: systemFailure() });
+    const sending = screen.session.send("次");
+    const before = server.page();
+    addElsewhere(server);
+    screen.session.takeReload(server.page());
+    server.getConversation = async () => before;
+    answer();
+    expect(await sending).toBe(false);
+    expect(screen.state().messages.at(-1)?.text).toBe("別の画面の返事");
+  });
+
+  it("reads again by itself where the last reading had failed", async () => {
+    const { server, open } = setUp(answered);
+    const screen = open();
+    server.fail("appendUserMessage", { error: systemFailure() });
+    server.fail("getConversation", { error: systemFailure() });
+    const sending = screen.session.send("次");
+    await screen.until(() => screen.state().reloadFailed);
+    screen.session.takeReload(server.page());
+    expect(await sending).toBe(false);
+    expect(screen.state().reloadFailed).toBe(false);
+  });
+});

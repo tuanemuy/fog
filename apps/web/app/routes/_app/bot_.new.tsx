@@ -8,6 +8,7 @@ import {
 } from "@/components/bot/NewConversation";
 import { botRouteOptions } from "@/presentation/botRoute";
 import { routeHead } from "@/presentation/head";
+import { begun } from "@/presentation/madeHere";
 
 const searchSchema = z.object({
   // Anything else in its place is no memo at all.
@@ -23,11 +24,12 @@ export const Route = createFileRoute("/_app/bot_/new")({
   validateSearch: (search) => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ memo: search.memo }),
   loader: async ({ deps }) => {
+    const at = Date.now();
     const [bot, attached] = await Promise.all([
       loadBotFn(),
       loadAttachment(deps.memo),
     ]);
-    return { bot, attached };
+    return { bot: begun(bot, at), attached };
   },
   head: ({ match }) =>
     routeHead(match, { title: `${TITLE} — fog`, path: "/bot/new" }),
