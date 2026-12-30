@@ -4,6 +4,7 @@ import { IdentityErrorCode } from "../errorCode";
 import {
   Actor,
   AiClientConnectionId,
+  AiOperation,
   CLIENT_NAME_MAX_CODE_POINTS,
   ClientName,
   CredentialId,
@@ -233,6 +234,7 @@ describe("TokenScope.allows", () => {
   const EVERY_PERMISSION: readonly HumanPermission[] = [
     "read",
     "write",
+    "delete",
     "hardDelete",
     "trash",
     "history",
@@ -243,13 +245,49 @@ describe("TokenScope.allows", () => {
   });
 
   it.each(EVERY_PERMISSION)(
-    "grants %s to an AI token only when it is read or write",
+    "grants %s to an AI token only when it is a kind of the catalog",
     (permission) => {
       expect(TokenScope.allows(TokenScope.ai(), permission)).toBe(
-        permission === "read" || permission === "write",
+        ["read", "write", "delete"].includes(permission),
       );
     },
   );
+});
+
+describe("AiOperation", () => {
+  it("is the eleven names and nothing about hard deletion, the trash or the history", () => {
+    expect(AiOperation.names).toEqual([
+      "search",
+      "get",
+      "list_topics",
+      "recent_memos",
+      "post_memo",
+      "update_memo",
+      "create_topic",
+      "update_topic",
+      "create_document",
+      "edit_document",
+      "delete",
+    ]);
+  });
+
+  it("creates a catalogued name and refuses any other, an inherited property name included", () => {
+    expect(AiOperation.create("post_memo")).toBe("post_memo");
+    for (const name of ["", "hard_delete", "toString", "Search"]) {
+      expect(businessCodeOf(() => AiOperation.create(name))).toBe(
+        IdentityErrorCode.UnknownAiOperation,
+      );
+    }
+  });
+
+  it("narrows to the asked kinds, or null", () => {
+    expect(AiOperation.kindOf("delete")).toBe("delete");
+    expect(AiOperation.narrow("delete", ["write", "delete"])).toBe("delete");
+    expect(AiOperation.narrow("edit_document", ["write", "delete"])).toBe(
+      "edit_document",
+    );
+    expect(AiOperation.narrow("get", ["write", "delete"])).toBeNull();
+  });
 });
 
 describe("Actor", () => {

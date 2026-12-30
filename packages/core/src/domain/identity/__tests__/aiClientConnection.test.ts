@@ -31,6 +31,32 @@ describe("AiClientConnection", () => {
     });
   });
 
+  it("a bot connection is born the same way, under its one fixed name", () => {
+    const bot = AiClientConnection.createBot(
+      { id: "c-1", userId: UserId.create("u-1"), createdAtResetVersion: 3 },
+      NOW,
+    );
+    expect(bot).toEqual({
+      id: "c-1",
+      userId: "u-1",
+      kind: "bot",
+      clientName: "fog bot",
+      status: "active",
+      connectedAt: NOW,
+      lastUsedAt: null,
+      createdAtResetVersion: 3,
+      version: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    expect(create().kind).toBe("oauth");
+    expect(AiClientConnection.revoke(bot, LATER)).toMatchObject({
+      kind: "bot",
+      clientName: "fog bot",
+      status: "revoked",
+    });
+  });
+
   it("refuses a blank or over-long client name", () => {
     for (const name of ["", "   ", "x".repeat(101)]) {
       let caught: unknown = null;
@@ -68,6 +94,7 @@ describe("AiClientConnection", () => {
     const ai = TokenScope.ai();
     expect(TokenScope.allows(ai, "read")).toBe(true);
     expect(TokenScope.allows(ai, "write")).toBe(true);
+    expect(TokenScope.allows(ai, "delete")).toBe(true);
     for (const forbidden of ["hardDelete", "trash", "history"] as const) {
       expect(TokenScope.allows(ai, forbidden)).toBe(false);
       expect(TokenScope.allows(TokenScope.human(), forbidden)).toBe(true);

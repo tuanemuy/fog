@@ -1,6 +1,7 @@
 import { runDurableObjectAlarm } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { registerWithPassword } from "../../../application/identity/registerWithPassword";
+import { USER_DATA_PLAN } from "../schema/userDataPlan";
 import {
   deliveryTuning,
   directoryStubOf,
@@ -361,7 +362,10 @@ describe("fail-closed: a schema ahead of the code", () => {
 
     // The deploy catches up.
     await inUserDataStorage(userId, (sql) => {
-      sql.exec("UPDATE _meta SET schema_version = 1");
+      sql.exec(
+        "UPDATE _meta SET schema_version = ?",
+        USER_DATA_PLAN.targetVersion,
+      );
     });
     expect(await stub.readAccountState()).toMatchObject({ ok: true });
     expect(await runDurableObjectAlarm(stub)).toBe(true);

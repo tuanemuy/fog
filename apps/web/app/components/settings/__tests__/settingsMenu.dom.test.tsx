@@ -49,6 +49,7 @@ const connection = (
   status: AiClientConnectionView["status"] = "active",
 ): AiClientConnectionView => ({
   connectionId: `conn-${clientName}`,
+  kind: "oauth",
   clientName,
   status,
   connectedAt: new Date("2026-05-10T00:30:00.000Z"),

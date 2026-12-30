@@ -2,7 +2,11 @@ import type {
   ExpectedVersion,
   Versioned,
 } from "@repo/core/domain/common/transactionalRepository";
-import type { ActiveAiClientConnection, AiClientConnection } from "../entity";
+import type {
+  ActiveAiClientConnection,
+  ActiveBotConnection,
+  AiClientConnection,
+} from "../entity";
 import type { AiClientConnectionId } from "../valueObject";
 
 /**
@@ -13,6 +17,7 @@ import type { AiClientConnectionId } from "../valueObject";
  * revocation — nothing propagates it anywhere else.
  */
 export interface AiClientConnectionRepository {
+  /** A second active bot connection is `SystemError(DATABASE_ERROR)`. */
   insert(connection: ActiveAiClientConnection): void;
   /** OCC on `version`; a zero-row update is `ConflictError("OPTIMISTIC_LOCK_FAILURE")`. */
   save(
@@ -26,6 +31,8 @@ export interface AiClientConnectionRepository {
   findActiveById(
     id: AiClientConnectionId,
   ): Versioned<ActiveAiClientConnection> | null;
+  /** The bot's authorization guard, read on every request and never cached; at most one exists. */
+  findActiveBot(): Versioned<ActiveBotConnection> | null;
   /**
    * Best-effort single UPDATE of `lastUsedAt` — no OCC, `version`
    * untouched, later wins, and never throws: the API call it accompanies

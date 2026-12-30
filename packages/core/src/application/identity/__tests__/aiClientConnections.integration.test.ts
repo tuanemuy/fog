@@ -17,6 +17,7 @@ import { approveAiClientAuthorization } from "../approveAiClientAuthorization";
 import { authorizeAiClient } from "../authorizeAiClient";
 import { changePassword } from "../changePassword";
 import { consumeAuthorizationCode } from "../consumeAuthorizationCode";
+import { enableBot } from "../enableBot";
 import { executePasswordReset } from "../executePasswordReset";
 import { listAiClientConnections } from "../listAiClientConnections";
 import { requestPasswordReset } from "../requestPasswordReset";
@@ -192,6 +193,85 @@ describe("AI client connections — approve, list, authorize, revoke", () => {
     ).toBe("active");
   });
 
+  it("enableBot adds the bot's connection beside the external ones, once however often it is pressed", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const { connectionId: external } = await approveAiClientAuthorization({
+      container,
+      input: { userId, clientName: "Claude" },
+    });
+    const list = async () =>
+      (await listAiClientConnections({ container, input: { userId } }))
+        .connections;
+    const [before] = await list();
+    expect(before?.kind).toBe("oauth");
+
+    const first = await enableBot({ container, input: { userId } });
+    expect(first.result).toBe("enabled");
+    const listed = await list();
+    expect(listed).toHaveLength(2);
+    expect(listed.find((c) => c.connectionId === external)).toEqual(before);
+    expect(
+      listed.find((c) => c.connectionId === first.connectionId),
+    ).toMatchObject({
+      kind: "bot",
+      clientName: "fog bot",
+      status: "active",
+      lastUsedAt: null,
+      revokedAt: null,
+    });
+    expect(
+      (await rows(userId)).find((r) => r.id === first.connectionId),
+    ).toMatchObject({ scope: "ai", created_at_reset_version: 0, version: 0 });
+
+    const again = await Promise.all([
+      enableBot({ container, input: { userId } }),
+      enableBot({ container, input: { userId } }),
+    ]);
+    expect(again).toEqual([
+      { result: "alreadyEnabled", connectionId: first.connectionId },
+      { result: "alreadyEnabled", connectionId: first.connectionId },
+    ]);
+    expect(await list()).toHaveLength(2);
+  });
+
+  it("a revoked bot connection stays revoked, and enableBot makes a new one", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const first = await enableBot({ container, input: { userId } });
+    await revokeAiClientConnection({
+      container,
+      input: { userId, connectionId: first.connectionId },
+    });
+    const second = await enableBot({ container, input: { userId } });
+    expect(second.result).toBe("enabled");
+    expect(second.connectionId).not.toBe(first.connectionId);
+    expect(await enableBot({ container, input: { userId } })).toEqual({
+      result: "alreadyEnabled",
+      connectionId: second.connectionId,
+    });
+    expect((await rows(userId)).map((r) => [r.id, r.status]).sort()).toEqual(
+      [
+        [first.connectionId, "revoked"],
+        [second.connectionId, "active"],
+      ].sort(),
+    );
+  });
+
+  it("the store itself refuses a second active bot connection", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    await enableBot({ container, input: { userId } });
+    await expect(
+      inUserDataStorage(userId, (sql) => {
+        sql.exec(
+          `INSERT INTO ai_client_connections (id, kind, client_name, scope, status, connected_at, created_at_reset_version, version, created_at, updated_at)
+           VALUES ('second', 'bot', 'fog bot', 'ai', 'active', 1, 0, 0, 1, 1)`,
+        );
+      }),
+    ).rejects.toThrow(/UNIQUE/);
+  });
+
   it("revokeAll revokes every active connection, skips the revoked ones, and converges on a re-run", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
@@ -206,6 +286,7 @@ describe("AI client connections — approve, list, authorize, revoke", () => {
         ).connectionId,
       );
     }
+    await enableBot({ container, input: { userId } });
     await revokeAiClientConnection({
       container,
       input: { userId, connectionId: ids[0] ?? "" },
@@ -214,7 +295,7 @@ describe("AI client connections — approve, list, authorize, revoke", () => {
       container,
       input: { userId },
     });
-    expect(outcome).toEqual({ revokedCount: 2, failedCount: 0 });
+    expect(outcome).toEqual({ revokedCount: 3, failedCount: 0 });
     const again = await revokeAllAiClientConnections({
       container,
       input: { userId },
@@ -224,9 +305,10 @@ describe("AI client connections — approve, list, authorize, revoke", () => {
       "revoked",
       "revoked",
       "revoked",
+      "revoked",
     ]);
     // Every revocation counted once: the versions moved exactly one step.
-    expect((await rows(userId)).map((r) => r.version)).toEqual([1, 1, 1]);
+    expect((await rows(userId)).map((r) => r.version)).toEqual([1, 1, 1, 1]);
   });
 
   it("a reset completion revokes the connections of the reset version that ended, and not the newer ones", async () => {

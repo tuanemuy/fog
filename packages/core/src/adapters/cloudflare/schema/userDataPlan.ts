@@ -1,3 +1,9 @@
+import { migrateBulkOperationKey } from "../jobs/migrateBulk";
+import {
+  hasLegacyConnections,
+  LEGACY_CONNECTIONS_TABLE,
+  moveLegacyConnections,
+} from "../stores/legacyConnections";
 import {
   applyAsyncWorkTables,
   applyMetaTable,
@@ -5,10 +11,9 @@ import {
 } from "./plan";
 
 /**
- * v1 of the User Data DO: the seventeen tables of `spec/database/index.md`
- * plus the FTS5 virtual table. Nothing is deployed yet, so later slices extend
- * this step in place rather than adding a v2; `targetVersion` moves only after
- * the first production deploy.
+ * v1 of the User Data DO, the shape production was first deployed with.
+ * Frozen: an object that ran it never runs it again, so a change made here
+ * would reach new objects only.
  */
 export function applyUserDataSchemaV1(sql: SqlStorage): void {
   applyMetaTable(sql);
@@ -265,6 +270,166 @@ export function applyUserDataSchemaV1(sql: SqlStorage): void {
   )`);
 }
 
+/**
+ * v2: `ai_client_connections` gains `kind` and the uniqueness of the active
+ * bot connection, and the bot's tables arrive.
+ *
+ * The connections are not altered in place, because a CHECK and an index are
+ * both verified against every existing row (`spec/database/index.md`). The v1
+ * table is set aside under another name and `migrate-bulk` moves its rows;
+ * until then the repository reads both. An object with no connection has
+ * nothing to move and is done here — a new object always is, which matters
+ * because its initialisation seeds no job.
+ */
+export function applyUserDataSchemaV2(sql: SqlStorage): void {
+  sql.exec("DROP INDEX IF EXISTS acc_connected_idx");
+  sql.exec(
+    `ALTER TABLE ai_client_connections RENAME TO ${LEGACY_CONNECTIONS_TABLE}`,
+  );
+  sql.exec(`CREATE TABLE ai_client_connections (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('oauth','bot')),
+    client_name TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('active','revoked')),
+    connected_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    last_used_at INTEGER,
+    created_at_reset_version INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK (
+      (status = 'active' AND revoked_at IS NULL) OR
+      (status = 'revoked' AND revoked_at IS NOT NULL)
+    )
+  )`);
+  sql.exec(
+    "CREATE INDEX acc_connected_idx ON ai_client_connections (connected_at DESC)",
+  );
+  sql.exec(
+    "CREATE UNIQUE INDEX acc_active_bot_uq ON ai_client_connections (kind) WHERE kind = 'bot' AND status = 'active'",
+  );
+  if (!hasLegacyConnections(sql)) {
+    sql.exec(`DROP TABLE ${LEGACY_CONNECTIONS_TABLE}`);
+  }
+
+  sql.exec(`CREATE TABLE IF NOT EXISTS conversations (
+    id TEXT PRIMARY KEY,
+    title TEXT,
+    always_allowed_tools TEXT NOT NULL,
+    message_count INTEGER NOT NULL CHECK (message_count >= 1),
+    version INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
+  sql.exec(
+    "CREATE INDEX IF NOT EXISTS conv_updated_idx ON conversations (updated_at DESC, id DESC)",
+  );
+
+  // `text`, and `input` below, are the last columns: a statement that reads
+  // only what stands before them touches none of their overflow pages.
+  sql.exec(`CREATE TABLE IF NOT EXISTS conversation_messages (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL CHECK (seq >= 1),
+    role TEXT NOT NULL CHECK (role IN ('user','assistant')),
+    attachment_memo_id TEXT,
+    provider TEXT,
+    model TEXT,
+    completion TEXT CHECK (completion IN ('complete','stopped')),
+    created_at INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    CHECK (
+      (role = 'user'
+        AND provider IS NULL AND model IS NULL AND completion IS NULL) OR
+      (role = 'assistant'
+        AND attachment_memo_id IS NULL
+        AND provider IS NOT NULL AND model IS NOT NULL AND completion IS NOT NULL)
+    ),
+    CHECK (attachment_memo_id IS NULL OR seq = 1),
+    CHECK (seq <> 1 OR role = 'user')
+  )`);
+  sql.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS conv_msgs_seq_uq ON conversation_messages (conversation_id, seq)",
+  );
+
+  sql.exec(`CREATE TABLE IF NOT EXISTS conversation_tool_calls (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL REFERENCES conversation_messages(id) ON DELETE CASCADE,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    ordinal INTEGER NOT NULL CHECK (ordinal BETWEEN 0 AND 15),
+    tool TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('requested','awaitingApproval','completed','failed','rejected','cancelled')),
+    observed_target_version INTEGER,
+    rejection_reason TEXT,
+    error_kind TEXT CHECK (error_kind IN ('business','notFound','conflict','validation')),
+    error_code TEXT,
+    error_message TEXT,
+    requested_at INTEGER NOT NULL,
+    settled_at INTEGER,
+    input TEXT NOT NULL,
+    CHECK (
+      (status = 'requested'
+        AND settled_at IS NULL AND rejection_reason IS NULL
+        AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL
+        AND observed_target_version IS NULL) OR
+      (status = 'awaitingApproval'
+        AND settled_at IS NULL AND rejection_reason IS NULL
+        AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL) OR
+      (status IN ('completed','cancelled')
+        AND settled_at IS NOT NULL AND rejection_reason IS NULL
+        AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL
+        AND observed_target_version IS NULL) OR
+      (status = 'failed'
+        AND settled_at IS NOT NULL AND rejection_reason IS NULL
+        AND error_kind IS NOT NULL AND error_code IS NOT NULL AND error_message IS NOT NULL
+        AND observed_target_version IS NULL) OR
+      (status = 'rejected'
+        AND settled_at IS NOT NULL
+        AND error_kind IS NULL AND error_code IS NULL AND error_message IS NULL
+        AND observed_target_version IS NULL)
+    )
+  )`);
+  sql.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS conv_tc_msg_ord_uq ON conversation_tool_calls (message_id, ordinal)",
+  );
+  sql.exec(
+    "CREATE INDEX IF NOT EXISTS conv_tc_open_idx ON conversation_tool_calls (conversation_id) WHERE status IN ('requested','awaitingApproval')",
+  );
+
+  sql.exec(`CREATE TABLE IF NOT EXISTS conversation_tool_outputs (
+    tool_call_id TEXT PRIMARY KEY REFERENCES conversation_tool_calls(id) ON DELETE CASCADE,
+    truncated INTEGER NOT NULL,
+    content TEXT NOT NULL
+  )`);
+
+  sql.exec(`CREATE TABLE IF NOT EXISTS conversation_digests (
+    conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+    covers_through_seq INTEGER NOT NULL CHECK (covers_through_seq >= 1),
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    text TEXT NOT NULL
+  )`);
+
+  sql.exec(`CREATE TABLE IF NOT EXISTS bot_settings (
+    approval_mode TEXT NOT NULL CHECK (approval_mode IN ('askEveryWrite','askDeletesOnly','neverAsk')),
+    system_prompt_kind TEXT NOT NULL CHECK (system_prompt_kind IN ('default','custom')),
+    system_prompt_text TEXT,
+    system_prompt_guidance_revision INTEGER,
+    version INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK (
+      (system_prompt_kind = 'default'
+        AND system_prompt_text IS NULL AND system_prompt_guidance_revision IS NULL) OR
+      (system_prompt_kind = 'custom'
+        AND system_prompt_text IS NOT NULL AND system_prompt_guidance_revision IS NOT NULL)
+    )
+  )`);
+}
+
 export const USER_DATA_TABLE_NAMES = [
   "oauth_consumed_codes",
   "_meta",
@@ -284,6 +449,12 @@ export const USER_DATA_TABLE_NAMES = [
   "search_fts",
   "operations",
   "migration_progress",
+  "conversations",
+  "conversation_messages",
+  "conversation_tool_calls",
+  "conversation_tool_outputs",
+  "conversation_digests",
+  "bot_settings",
 ] as const;
 
 export const USER_DATA_INDEX_NAMES = [
@@ -296,6 +467,7 @@ export const USER_DATA_INDEX_NAMES = [
   "outbox_completed_idx",
   "cl_hmac_uq",
   "acc_connected_idx",
+  "acc_active_bot_uq",
   "memos_timeline_idx",
   "memos_trash_idx",
   "memos_purge_idx",
@@ -312,9 +484,32 @@ export const USER_DATA_INDEX_NAMES = [
   "search_entries_id_uq",
   "search_entries_topic_idx",
   "search_entries_order_idx",
+  "conv_updated_idx",
+  "conv_msgs_seq_uq",
+  "conv_tc_msg_ord_uq",
+  "conv_tc_open_idx",
 ] as const;
 
 export const USER_DATA_PLAN: MigrationPlan<"reindex" | "migrate-bulk"> = {
-  targetVersion: 1,
-  steps: [{ version: 1, apply: applyUserDataSchemaV1 }],
+  targetVersion: 2,
+  steps: [
+    { version: 1, apply: applyUserDataSchemaV1 },
+    {
+      version: 2,
+      apply: applyUserDataSchemaV2,
+      seedJobs: [
+        {
+          operationKey: migrateBulkOperationKey(2),
+          kind: "migrate-bulk",
+          payload: { targetVersion: 2 },
+        },
+      ],
+      bulk: {
+        name: "ai-client-connections",
+        run: (sql, _cursor, limit) => ({
+          nextCursor: moveLegacyConnections(sql, limit) ? "more" : null,
+        }),
+      },
+    },
+  ],
 };

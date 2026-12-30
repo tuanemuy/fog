@@ -5,12 +5,12 @@ import {
 } from "../schema/identityDirectoryPlan";
 import { USER_DATA_PLAN, USER_DATA_TABLE_NAMES } from "../schema/userDataPlan";
 
-// The counts are `spec/database/index.md`'s: seventeen User Data tables
-// (sixteen plus the FTS5 virtual table) and seven Identity Directory tables.
+// The counts are `spec/database/index.md`'s: twenty-four User Data tables
+// (the FTS5 virtual table included) and seven Identity Directory tables.
 describe("schema plans", () => {
-  it("declares the seventeen User Data tables", () => {
-    expect(USER_DATA_TABLE_NAMES).toHaveLength(18);
-    expect(new Set(USER_DATA_TABLE_NAMES).size).toBe(18);
+  it("declares the twenty-four User Data tables", () => {
+    expect(USER_DATA_TABLE_NAMES).toHaveLength(24);
+    expect(new Set(USER_DATA_TABLE_NAMES).size).toBe(24);
   });
 
   it("declares the seven Identity Directory tables", () => {
@@ -26,12 +26,13 @@ describe("schema plans", () => {
   });
 
   it.each([
-    ["User Data", USER_DATA_PLAN],
-    ["Identity Directory", IDENTITY_DIRECTORY_PLAN],
-  ])("the %s plan is at version 1 with a single step", (_label, plan) => {
-    expect(plan.targetVersion).toBe(1);
-    expect(plan.steps).toHaveLength(1);
-    expect(plan.steps[0]?.version).toBe(1);
-    expect(typeof plan.steps[0]?.apply).toBe("function");
-  });
+    ["User Data", USER_DATA_PLAN, [1, 2]],
+    ["Identity Directory", IDENTITY_DIRECTORY_PLAN, [1]],
+  ])(
+    "the %s plan steps through every version up to its target",
+    (_label, plan, versions) => {
+      expect(plan.steps.map((step) => step.version)).toEqual(versions);
+      expect(plan.targetVersion).toBe(versions.at(-1));
+    },
+  );
 });

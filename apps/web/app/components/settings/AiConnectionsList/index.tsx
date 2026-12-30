@@ -17,6 +17,7 @@ import { isOptimisticLockFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { revokeAiClientConnectionFn } from "../actions";
+import { CONNECTION_KIND_LABELS } from "../connectionKind";
 import { isConnectionRevokedResult } from "../schema";
 
 /** A connection on its way out, or one whose revocation did not go through. */
@@ -93,7 +94,7 @@ export function AiConnectionsList({
                       {clientName}
                     </p>
                     <span className="shrink-0 text-control font-medium text-muted">
-                      外部クライアント
+                      {CONNECTION_KIND_LABELS[connection.kind]}
                     </span>
                   </div>
                   <dl className="mt-md grid grid-cols-[auto_1fr] gap-x-md text-meta font-regular text-muted">

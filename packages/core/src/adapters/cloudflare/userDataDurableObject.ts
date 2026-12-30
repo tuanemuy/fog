@@ -11,6 +11,10 @@ import { approveAiClientAuthorizationProcedure } from "@repo/core/application/id
 import { findActiveAiClientProcedure } from "@repo/core/application/identity/authorizeAiClient";
 import { changeTrashRetentionDaysProcedure } from "@repo/core/application/identity/changeTrashRetentionDays";
 import { applyCredentialChangeProcedure } from "@repo/core/application/identity/credentialChangeProcedures";
+import {
+  type EnableBotOutput,
+  enableBotProcedure,
+} from "@repo/core/application/identity/enableBot";
 import type {
   ApplyCredentialChangeDto,
   ApplyCredentialChangeResult,
@@ -465,6 +469,18 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
           id,
           now,
         ),
+      );
+    });
+  }
+
+  /** S-BT-01. */
+  async enableBot(): Promise<RpcEnvelope<EnableBotOutput>> {
+    return this.envelope(() => {
+      const userId = this.requireSelfLocator();
+      const now = this.config.clock.now();
+      const id = this.config.idGenerator.next();
+      return this.runUnitOfWork((ctx) =>
+        enableBotProcedure(ctx, { userId }, id, now),
       );
     });
   }

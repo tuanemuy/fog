@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { approveAiClientAuthorization } from "../approveAiClientAuthorization";
 import { authorizeAiClient } from "../authorizeAiClient";
 import { consumeAuthorizationCode } from "../consumeAuthorizationCode";
+import { enableBot } from "../enableBot";
 import { listAiClientConnections } from "../listAiClientConnections";
 import { revokeAiClientConnection } from "../revokeAiClientConnection";
 import { revokeAllAiClientConnections } from "../revokeAllAiClientConnections";
@@ -32,6 +33,21 @@ describe("AI client connection usecases (request side)", () => {
         args: ["u", { clientName: "Claude" }],
       },
     ]);
+  });
+
+  it("enableBot addresses the user's own object and hands the outcome through", async () => {
+    const calls: GatewayCall[] = [];
+    const outcome = { result: "enabled", connectionId: "b1" } as const;
+    const gateway = recordingGateway(calls, {
+      enableBot: async () => outcome,
+    });
+    expect(
+      await enableBot({
+        container: makeContainer(gateway),
+        input: { userId: "u" },
+      }),
+    ).toEqual(outcome);
+    expect(calls).toEqual([{ name: "enableBot", args: ["u"] }]);
   });
 
   it("list, revoke, revokeAll, authorize and consume address the user's own object", async () => {

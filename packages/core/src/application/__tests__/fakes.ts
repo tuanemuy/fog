@@ -133,6 +133,7 @@ const IDENTITY_GATEWAY_METHODS = [
   "finishUnlink",
   "revokeAllAiClientConnections",
   "approveAiClientAuthorization",
+  "enableBot",
   "listAiClientConnections",
   "revokeAiClientConnection",
   "authorizeAiClient",

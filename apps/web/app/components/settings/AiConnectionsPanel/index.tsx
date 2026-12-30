@@ -15,6 +15,7 @@ import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { revokeAllAiClientConnectionsFn } from "../actions";
+import { CONNECTION_KIND_LABELS } from "../connectionKind";
 import { isConnectionsRevokedResult } from "../schema";
 
 export function revokedMessage(revokedCount: number): string {
@@ -112,7 +113,7 @@ export function AiConnectionsPanel({
                       {connection.clientName}
                     </span>
                     <span className="shrink-0 text-control font-medium text-muted">
-                      外部クライアント
+                      {CONNECTION_KIND_LABELS[connection.kind]}
                     </span>
                   </div>
                   <p className="mt-md text-meta font-regular text-muted">

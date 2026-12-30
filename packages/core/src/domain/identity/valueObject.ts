@@ -236,16 +236,67 @@ export const Actor = {
   ): AiClientActor => ({ kind: "aiClient", userId, connectionId, clientName }),
 };
 
-export type AiPermission = "read" | "write";
+export type AiOperationKind = "read" | "write" | "delete";
+
+/**
+ * Every operation an AI client may perform, by the name the MCP tool
+ * carries, with its kind. The one definition of that set: the allow-list
+ * of MCP / REST, the bot's dispatch and what the bot asks approval for
+ * are all derived from it (`spec/domains/identity.md`). `delete` moves to
+ * the trash; hard deletion, the trash and the history have no name here.
+ */
+export const AiOperationCatalog = {
+  search: "read",
+  get: "read",
+  list_topics: "read",
+  recent_memos: "read",
+  post_memo: "write",
+  update_memo: "write",
+  create_topic: "write",
+  update_topic: "write",
+  create_document: "write",
+  edit_document: "write",
+  delete: "delete",
+} as const satisfies Record<string, AiOperationKind>;
+
+export type AiOperationName = keyof typeof AiOperationCatalog;
+
+/** The names of the given kinds, e.g. `AiOperationNameOf<"write" | "delete">`. */
+export type AiOperationNameOf<K extends AiOperationKind> = {
+  [N in AiOperationName]: (typeof AiOperationCatalog)[N] extends K ? N : never;
+}[AiOperationName];
+
+export const AiOperation = {
+  names: Object.keys(AiOperationCatalog) as readonly AiOperationName[],
+
+  create: (name: string): AiOperationName => {
+    if (!Object.hasOwn(AiOperationCatalog, name)) {
+      fail(IdentityErrorCode.UnknownAiOperation, "Unknown AI operation");
+    }
+    return name as AiOperationName;
+  },
+
+  kindOf: (name: AiOperationName): AiOperationKind => AiOperationCatalog[name],
+
+  /** The name narrowed to the given kinds, or `null` when it is of another. */
+  narrow: <K extends AiOperationKind>(
+    name: AiOperationName,
+    kinds: readonly K[],
+  ): AiOperationNameOf<K> | null =>
+    (kinds as readonly AiOperationKind[]).includes(AiOperationCatalog[name])
+      ? (name as AiOperationNameOf<K>)
+      : null,
+};
+
+export type AiPermission = AiOperationKind;
 export type HumanPermission = AiPermission | "hardDelete" | "trash" | "history";
 export type HumanScope = Readonly<{ type: "human" }>;
 export type AiScope = Readonly<{ type: "ai" }>;
 export type TokenScope = HumanScope | AiScope;
 
-const AI_PERMISSIONS: ReadonlySet<HumanPermission> = new Set<HumanPermission>([
-  "read",
-  "write",
-]);
+const AI_PERMISSIONS: ReadonlySet<HumanPermission> = new Set<HumanPermission>(
+  Object.values(AiOperationCatalog),
+);
 
 /**
  * The permission asymmetry between a human session and an AI token. The type
