@@ -182,17 +182,15 @@ describe("ConversationRepository", () => {
 
   it("refuses a stale token on save and delete, leaving everything in place", async () => {
     const userId = await newUser();
-    await inRepository(userId, (repository) => {
-      const started = start(repository, userId, "c1");
-      repository.save(Conversation.rename(started, "a", at(1)), token(0));
+    const started = await inRepository(userId, (repository) => {
+      const conversation = start(repository, userId, "c1");
+      repository.save(Conversation.rename(conversation, "a", at(1)), token(0));
+      return conversation;
     });
 
     for (const write of [
       (repository: ConversationRepository) =>
-        repository.save(
-          Conversation.rename(start(repository, userId, "other"), "b", at(2)),
-          token(9),
-        ),
+        repository.save(Conversation.rename(started, "b", at(2)), token(0)),
       (repository: ConversationRepository) =>
         repository.delete(ConversationId.create("c1"), token(0)),
     ]) {

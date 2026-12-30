@@ -97,11 +97,19 @@ describe("executeBotToolCall", () => {
     const memo = await post(user.container, user.userId, "消すメモ");
     const chat = await Chat.start(user);
     const id = only(await chat.call(["delete", { type: "memo", id: memo.id }]));
+    await inUserDataStorage(user.userId, (_sql, _instance, { storage }) =>
+      storage.deleteAlarm(),
+    );
 
     const { toolCall } = await chat.execute(id);
 
     expect(toolCall.state.status).toBe("completed");
     expect((await readMemoRow(user.userId, memo.id))?.status).toBe("trashed");
+    const alarm = await inUserDataStorage(
+      user.userId,
+      (_sql, _instance, { storage }) => storage.getAlarm(),
+    );
+    expect(alarm).not.toBeNull();
     const jobs = await inUserDataStorage(user.userId, (sql) =>
       sql.exec("SELECT kind FROM jobs WHERE kind = 'purge-trash'").toArray(),
     );
