@@ -28,6 +28,7 @@ import { AppServerError } from "@/presentation/errorResponse";
 
 const mocks = vi.hoisted(() => ({
   searchMoreFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
+  loadMemoToEditFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
@@ -37,6 +38,11 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 
 vi.mock("@/components/search/actions", () => ({
   searchMoreFn: mocks.searchMoreFn,
+}));
+
+vi.mock("@/components/timeline/actions", () => ({
+  loadMemoToEditFn: mocks.loadMemoToEditFn,
+  editMemoFn: vi.fn(),
 }));
 
 const TOPICS: SearchTopic[] = [
@@ -169,9 +175,9 @@ const chips = () =>
 const heading = (keyword: string) =>
   screen.findByRole("heading", { name: `「${keyword}」の検索結果` });
 const rows = () =>
-  within(screen.getByRole("region", { name: /の検索結果$/ })).getAllByRole(
-    "link",
-  );
+  within(screen.getByRole("region", { name: /の検索結果$/ }))
+    .getAllByRole("listitem")
+    .map((item) => item.firstElementChild as HTMLElement);
 
 describe("before a search", () => {
   it("says what can be searched, and never searches for nothing", async () => {
@@ -215,18 +221,21 @@ describe("before a search", () => {
 });
 
 describe("the results", () => {
-  it("draws kind, time, title, excerpt and topic, each row leading to its place", async () => {
+  it("draws kind, time, title, excerpt and topic, a document leading to its place and a memo to its edit", async () => {
     const { expectInternalHrefsToResolve } = await draw("q=朝");
     await heading("朝");
     await waitFor(() => expect(rows()).toHaveLength(3));
     expect(
-      rows().map((row) => [row.textContent, row.getAttribute("href")]),
+      rows().map((row) => [
+        row.textContent,
+        row.getAttribute("href") ?? row.tagName,
+      ]),
     ).toEqual([
       [
         "ドキュメント4月12日 09:14題 d1朝の搬入は9時から。京都の週末",
         "/documents/d1",
       ],
-      ["メモ6月18日 10:24鴨川を歩くなら、朝のうちに。", "/?memo=m1"],
+      ["メモ6月18日 10:24鴨川を歩くなら、朝のうちに。", "BUTTON"],
       [
         "ドキュメント4月12日 09:14題 d2朝の搬入は9時から。春の展示　·　完了済み",
         "/documents/d2",
@@ -234,6 +243,35 @@ describe("the results", () => {
     ]);
     expect(expectInternalHrefsToResolve()).toContain("/documents/d1");
     expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
+  });
+
+  it("opens the whole memo in its editor over the results, and comes back to the row", async () => {
+    mocks.loadMemoToEditFn.mockResolvedValue({
+      state: "found",
+      memo: {
+        id: "m1",
+        body: "鴨川を歩くなら、朝のうちに。\n橋の下は涼しい。",
+        postedAt: new Date("2026-06-18T01:24:00Z"),
+        updatedAt: new Date("2026-06-18T01:24:00Z"),
+        latestRevisionNumber: 1,
+        version: 1,
+      },
+    });
+    const { router } = await draw("q=朝");
+    await heading("朝");
+    const row = await screen.findByRole("button", { name: /鴨川を歩くなら/ });
+    fireEvent.click(row);
+    const editor = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: "メモの本文",
+    });
+    expect(editor.value).toBe("鴨川を歩くなら、朝のうちに。\n橋の下は涼しい。");
+    expect(mocks.loadMemoToEditFn).toHaveBeenCalledWith({
+      data: { memoId: "m1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(globalThis.document.activeElement).toBe(row);
+    expect(rows()).toHaveLength(3);
+    expect(router.state.location.search).toEqual({ q: "朝" });
   });
 
   it("leaves the excerpt out of a document without a body", async () => {
@@ -530,11 +568,11 @@ describe("さらに表示", () => {
     expect(mocks.searchMoreFn).toHaveBeenCalledWith({
       data: { q: "朝", topic: "t1", cursor: "c1" },
     });
-    next.resolve(page([{ ...MEMO, id: "m2" }]));
+    next.resolve(page([{ ...MEMO, id: "m2", snippet: "橋の下は涼しい。" }]));
     await waitFor(() =>
-      expect(rows().map((row) => row.getAttribute("href"))).toEqual([
-        "/?memo=m1",
-        "/?memo=m2",
+      expect(rows().map((row) => row.textContent)).toEqual([
+        "メモ6月18日 10:24鴨川を歩くなら、朝のうちに。",
+        "メモ6月18日 10:24橋の下は涼しい。",
       ]),
     );
     await waitFor(() => expect(screen.queryByText("読み込み中…")).toBeNull());

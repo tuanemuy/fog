@@ -13,8 +13,8 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
+import { actorLabel } from "@/components/timeline/actorLabel";
 import {
-  actorLabel,
   MemoEntry,
   type MemoEntryProps,
 } from "@/components/timeline/MemoEntry";
@@ -128,16 +128,6 @@ describe("MemoEntry", () => {
     expect(screen.getByText(/編集済み/).textContent).toBe(
       "23:05   ·   編集済み",
     );
-  });
-
-  it("marks the memo a position-specified visit asked for as current", async () => {
-    const { container } = await draw({
-      memo: memo("body", new Date(0)),
-      highlighted: true,
-    });
-    expect(
-      container.querySelector("article")?.getAttribute("aria-current"),
-    ).toBe("true");
   });
 
   it("renders a Markdown list as list items", async () => {

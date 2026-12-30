@@ -1,7 +1,7 @@
 "use client";
 
 import type { DocumentRevisionMetaView } from "@repo/core/application/knowledge/view";
-import { actorLabel } from "@/components/timeline/MemoEntry";
+import { actorLabel } from "@/components/timeline/actorLabel";
 import { useToday } from "@/components/ui/Today";
 import { formatDateTime } from "@/presentation/time";
 

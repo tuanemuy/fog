@@ -1022,7 +1022,7 @@ describe("TimelineBoard: date jump", () => {
 });
 
 describe("TimelineBoard: position-specified visit", () => {
-  it("highlights the found target and scrolls it into view", async () => {
+  it("scrolls the found target into view, drawn like any other memo", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     await renderBoard(
@@ -1036,13 +1036,12 @@ describe("TimelineBoard: position-specified visit", () => {
       { memo: "m1" },
       "/?memo=m1",
     );
-    expect(
-      document.getElementById("memo-m1")?.getAttribute("aria-current"),
-    ).toBe("true");
-    expect(
-      document.getElementById("memo-m2")?.hasAttribute("aria-current"),
-    ).toBe(false);
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    expect(scrollIntoView.mock.calls).toEqual([[{ block: "center" }]]);
+    expect(scrollIntoView.mock.contexts).toEqual([
+      document.getElementById("memo-m1"),
+    ]);
+    expect(document.querySelector("article[aria-current]")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(toastRegion().textContent).toBe("");
   });
 
@@ -1062,7 +1061,6 @@ describe("TimelineBoard: position-specified visit", () => {
       );
       await waitFor(() => expect(toastRegion().textContent).toBe(text));
       expect(within(toastRegion()).getAllByText(text)).toHaveLength(1);
-      expect(document.querySelector('article[aria-current="true"]')).toBeNull();
       expect(screen.getAllByRole("article")).toHaveLength(1);
       expect(screen.queryByRole("alert")).toBeNull();
     },

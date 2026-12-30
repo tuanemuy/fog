@@ -40,6 +40,11 @@ vi.mock("@/components/settings/actions", () => ({
   revokeAllAiClientConnectionsFn: vi.fn(),
 }));
 
+vi.mock("@/components/timeline/actions", () => ({
+  loadMemoToEditFn: vi.fn(),
+  editMemoFn: vi.fn(),
+}));
+
 vi.mock("@/presentation/currentUser", () => ({
   requireUserId: mocks.requireUserId,
 }));

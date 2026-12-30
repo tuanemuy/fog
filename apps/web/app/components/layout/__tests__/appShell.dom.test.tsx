@@ -22,6 +22,7 @@ import {
   SCREEN_SCROLL_ID,
   SCREEN_SCROLL_SELECTOR,
 } from "@/components/layout/screen";
+import { useOpenMemo } from "@/components/timeline/MemoOpener";
 import { usePageHeadingOwner } from "@/components/ui/PageHeading";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
@@ -32,6 +33,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 }));
 
 vi.mock("@/components/timeline/actions", () => ({
+  loadMemoToEditFn: vi.fn(() => new Promise(() => {})),
   postMemoFn: vi.fn(),
   loadTimelinePageFn: vi.fn(),
   editMemoFn: vi.fn(),
@@ -211,6 +213,27 @@ describe("AppShell: 「メモを書く」", () => {
     fireEvent.click(toggle);
     expect(writeEntries()).toHaveLength(2);
     expect(dock()).not.toBeNull();
+  });
+});
+
+describe("AppShell: a memo the screen names", () => {
+  it("opens over the screen, outside what the screen draws", async () => {
+    function Row() {
+      const open = useOpenMemo();
+      return (
+        <button
+          type="button"
+          onClick={(event) => open("m1", event.currentTarget)}
+        >
+          メモ
+        </button>
+      );
+    }
+    const { router } = await draw(<Row />, { path: "/trash" });
+    fireEvent.click(screen.getByRole("button", { name: "メモ" }));
+    const dialog = screen.getByRole("dialog", { name: "メモを編集" });
+    expect(screen.getByRole("main").contains(dialog)).toBe(false);
+    expect(router.state.location.pathname).toBe("/trash");
   });
 });
 

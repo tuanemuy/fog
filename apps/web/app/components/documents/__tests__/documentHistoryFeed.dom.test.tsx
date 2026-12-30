@@ -25,7 +25,6 @@ vi.mock("@/components/documents/actions", () => ({
   diffDocumentRevisionsFn: vi.fn(),
 }));
 
-// `actorLabel` is the timeline's, and its module builds the real server functions.
 vi.mock("@/components/timeline/actions", () => ({
   editMemoFn: vi.fn(),
   softDeleteMemoFn: vi.fn(),

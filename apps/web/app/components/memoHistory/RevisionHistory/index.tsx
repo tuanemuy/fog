@@ -3,9 +3,10 @@
 import type { MemoRevisionsView } from "@repo/core/application/memo/view";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { RailCard, RailLink } from "@/components/layout/RailCard";
+import { RailButton, RailCard, RailLink } from "@/components/layout/RailCard";
 import { Rail } from "@/components/layout/ShellSlots";
-import { ButtonLink } from "@/components/ui/ButtonLink";
+import { useOpenMemo } from "@/components/timeline/MemoOpener";
+import { Button } from "@/components/ui/Button";
 import { useToday } from "@/components/ui/Today";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDate, formatDateTime } from "@/presentation/time";
@@ -29,6 +30,8 @@ export function RevisionHistory({
 }: RevisionHistoryProps) {
   const router = useRouter();
   const today = useToday();
+  const openMemo = useOpenMemo();
+  const postedAt = formatDateTime(memo.postedAt, today);
   const fetchDiff = useServerFn(diffMemoRevisionsFn);
   const rollback = useServerFn(rollbackMemoFn);
   return (
@@ -38,9 +41,13 @@ export function RevisionHistory({
           {memo.body}
         </p>
         <span className="-my-xs flex">
-          <ButtonLink variant="text-sm" to="/" search={{ memo: memoId }}>
-            タイムラインで見る
-          </ButtonLink>
+          <Button
+            variant="text-sm"
+            aria-haspopup="dialog"
+            onClick={(event) => openMemo(memoId, event.currentTarget)}
+          >
+            メモを開く
+          </Button>
         </span>
       </HistorySubject>
       <RevisionComparison
@@ -75,9 +82,13 @@ export function RevisionHistory({
       />
       <Rail>
         <RailCard title="元のメモ">
-          <RailLink to="/" search={{ memo: memoId }}>
-            {formatDateTime(memo.postedAt, today)}
-          </RailLink>
+          <RailButton
+            aria-label={`${postedAt}のメモを開く`}
+            aria-haspopup="dialog"
+            onClick={(event) => openMemo(memoId, event.currentTarget)}
+          >
+            {postedAt}
+          </RailButton>
           <RailLink to="/">タイムラインへ</RailLink>
         </RailCard>
       </Rail>

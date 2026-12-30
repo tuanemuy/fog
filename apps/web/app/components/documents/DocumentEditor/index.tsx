@@ -7,7 +7,7 @@ import type {
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState } from "react";
-import { actorLabel } from "@/components/timeline/MemoEntry";
+import { actorLabel } from "@/components/timeline/actorLabel";
 import { FormGroup } from "@/components/ui/FormGroup";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { TEXT_INPUT_CLASS } from "@/components/ui/TextField/styles";

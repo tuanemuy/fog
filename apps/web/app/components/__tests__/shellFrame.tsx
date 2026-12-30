@@ -1,6 +1,7 @@
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { withToasts } from "@/components/__tests__/toastFrame";
 import { ShellSlotsProvider } from "@/components/layout/ShellSlots";
+import { MemoOpenerProvider } from "@/components/timeline/MemoOpener";
 import { TodayProvider } from "@/components/ui/Today";
 
 function Shell({ children }: Readonly<{ children: ReactNode }>) {
@@ -38,9 +39,9 @@ function Shell({ children }: Readonly<{ children: ReactNode }>) {
 
 /**
  * The shell's half of a screen under test: the header slots, the right rail
- * (`complementary` 補足) and the toasts, on a fixed `today`. For a screen that
- * uses `HeaderActions`, `HeaderTakeover` or `Rail`, without drawing the whole
- * `AppShell`.
+ * (`complementary` 補足), the toasts and the editor of a memo it opens, on a
+ * fixed `today`. For a screen that uses `HeaderActions`, `HeaderTakeover`,
+ * `Rail` or `useOpenMemo`, without drawing the whole `AppShell`.
  */
 export function withShell(
   element: ReactElement,
@@ -48,7 +49,9 @@ export function withShell(
 ): ReactElement {
   return withToasts(
     <TodayProvider today={today}>
-      <Shell>{element}</Shell>
+      <MemoOpenerProvider>
+        <Shell>{element}</Shell>
+      </MemoOpenerProvider>
     </TodayProvider>,
   );
 }
