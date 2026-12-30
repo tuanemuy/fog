@@ -34,8 +34,8 @@ type Search =
   | Readonly<{ kind: "found"; memos: readonly PickedMemo[] }>;
 
 /**
- * P-09's 「メモを選ぶ」: the latest memos at once, a keyword's on Enter — the
- * timeline's own filter, so only memos outside the trash come back. What is
+ * P-09's 「メモを選ぶ」: the latest memos at once, a keyword's on Enter — a
+ * read of the timeline, so only memos outside the trash come back. What is
  * chosen is kept across searches and joins the form with the confirmation;
  * memos the form already has are marked and cannot be chosen twice.
  */

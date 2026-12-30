@@ -89,8 +89,8 @@ describe("TimelineCalendar", () => {
       { path: `/?${new URLSearchParams(search as Record<string, string>)}` },
     );
 
-  it("stands on today, and a press moves the timeline there with its filter", async () => {
-    const { router } = await draw({ q: "喫茶" });
+  it("stands on today, and a press moves the timeline there", async () => {
+    const { router } = await draw({});
     expect(
       screen
         .getByRole("button", { name: "6月18日" })
@@ -98,15 +98,12 @@ describe("TimelineCalendar", () => {
     ).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "6月12日" }));
     await waitFor(() =>
-      expect(router.state.location.search).toEqual({
-        q: "喫茶",
-        date: "2026-06-12",
-      }),
+      expect(router.state.location.search).toEqual({ date: "2026-06-12" }),
     );
   });
 
-  it("does not bring back a keyword a memo's place had set aside", async () => {
-    const { router } = await draw({ memo: "m1", q: "喫茶" });
+  it("leaves a memo's place for the day", async () => {
+    const { router } = await draw({ memo: "m1" });
     fireEvent.click(screen.getByRole("button", { name: "6月12日" }));
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ date: "2026-06-12" }),

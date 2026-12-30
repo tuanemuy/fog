@@ -121,17 +121,17 @@ describe("MemoEntry", () => {
     ).toBe(false);
   });
 
-  it("says 編集済み from the second revision on", async () => {
-    const postedAt = new Date("2026-01-01T14:05:00Z");
-    const once = await draw({ memo: memo("body", postedAt) });
-    expect(screen.queryByText(/編集済み/)).toBeNull();
+  it("reads the same whether the memo was ever edited or not", async () => {
+    const written = memo("body", new Date("2026-01-01T14:05:00Z"));
+    const text = (container: HTMLElement) =>
+      container.querySelector("article")?.textContent;
+    const once = await draw({ memo: written });
+    expect(text(once.container)).toBe("23:05body");
     once.unmount();
-    await draw({
-      memo: { ...memo("body", postedAt), latestRevisionNumber: 2 },
+    const edited = await draw({
+      memo: { ...written, latestRevisionNumber: 2, version: 2 },
     });
-    expect(screen.getByText(/編集済み/).textContent).toBe(
-      "23:05   ·   編集済み",
-    );
+    expect(text(edited.container)).toBe("23:05body");
   });
 
   it("marks the memo a position-specified visit asked for as current", async () => {
