@@ -238,6 +238,19 @@ describe("MemoEntry edit", () => {
     expect(mocks.editMemoFn).not.toHaveBeenCalled();
   });
 
+  it("writes the placeholder of an emptied body in the grey of every other field", async () => {
+    await draw({ memo: item });
+    const { textarea } = startEditing();
+    fireEvent.change(textarea, { target: { value: "" } });
+    expect(textarea.value).toBe("");
+    expect(textarea.placeholder).toBe("メモを入力");
+    expect(
+      textarea.className
+        .split(" ")
+        .filter((name) => name.startsWith("placeholder:")),
+    ).toEqual(["placeholder:text-muted"]);
+  });
+
   it("saves with the version it started from, reports the memo, closes and says so", async () => {
     const edit = deferred<unknown>();
     mocks.editMemoFn.mockReturnValue(edit.promise);
