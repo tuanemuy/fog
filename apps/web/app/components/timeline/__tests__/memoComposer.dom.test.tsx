@@ -126,6 +126,17 @@ describe("MemoComposerProvider: posting", () => {
     expect(submit().disabled).toBe(false);
   });
 
+  it("writes the placeholder in the grey of every other field, and what is typed in ink", async () => {
+    await draw();
+    click("書く");
+    expect(field().placeholder).toBe("メモを入力");
+    const look = field().className.split(" ");
+    expect(look.filter((name) => name.startsWith("placeholder:"))).toEqual([
+      "placeholder:text-muted",
+    ]);
+    expect(look).toContain("text-ink");
+  });
+
   it("stays open and holds everything until the server has the memo", async () => {
     const post = deferred<unknown>();
     mocks.postMemoFn.mockReturnValue(post.promise);
