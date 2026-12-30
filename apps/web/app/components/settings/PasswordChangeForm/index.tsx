@@ -1,49 +1,71 @@
 "use client";
 
 import { useServerFn } from "@tanstack/react-start";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
+import { type FormFailure, formFailure } from "@/components/auth/failure";
+import {
+  PASSWORD_TOO_SHORT_MESSAGE,
+  passwordRefusal,
+} from "@/components/auth/fieldRules";
 import { Button } from "@/components/ui/Button";
-import { FormError } from "@/components/ui/FormError";
 import { FormLink } from "@/components/ui/FormLink";
-import { TextField } from "@/components/ui/TextField";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { PasswordField } from "@/components/ui/PasswordField";
 import { useToast } from "@/components/ui/Toast";
-import { displayError, toDisplayError } from "@/presentation/errorDisplay";
+import { useFocusKept } from "@/components/ui/useFocusKept";
+import { toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { changePasswordFn } from "../actions";
 import { isPasswordChangedResult } from "../schema";
 
-export type PasswordChangeState = Readonly<{
-  currentError: string | null;
-  newError: string | null;
-  formError: string | null;
+export const PASSWORD_CHANGED_MESSAGE = "パスワードを変更しました";
+export const CURRENT_REQUIRED_MESSAGE = "現在のパスワードを入力してください";
+
+/** The first step of the attempt limit; asking sooner is refused again. */
+export const LIMIT_WAIT_MS = 30_000;
+
+export type PasswordChangeFailure = Readonly<{
+  currentError?: string | undefined;
+  newError?: string | undefined;
+  form?: FormFailure | undefined;
+  /**
+   * Sending the same values again cannot go through: for good when they break
+   * the rule, for a while when it was the attempt limit.
+   */
+  holds: "values" | "limit" | null;
 }>;
 
-const INITIAL: PasswordChangeState = {
-  currentError: null,
-  newError: null,
-  formError: null,
-};
-
-export const PASSWORD_CHANGED_MESSAGE = "パスワードを変更しました";
+function refusedValues(
+  currentPassword: string,
+  newPassword: string,
+): PasswordChangeFailure | null {
+  const currentError =
+    currentPassword === "" ? CURRENT_REQUIRED_MESSAGE : undefined;
+  const newError = passwordRefusal(newPassword) ?? undefined;
+  return currentError === undefined && newError === undefined
+    ? null
+    : { currentError, newError, holds: "values" };
+}
 
 export function classifyPasswordChangeError(
   failure: unknown,
-): PasswordChangeState {
+): PasswordChangeFailure {
   const serialized = toDisplayError(failure);
-  const message = displayError(failure);
-  if (
-    serialized.kind === "validation" &&
-    serialized.code === "CURRENT_PASSWORD_MISMATCH"
-  ) {
-    return { ...INITIAL, currentError: message };
-  }
   if (
     serialized.kind === "business" &&
     serialized.code === "PASSWORD_TOO_WEAK"
   ) {
-    return { ...INITIAL, newError: message };
+    return { newError: PASSWORD_TOO_SHORT_MESSAGE, holds: "values" };
   }
-  return { ...INITIAL, formError: message };
+  const form = formFailure(serialized, "保存できませんでした。");
+  if (serialized.kind === "validation") {
+    if (serialized.code === "CURRENT_PASSWORD_MISMATCH") {
+      return { currentError: form.message, holds: null };
+    }
+    if (serialized.code === "TOO_MANY_ATTEMPTS")
+      return { form, holds: "limit" };
+  }
+  return { form, holds: null };
 }
 
 /**
@@ -51,73 +73,113 @@ export function classifyPasswordChangeError(
  * whose email credential is usable for login, together with the way to a
  * reset. A failure goes where it belongs — a field's under the field, the
  * rest (the attempt limit, shown here rather than hidden as on the login)
- * first in the form — and the success is a toast. The session is re-issued
- * by the server function, so the user continues without logging in again.
+ * over the button — and the success is a toast. The button rests while the
+ * values it would send are known to be refused. The session is re-issued by
+ * the server function, so the user continues without logging in again.
  */
 export function PasswordChangeForm() {
   const change = useServerFn(changePasswordFn);
   const toast = useToast();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [state, action, pending] = useActionState<
-    PasswordChangeState,
+  const [held, setHeld] = useState(false);
+  const [failure, action, pending] = useActionState<
+    PasswordChangeFailure | null,
     FormData
   >(async () => {
+    const refused = refusedValues(currentPassword, newPassword);
+    if (refused !== null) {
+      setHeld(true);
+      return refused;
+    }
     try {
       readServerFnResult(
         await change({ data: { currentPassword, newPassword } }),
         isPasswordChangedResult,
         "changePasswordFn",
       );
-    } catch (failure) {
-      return classifyPasswordChangeError(failure);
+    } catch (error) {
+      const classified = classifyPasswordChangeError(error);
+      setHeld(classified.holds !== null);
+      return classified;
     }
     setCurrentPassword("");
     setNewPassword("");
     toast(PASSWORD_CHANGED_MESSAGE);
-    return INITIAL;
-  }, INITIAL);
+    return null;
+  }, null);
+
+  const form = useFocusKept<HTMLFormElement>(pending);
+
+  useEffect(() => {
+    if (failure?.holds !== "limit") return;
+    const timer = setTimeout(() => setHeld(false), LIMIT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [failure]);
+
   return (
     <form
+      ref={form}
+      tabIndex={-1}
       action={action}
-      className="flex flex-col gap-lg"
+      noValidate
+      className="flex flex-col gap-lg font-base outline-none"
       aria-label="パスワード変更"
       aria-busy={pending}
     >
-      {state.formError !== null && <FormError>{state.formError}</FormError>}
-      <TextField
-        label="現在のパスワード"
-        name="currentPassword"
-        type="password"
-        autoComplete="current-password"
-        maxLength={128}
-        required
-        value={currentPassword}
-        onChange={(event) => setCurrentPassword(event.target.value)}
-        readOnly={pending}
-        error={state.currentError}
-      />
-      <TextField
-        label="新しいパスワード"
-        helper="8文字以上"
-        name="newPassword"
-        type="password"
-        autoComplete="new-password"
-        maxLength={128}
-        required
-        value={newPassword}
-        onChange={(event) => setNewPassword(event.target.value)}
-        readOnly={pending}
-        error={state.newError}
-      />
-      {/* The row sets the size of the sentence: `FormLink` takes it from
-          here, and the button carries its own step's. */}
-      <div className="flex flex-wrap items-center gap-x-lg gap-y-sm font-base text-sm leading-tight">
-        <Button variant="fill-sm" type="submit" disabled={pending}>
-          {pending ? "変更中…" : "パスワードを変更"}
-        </Button>
-        <FormLink to="/password-reset">パスワードを忘れた</FormLink>
+      <div className="flex w-full flex-col gap-xl pb-xs lg:max-w-auth">
+        <PasswordField
+          label="現在のパスワード"
+          name="currentPassword"
+          autoComplete="current-password"
+          required
+          value={currentPassword}
+          onChange={(event) => {
+            setCurrentPassword(event.target.value);
+            setHeld(false);
+          }}
+          readOnly={pending}
+          error={failure?.currentError}
+        />
+        <PasswordField
+          label="新しいパスワード（8文字以上）"
+          name="newPassword"
+          autoComplete="new-password"
+          required
+          value={newPassword}
+          onChange={(event) => {
+            setNewPassword(event.target.value);
+            setHeld(false);
+          }}
+          readOnly={pending}
+          error={failure?.newError}
+        />
       </div>
+      {failure?.form === undefined || pending ? null : (
+        <InlineAlert
+          retry={
+            failure.form.retryable
+              ? {
+                  label: "再試行",
+                  onRetry: () => startTransition(() => action(new FormData())),
+                }
+              : undefined
+          }
+        >
+          {failure.form.message}
+        </InlineAlert>
+      )}
+      <Button
+        variant="primary"
+        type="submit"
+        disabled={pending || held}
+        busy={pending}
+      >
+        {pending ? "保存中…" : "変更を保存"}
+      </Button>
+      <p className="text-center text-control">
+        <FormLink to="/password-reset">パスワードを再設定</FormLink>
+      </p>
     </form>
   );
 }

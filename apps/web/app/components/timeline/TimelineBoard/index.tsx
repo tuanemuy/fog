@@ -6,56 +6,45 @@ import type {
   TimelineItemView,
   TimelineWindowView,
 } from "@repo/core/application/memo/view";
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  type FormEvent,
   Fragment,
-  useActionState,
   useCallback,
   useEffect,
-  useId,
   useOptimistic,
   useRef,
   useState,
   useTransition,
 } from "react";
-import {
-  HeaderActions,
-  useSheetScrollContainer,
-} from "@/components/layout/ShellSlots";
-import { Button } from "@/components/ui/Button";
+import { useScreenScrollContainer } from "@/components/layout/ShellSlots";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { IconButton } from "@/components/ui/IconButton";
-import { RowError } from "@/components/ui/RowError";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
-import { displayError } from "@/presentation/errorDisplay";
+import { useToday } from "@/components/ui/Today";
+import { useFocusKept } from "@/components/ui/useFocusKept";
+import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
   calendarDateOf,
   formatCalendarDate,
-  formatDay,
+  formatDayHeading,
+  shiftDate,
 } from "@/presentation/time";
-import { loadTimelinePageFn, postMemoFn, softDeleteMemoFn } from "../actions";
-import { Composer } from "../Composer";
-import { DateJump } from "../DateJump";
-import { FilterBar } from "../FilterBar";
-import { type DisplayMemo, MemoEntry } from "../MemoEntry";
+import { loadTimelinePageFn, softDeleteMemoFn } from "../actions";
+import { DraftCard } from "../DraftCard";
+import { FirstMemoCard } from "../FirstMemoCard";
+import { useMemoComposer } from "../MemoComposer";
+import { MemoEntry } from "../MemoEntry";
 import { PageEdge } from "../PageEdge";
 import {
-  isPostMemoResult,
   isSoftDeleteMemoResult,
   isTimelinePageResult,
   TIMELINE_PAGE_LIMIT,
 } from "../schema";
-import { compactSearch, type TimelineSearch, timelineModeOf } from "../search";
-import {
-  DAY_ENTRIES_CLASS,
-  DAY_GROUP_CLASS,
-  DAY_HEADING_CLASS,
-  DAY_HEADING_NOTE_CLASS,
-} from "../styles";
+import { type TimelineSearch, timelineModeOf } from "../search";
+import { useRepeatedJumps } from "../TimelineJump";
 
 export type TimelineTarget = Readonly<{
   memoId: string;
@@ -66,24 +55,18 @@ export type TimelineTarget = Readonly<{
 export type TimelineBoardInitial = TimelineWindowView &
   Readonly<{ target: TimelineTarget | null }>;
 
-type ComposerState = Readonly<{ error: string | null }>;
-
-type ListAction =
-  | Readonly<{ kind: "add"; memo: DisplayMemo }>
-  | Readonly<{ kind: "remove"; id: string }>;
-
 type Direction = "older" | "newer";
-
-/** Whether the keyword bar is shown, and whether it was just opened by hand. */
-type FilterBarState = "closed" | "shown" | "opened";
 
 /** The toast a position-specified visit raises when its memo is not there. */
 const MISSING_TARGET_TOAST: Readonly<
   Record<Exclude<MemoTargetState, "found">, string>
 > = {
-  notFound: "メモが見つかりませんでした",
-  trashed: "メモはゴミ箱にあります",
+  notFound: "指定されたメモが見つかりません",
+  trashed: "指定されたメモはゴミ箱にあります",
 };
+
+/** The rhythm of the column: the same between headings, memos and notices. */
+const STACK_CLASS = "flex flex-col gap-md lg:gap-xl";
 
 /** Newest first, ties broken by id — the order the repository promises. */
 function byTimeline(a: TimelineItemView, b: TimelineItemView): number {
@@ -93,19 +76,16 @@ function byTimeline(a: TimelineItemView, b: TimelineItemView): number {
 }
 
 /**
- * Merges the loader's window with the pages scrolled in since and the
- * in-item saves reported by the leaves. For a memo present twice the
- * higher `version` wins — `version` only ever grows, so that is the
- * re-base rule for both a refetched loader page and an edit that landed
- * before the refetch — and the loader page wins a tie.
+ * Both lists as one. For a memo in both the higher `version` wins — `version`
+ * only ever grows, so that is the re-base rule for both a refetched window and
+ * an edit that landed before the refetch — and `first` wins a tie.
  */
 export function mergeTimeline(
-  initial: readonly TimelineItemView[],
-  loaded: readonly TimelineItemView[],
+  first: readonly TimelineItemView[],
+  second: readonly TimelineItemView[],
 ): TimelineItemView[] {
-  const byId = new Map<string, TimelineItemView>();
-  for (const memo of loaded) byId.set(memo.id, memo);
-  for (const memo of initial) {
+  const byId = new Map(second.map((memo) => [memo.id, memo]));
+  for (const memo of first) {
     const known = byId.get(memo.id);
     if (known === undefined || known.version <= memo.version) {
       byId.set(memo.id, memo);
@@ -114,27 +94,63 @@ export function mergeTimeline(
   return [...byId.values()].sort(byTimeline);
 }
 
-/** The date headings are display-only grouping (`spec/pages/index.md`, P-04). */
+/**
+ * Whether `window` answers for the place `memo` has on the timeline: from its
+ * first memo to its last, and on past an end that has no cursor.
+ */
+export function windowCovers(
+  { items, newerCursor, olderCursor }: TimelineWindowView,
+  memo: TimelineItemView,
+): boolean {
+  const newest = items.at(0);
+  const oldest = items.at(-1);
+  return (
+    (newerCursor === null ||
+      (newest !== undefined && byTimeline(newest, memo) <= 0)) &&
+    (olderCursor === null ||
+      (oldest !== undefined && byTimeline(memo, oldest) <= 0))
+  );
+}
+
+/**
+ * What `window` leaves of the memos held beside it. A memo it covers and does
+ * not carry is gone from the timeline: deleted elsewhere, or edited until it no
+ * longer matches the keyword. About the memos beyond it, it says nothing.
+ */
+export function pruneToWindow(
+  window: TimelineWindowView,
+  held: readonly TimelineItemView[],
+): TimelineItemView[] {
+  const carried = new Set(window.items.map((memo) => memo.id));
+  return held.filter(
+    (memo) => carried.has(memo.id) || !windowCovers(window, memo),
+  );
+}
+
+/** Display-only grouping by calendar date (`spec/pages/index.md`, P-04). */
 export function groupByDay(
-  memos: readonly DisplayMemo[],
-): ReadonlyArray<readonly [string, readonly DisplayMemo[]]> {
-  const groups = new Map<string, DisplayMemo[]>();
+  memos: readonly TimelineItemView[],
+): ReadonlyArray<readonly [string, readonly TimelineItemView[]]> {
+  const groups = new Map<string, TimelineItemView[]>();
   for (const memo of memos) {
-    const day = formatDay(memo.postedAt);
+    const day = calendarDateOf(memo.postedAt);
     groups.set(day, [...(groups.get(day) ?? []), memo]);
   }
   return [...groups.entries()];
 }
 
+/** Which day stands in for the one that has no memo. */
+function nearestDayLabel(asked: string, shown: string): string {
+  if (shown === shiftDate(asked, -1)) return "前日";
+  return shown === shiftDate(asked, 1) ? "翌日" : "最も近い日";
+}
+
 /**
  * The list owner: the client island seeded by the loader that runs the
- * membership-changing mutations (posting with an optimistic entry, deleting
- * with an optimistic removal), pulls pages in from both sentinels, and
- * carries the filter / jump / position state the URL expresses.
- *
- * It is drawn inside the `AppShell`: the filter and the date jump go into
- * the header (`HeaderActions`), the composer into the shell's bottom dock,
- * and a success or a missing target is a toast on the shell.
+ * membership-changing delete with an optimistic removal, pulls pages in from
+ * both sentinels, and shows the position the URL asks for. A new memo comes
+ * in with the refetched window: the shell's editor posts it
+ * (`MemoComposerProvider`).
  */
 export function TimelineBoard({
   initial,
@@ -144,17 +160,14 @@ export function TimelineBoard({
   search: TimelineSearch;
 }) {
   const router = useRouter();
-  const navigate = useNavigate();
   const toast = useToast();
-  const post = useServerFn(postMemoFn);
+  const today = useToday();
+  const composer = useMemoComposer();
   const fetchPage = useServerFn(loadTimelinePageFn);
   const softDelete = useServerFn(softDeleteMemoFn);
   const mode = timelineModeOf(search);
   const keyword = mode.kind === "memo" ? null : mode.keyword;
-  const plainList = mode.kind === "list" && keyword === null;
-  const filterBarId = useId();
 
-  const [draft, setDraft] = useState("");
   const [loaded, setLoaded] = useState<TimelineItemView[]>([]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [cursors, setCursors] = useState<{
@@ -175,36 +188,51 @@ export function TimelineBoard({
   });
   const olderSentinel = useRef<HTMLDivElement>(null);
   const newerSentinel = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLElement>(null);
-  const sheet = useSheetScrollContainer();
-  const [filterBar, setFilterBar] = useState<FilterBarState>(
-    search.q === undefined ? "closed" : "shown",
+  const screen = useScreenScrollContainer();
+  const [deleteTarget, setDeleteTarget] = useState<TimelineItemView | null>(
+    null,
   );
-  const [deleteTarget, setDeleteTarget] = useState<DisplayMemo | null>(null);
-  const [deleteFailure, setDeleteFailure] = useState<{
-    memo: DisplayMemo;
+  const [deleteFailure, setDeleteFailure] = useState<Readonly<{
+    memoId: string;
     message: string;
-  } | null>(null);
+  }> | null>(null);
   const [deleting, startDelete] = useTransition();
+  // Focus returns to the memo's `…` when the confirmation closes, but a memo
+  // that went away took it along, as a retry takes its own button: the list
+  // takes the focus then.
+  const list = useFocusKept<HTMLElement>(deleteTarget !== null, deleting);
 
   const olderCursor =
     cursors.older === undefined ? initial.olderCursor : cursors.older;
   const newerCursor =
     cursors.newer === undefined ? initial.newerCursor : cursors.newer;
 
-  const base = mergeTimeline(initial.items, loaded).filter(
-    (memo) => !removed.has(memo.id),
-  );
-  const [optimistic, dispatch] = useOptimistic<DisplayMemo[], ListAction>(
-    base,
-    (current, action) =>
-      action.kind === "add"
-        ? [action.memo, ...current]
-        : current.filter((memo) => memo.id !== action.id),
-  );
+  // A refetched window starts at the newest memo again, so a new memo pushes
+  // its last one out — to before the first page already scrolled in, which
+  // would leave a hole. Once a page is in or on its way, the window it replaces
+  // joins them. What that window had dropped goes for good, or it would be back
+  // with a window that ends short of it.
+  const [lastWindow, setLastWindow] = useState<TimelineWindowView>(initial);
+  if (lastWindow !== initial) {
+    setLastWindow(initial);
+    const paged =
+      cursors.older !== undefined ||
+      cursors.newer !== undefined ||
+      loadingOlder ||
+      loadingNewer;
+    setLoaded((current) => {
+      const held = pruneToWindow(lastWindow, current);
+      return paged ? mergeTimeline(lastWindow.items, held) : held;
+    });
+  }
 
-  const goto = (next: TimelineSearch) =>
-    navigate({ to: "/", search: compactSearch(next) });
+  const base = mergeTimeline(
+    initial.items,
+    pruneToWindow(initial, loaded),
+  ).filter((memo) => !removed.has(memo.id));
+  const [shown, removeShown] = useOptimistic(base, (current, id: string) =>
+    current.filter((memo) => memo.id !== id),
+  );
 
   const loadMore = useCallback(
     (direction: Direction) => {
@@ -257,10 +285,10 @@ export function TimelineBoard({
           if (hit) loadMore(hit[1]);
         }
       },
-      // The sheet is what scrolls, so the margin that starts the next page
-      // before the sentinel shows has to extend the sheet's scrollport — on
-      // the viewport it would be clipped away by the sheet.
-      { root: sheet.current, rootMargin: "200px" },
+      // The shell's frame is what scrolls, so the margin that starts the next
+      // page before the sentinel shows has to extend its scrollport — on the
+      // viewport it would be clipped away.
+      { root: screen.current, rootMargin: "200px" },
     );
     for (const [element] of watched) observer.observe(element);
     return () => observer.disconnect();
@@ -272,7 +300,7 @@ export function TimelineBoard({
     loadingOlder,
     loadingNewer,
     loadMore,
-    sheet,
+    screen,
   ]);
 
   // A position-specified visit: bring the target into view once it is drawn.
@@ -300,107 +328,75 @@ export function TimelineBoard({
   // that memo heads its day group the group scrolls, so the day heading is
   // what the reader sees first; otherwise the memo row itself does.
   const pivotId = mode.kind === "date" ? initial.pivotId : null;
+  const scrollToPivot = useCallback(
+    (atHead: () => void) => {
+      if (pivotId === null) return;
+      const element = document.getElementById(`memo-${pivotId}`);
+      if (!element || typeof element.scrollIntoView !== "function") return;
+      if (list.current?.querySelector("article") === element) {
+        atHead();
+        return;
+      }
+      const group = element.closest("[data-day-group]");
+      const headsGroup = group?.querySelector("article") === element;
+      (headsGroup && group ? group : element).scrollIntoView({
+        block: "start",
+      });
+    },
+    [pivotId, list],
+  );
+  // A list that has just been drawn is at its head already.
+  useEffect(() => scrollToPivot(() => {}), [scrollToPivot]);
+  const repeatedJumps = useRepeatedJumps();
+  const answered = useRef(repeatedJumps);
   useEffect(() => {
-    if (pivotId === null) return;
-    const element = document.getElementById(`memo-${pivotId}`);
-    if (!element || typeof element.scrollIntoView !== "function") return;
-    // Already at the head of the list: scrolling would gain nothing.
-    if (list.current?.querySelector("article") === element) {
-      return;
-    }
-    const group = element.closest("[data-day-group]");
-    const headsGroup = group?.querySelector("article") === element;
-    (headsGroup && group ? group : element).scrollIntoView({ block: "start" });
-  }, [pivotId]);
+    if (answered.current === repeatedJumps) return;
+    answered.current = repeatedJumps;
+    scrollToPivot(() => screen.current?.scrollTo?.({ top: 0 }));
+  }, [repeatedJumps, scrollToPivot, screen]);
 
   // A jump to a day without memos lands on the nearest one; the heading it
-  // lands under says which day was asked for (状態の例「日付ジャンプ — 指定日
-  // にメモが無いとき」).
+  // lands under says which day was asked for.
   const pivot =
-    pivotId === null ? undefined : optimistic.find((m) => m.id === pivotId);
+    pivotId === null ? undefined : shown.find((memo) => memo.id === pivotId);
+  const pivotDay = pivot && calendarDateOf(pivot.postedAt);
   const missingDayNote =
     mode.kind === "date" &&
-    pivot !== undefined &&
+    pivotDay !== undefined &&
     !initial.items.some((memo) => calendarDateOf(memo.postedAt) === mode.date)
-      ? {
-          day: formatDay(pivot.postedAt),
-          text: `${formatCalendarDate(mode.date)}のメモはありません`,
-        }
+      ? `${formatCalendarDate(mode.date, today)}にメモがないため、${nearestDayLabel(mode.date, pivotDay)}の投稿を表示中です。`
       : null;
 
-  // One post per submit event. Two submits dispatched in the same frame
-  // (`requestSubmit()` twice, Enter and a click) both arrive before the
-  // pending state disables the controls; the second one is stopped here,
-  // before React queues its action, so it neither re-posts after a success
-  // nor re-sends the same body after a failure.
-  const inFlight = useRef(false);
-  const guardSubmit = (event: FormEvent<HTMLFormElement>) => {
-    if (inFlight.current) event.preventDefault();
-  };
-
-  const [state, action, pending] = useActionState<ComposerState, FormData>(
-    async (previous, formData) => {
-      const body = String(formData.get("body") ?? "");
-      if (body.trim().length === 0) return previous;
-      inFlight.current = true;
-      const now = new Date();
-      dispatch({
-        kind: "add",
-        memo: {
-          id: `pending-${now.getTime()}`,
-          body,
-          postedAt: now,
-          updatedAt: now,
-          latestRevisionNumber: 1,
-          version: 0,
-          sourceDocuments: [],
-          pending: true,
-        },
-      });
-      try {
-        readServerFnResult(
-          await post({ data: { body } }),
-          isPostMemoResult,
-          "postMemoFn",
-        );
-        setDraft("");
-        toast("メモを追加しました");
-        // A new memo lives at the head of the plain timeline; a filtered
-        // or repositioned window would not contain it.
-        if (plainList) await router.invalidate();
-        else await goto({});
-        return { error: null };
-      } catch (failure) {
-        // The optimistic entry reverts with the transition; the draft stays.
-        return { error: displayError(failure) };
-      } finally {
-        inFlight.current = false;
-      }
-    },
-    { error: null },
-  );
-
-  const runDelete = (memo: DisplayMemo) => {
+  const runDelete = (memo: TimelineItemView) => {
     setDeleteFailure(null);
     startDelete(async () => {
-      dispatch({ kind: "remove", id: memo.id });
+      removeShown(memo.id);
+      let said = "メモをゴミ箱に移動しました";
       try {
         readServerFnResult(
           await softDelete({ data: { memoId: memo.id } }),
           isSoftDeleteMemoResult,
           "softDeleteMemoFn",
         );
-        // Keep it out of the list across the optimistic revert and until
-        // the refetched window no longer carries it.
-        setRemoved((current) => new Set(current).add(memo.id));
-        setLoaded((current) => current.filter((item) => item.id !== memo.id));
-        setDeleteTarget(null);
-        toast("メモを削除しました");
-        await router.invalidate();
-      } catch (failure) {
-        setDeleteTarget(null);
-        setDeleteFailure({ memo, message: displayError(failure) });
+      } catch (error) {
+        if (toDisplayError(error).kind !== "notFound") {
+          setDeleteTarget(null);
+          setDeleteFailure({
+            memoId: memo.id,
+            message: displayFailure(error, "削除できませんでした。"),
+          });
+          return;
+        }
+        // Another tab or an AI client was first: nothing is left to retry.
+        said = "メモはすでに削除されています";
       }
+      // Keep it out of the list across the optimistic revert and until
+      // the refetched window no longer carries it.
+      setRemoved((current) => new Set(current).add(memo.id));
+      setLoaded((current) => current.filter((item) => item.id !== memo.id));
+      setDeleteTarget(null);
+      toast(said);
+      await router.invalidate();
     });
   };
 
@@ -414,135 +410,95 @@ export function TimelineBoard({
       ]);
     });
 
-  const filterBarOpen = filterBar !== "closed";
-  const clearFilter = () => void goto({ date: search.date });
-
-  const groups = groupByDay(optimistic);
   return (
     <section
       ref={list}
       aria-label="メモ一覧"
-      aria-busy={pending || loadingOlder || loadingNewer || deleting}
+      tabIndex={-1}
+      className={`${STACK_CLASS} outline-none`}
+      aria-busy={loadingOlder || loadingNewer || deleting}
     >
-      <HeaderActions>
-        <IconButton
-          icon="search"
-          label="キーワードで絞り込む"
-          size="md"
-          placement="header"
-          aria-expanded={filterBarOpen}
-          aria-controls={filterBarOpen ? filterBarId : undefined}
-          onClick={() => setFilterBar(filterBarOpen ? "closed" : "opened")}
-        />
-        <DateJump
-          date={search.date}
-          onJump={(date) => void goto({ date, q: search.q })}
-        />
-      </HeaderActions>
-      {filterBarOpen && (
-        <FilterBar
-          id={filterBarId}
-          keyword={search.q}
-          focusOnOpen={filterBar === "opened"}
-          onFilter={(q) =>
-            void goto(
-              q.length > 0 ? { q, date: search.date } : { date: search.date },
-            )
-          }
-          onClear={clearFilter}
-        />
-      )}
+      {mode.kind === "list" && keyword === null ? <DraftCard /> : null}
       {newerCursor && (
         <PageEdge
           sentinelRef={newerSentinel}
           loading={loadingNewer}
-          loadingLabel="新しいメモを読み込み中"
           failed={newerFailed}
           onRetry={() => loadMore("newer")}
         />
       )}
-      {optimistic.length === 0 ? (
-        keyword !== null ? (
-          <EmptyState
-            message={`「${keyword}」に一致するメモは見つかりませんでした`}
-            action={
-              <Button variant="text" onClick={clearFilter}>
-                絞り込みを解除
-              </Button>
-            }
-          />
+      {shown.length === 0 ? (
+        keyword === null ? (
+          <FirstMemoCard onTry={composer.open} />
         ) : (
-          <EmptyState message="最初のメモを書いてみましょう" />
+          <div className="flex flex-col gap-sm px-sm py-2xl font-base">
+            <p className="text-section font-medium wrap-anywhere">
+              「{keyword}」は見つかりませんでした
+            </p>
+            <p className="text-body font-medium text-muted">
+              別のキーワードで検索してみてください。
+            </p>
+          </div>
         )
       ) : (
-        <div>
-          {groups.map(([day, entries]) => (
-            <section key={day} className={DAY_GROUP_CLASS} data-day-group="">
-              <h2 className={DAY_HEADING_CLASS}>
-                {day}
-                {missingDayNote?.day === day && (
-                  <span className={DAY_HEADING_NOTE_CLASS}>
-                    {missingDayNote.text}
-                  </span>
+        groupByDay(shown).map(([day, entries], index) => (
+          <section
+            key={day}
+            className={`${STACK_CLASS} ${index === 0 ? "" : "pt-sm"}`}
+            data-day-group=""
+          >
+            <SectionHeading {...(day === today ? { mark: "new" } : {})}>
+              {formatDayHeading(day, today)}
+            </SectionHeading>
+            {missingDayNote !== null && day === pivotDay ? (
+              <p className="text-meta font-regular text-muted">
+                {missingDayNote}
+              </p>
+            ) : null}
+            {entries.map((memo) => (
+              <Fragment key={memo.id}>
+                <MemoEntry
+                  memo={memo}
+                  highlighted={
+                    target?.state === "found" && target.memoId === memo.id
+                  }
+                  onDelete={setDeleteTarget}
+                  onSaved={onSaved}
+                />
+                {deleteFailure?.memoId === memo.id && (
+                  <InlineAlert
+                    retry={{
+                      label: "再試行",
+                      onRetry: () => runDelete(memo),
+                    }}
+                  >
+                    {deleteFailure.message}
+                  </InlineAlert>
                 )}
-              </h2>
-              <div className={DAY_ENTRIES_CLASS}>
-                {entries.map((memo) => (
-                  <Fragment key={memo.id}>
-                    <MemoEntry
-                      memo={memo}
-                      highlighted={
-                        target?.state === "found" && target.memoId === memo.id
-                      }
-                      onDelete={setDeleteTarget}
-                      onSaved={onSaved}
-                    />
-                    {deleteFailure?.memo.id === memo.id && (
-                      <RowError
-                        message={deleteFailure.message}
-                        retry={{
-                          label: "リトライ",
-                          onRetry: () => runDelete(deleteFailure.memo),
-                        }}
-                      />
-                    )}
-                  </Fragment>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+              </Fragment>
+            ))}
+          </section>
+        ))
       )}
       {olderCursor && (
         <PageEdge
           sentinelRef={olderSentinel}
           loading={loadingOlder}
-          loadingLabel="過去のメモを読み込み中"
           failed={olderFailed}
           onRetry={() => loadMore("older")}
         />
       )}
       <ConfirmDialog
         open={deleteTarget !== null}
-        title="メモを削除しますか？"
-        description="メモはゴミ箱に移動し、保持期限を過ぎると完全に削除されます。"
-        confirmLabel="削除"
-        danger
+        title="このメモをゴミ箱に移動しますか？"
+        description="ゴミ箱にある間は、履歴ごと復元できます。"
+        confirmLabel="ゴミ箱に移動"
+        pendingLabel="移動中"
         pending={deleting}
         onConfirm={() => {
           if (deleteTarget) runDelete(deleteTarget);
         }}
-        onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
-        }}
-      />
-      <Composer
-        draft={draft}
-        onDraftChange={setDraft}
-        action={action}
-        onSubmit={guardSubmit}
-        pending={pending}
-        error={state.error}
+        onCancel={() => setDeleteTarget(null)}
       />
     </section>
   );

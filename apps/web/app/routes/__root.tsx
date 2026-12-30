@@ -19,11 +19,19 @@ import "@/components/settings/actions";
 import "@/components/timeline/actions";
 import "@/components/topics/actions";
 import "@/components/trash/actions";
-import type { ReactNode } from "react";
-import { AuthSheet, AuthSheetRouteError } from "@/components/layout/AuthSheet";
+import manropeCss from "@fontsource-variable/manrope/index.css?url";
+import notoSansJpCss from "@fontsource-variable/noto-sans-jp/index.css?url";
+import { type ReactNode, useEffect } from "react";
+import { AuthFrame, AuthFrameRouteError } from "@/components/layout/AuthFrame";
+import { useLandingFocus } from "@/components/layout/useLandingFocus";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { buildHead } from "@/presentation/head";
 import appCss from "../styles/index.css?url";
+
+const STYLESHEETS = [manropeCss, notoSansJpCss, appCss].map((href) => ({
+  rel: "stylesheet",
+  href,
+}));
 
 export const loadAppContext = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])
@@ -35,6 +43,17 @@ export const loadAppContext = createServerFn({ method: "GET" })
     return { config: container.config };
   });
 
+let appContext: Awaited<ReturnType<typeof loadAppContext>> | undefined;
+
+/**
+ * The config holds for as long as the page lives, and the document already
+ * carries it (`RootComponent`): a navigation in the browser does not ask for
+ * it again, so it neither waits on that call nor fails with it.
+ */
+async function readAppContext() {
+  return appContext ?? (await loadAppContext());
+}
+
 const SITE_ASSET_LINKS = [
   { rel: "icon", href: "/favicon.ico", sizes: "any" },
   { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
@@ -44,10 +63,9 @@ const SITE_ASSET_LINKS = [
 
 export const Route = createRootRoute({
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
-  beforeLoad: () => loadAppContext(),
+  beforeLoad: () => readAppContext(),
   head: ({ match }) => {
-    const stylesheet = { rel: "stylesheet", href: appCss };
-    const baseLinks = [...SITE_ASSET_LINKS, stylesheet];
+    const baseLinks = [...SITE_ASSET_LINKS, ...STYLESHEETS];
     const config = match.context?.config;
     if (!config) return { links: baseLinks };
     const { meta, links } = buildHead(config);
@@ -55,23 +73,30 @@ export const Route = createRootRoute({
   },
   shellComponent: RootDocument,
   component: RootComponent,
-  errorComponent: AuthSheetRouteError,
+  errorComponent: AuthFrameRouteError,
 });
 
 /**
  * A URL no route serves is answered here (`notFoundMode: "root"`), and the
- * root has no frame of its own: the router's default 404 is drawn on the auth
- * sheet. The root declares no not-found component — one here would also catch
- * a screen's `notFound()` and pull it out of the app shell (`router.tsx`).
+ * root has no frame of its own: the router's default 404 is drawn on the frame
+ * of the signed-out screens. The root declares no not-found component — one
+ * here would also catch a screen's `notFound()` and pull it out of the app
+ * shell (`router.tsx`).
  */
 function RootComponent() {
+  const config = Route.useRouteContext({ select: (context) => context.config });
+  // Effects run in the browser only: the server keeps nothing between requests.
+  useEffect(() => {
+    appContext = { config };
+  }, [config]);
+  useLandingFocus();
   const unknownUrl = Route.useMatch({
     select: (match) => match.globalNotFound === true,
   });
   return unknownUrl ? (
-    <AuthSheet>
+    <AuthFrame>
       <Outlet />
-    </AuthSheet>
+    </AuthFrame>
   ) : (
     <Outlet />
   );

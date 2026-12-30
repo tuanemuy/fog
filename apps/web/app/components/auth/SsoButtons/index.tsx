@@ -1,22 +1,22 @@
 import { ButtonAnchor } from "@/components/ui/ButtonAnchor";
-import { Icon, type IconName } from "@/components/ui/Icon";
 import type { SsoErrorCode } from "../schema";
 
-type Provider = Readonly<{ name: string; icon: IconName }>;
-
-/** The providers with a glyph; a name the list carries but this table lacks is shown as itself, without a glyph. */
-const PROVIDERS: Readonly<Record<string, Provider>> = {
-  google: { name: "Google", icon: "google" },
-  apple: { name: "Apple", icon: "apple" },
+const PROVIDER_NAMES: Readonly<Record<string, string>> = {
+  google: "Google",
+  apple: "Apple",
 };
 
-/** 「Google で続行」 on login, 「Google で登録」 on signup (`login.html` / `signup.html`). */
+/** The provider as the screens name it: 「Google」 for `google`. */
+export function providerName(provider: string): string {
+  return PROVIDER_NAMES[provider] ?? provider;
+}
+
+/** 「Google で続行」 on login, 「Google で登録」 on signup. */
 export function ssoButtonLabel(
   provider: string,
   mode: "login" | "signup",
 ): string {
-  const name = PROVIDERS[provider]?.name ?? provider;
-  return `${name} で${mode === "signup" ? "登録" : "続行"}`;
+  return `${providerName(provider)} で${mode === "signup" ? "登録" : "続行"}`;
 }
 
 /** `/auth/sso/:provider/start` with the page it started from and the return path. */
@@ -33,60 +33,62 @@ export function ssoStartHref(
 }
 
 /** The wording of a `?sso_error=` the bare handler redirected with (P-01 / P-02). */
-export function renderSsoError(
-  code: SsoErrorCode,
-  mode: "login" | "signup",
-): string {
+export function renderSsoError(code: SsoErrorCode): string {
   switch (code) {
     case "email_registered":
-      return mode === "signup"
-        ? "このメールアドレスは既に登録されています。パスワードでログインしてください"
-        : "このメールアドレスはパスワードで登録されています。パスワードでログインしてください";
     case "already_used":
-      return "この外部アカウントは既に別のアカウントに連携されています";
+      return "このアカウントまたはメールアドレスはすでに登録されています。パスワードでログインしてください。";
     case "unverified":
-      return "外部アカウントのメールアドレスが確認されていません";
+      return "外部アカウントのメールアドレスが確認されていません。";
     case "failed":
-      return "外部アカウントでの認証に失敗しました。もう一度お試しください";
+      return "外部サービスでの認証に失敗しました。";
   }
 }
 
 /**
- * The SSO half of P-01 / P-02 (`.sso-group` in `login.html`): outline
- * buttons, one per provider, stretched to the sheet's width. They are
- * `ButtonAnchor`s, because the round trip is a redirect chain the bare
- * handler owns — neither a server function nor a route the router serves.
- * Drawn from `AppConfig.ssoProviders` — only a provider with
- * an adapter is offered — and absent altogether when none is configured.
+ * The SSO half of P-01 / P-02: a white button per provider under 「または」.
+ * They are `ButtonAnchor`s, because the round trip is a redirect chain the
+ * bare handler owns — neither a server function nor a route the router
+ * serves. Drawn from `AppConfig.ssoProviders` — only a provider with an
+ * adapter is offered — and absent altogether when none is configured.
  */
 export function SsoButtons({
   mode,
   redirectTo,
   providers,
+  dense,
 }: {
   mode: "login" | "signup";
   redirectTo: string | undefined;
   providers: readonly string[];
+  /** Closes up on a narrow screen, with the form above it. */
+  dense: boolean;
 }) {
   if (providers.length === 0) return null;
   return (
-    <nav
-      className="mt-lg flex flex-col gap-sm"
-      aria-label="外部アカウントで続行"
-    >
-      {providers.map((provider) => {
-        const icon = PROVIDERS[provider]?.icon;
-        return (
+    <>
+      <p
+        className={`flex items-center gap-md text-caption font-medium text-muted lg:my-xl ${dense ? "my-lg" : "my-xl"}`}
+        aria-hidden="true"
+      >
+        <span className="flex-1 border-t border-line" />
+        または
+        <span className="flex-1 border-t border-line" />
+      </p>
+      <nav
+        className="grid auto-cols-fr grid-flow-col gap-md"
+        aria-label="外部アカウント"
+      >
+        {providers.map((provider) => (
           <ButtonAnchor
             key={provider}
-            variant="outline"
+            variant="secondary"
             href={ssoStartHref(provider, mode, redirectTo)}
           >
-            {icon === undefined ? null : <Icon name={icon} size="md" />}
             {ssoButtonLabel(provider, mode)}
           </ButtonAnchor>
-        );
-      })}
-    </nav>
+        ))}
+      </nav>
+    </>
   );
 }

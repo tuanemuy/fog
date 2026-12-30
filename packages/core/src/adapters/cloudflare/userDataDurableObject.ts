@@ -69,7 +69,6 @@ import type {
 } from "@repo/core/application/knowledge/gateway";
 import { getDocumentProcedure } from "@repo/core/application/knowledge/getDocument";
 import { getTopicProcedure } from "@repo/core/application/knowledge/getTopic";
-import { getTopicNameProcedure } from "@repo/core/application/knowledge/getTopicName";
 import { listDocumentRevisionsProcedure } from "@repo/core/application/knowledge/listDocumentRevisions";
 import { listDocumentSourceMemosProcedure } from "@repo/core/application/knowledge/listDocumentSourceMemos";
 import { listDocumentsReferencingMemoProcedure } from "@repo/core/application/knowledge/listDocumentsReferencingMemo";
@@ -80,9 +79,9 @@ import { trashTopicProcedure } from "@repo/core/application/knowledge/trashTopic
 import { updateTopicProcedure } from "@repo/core/application/knowledge/updateTopic";
 import type {
   CreateDocumentView,
+  DocumentDetailView,
   DocumentDiffView,
   DocumentRevisionsView,
-  DocumentView,
   EditDocumentByAiView,
   EditDocumentView,
   ReferencingDocumentsView,
@@ -90,7 +89,6 @@ import type {
   SourceMemosView,
   TopicDetailView,
   TopicListView,
-  TopicNameView,
   TopicView,
   TrashTopicView,
 } from "@repo/core/application/knowledge/view";
@@ -141,6 +139,7 @@ import type {
   RestoreDocumentDto,
   TrashItemRefDto,
 } from "@repo/core/application/trash/gateway";
+import { getTrashItemProcedure } from "@repo/core/application/trash/getTrashItem";
 import { hardDeleteTrashItemProcedure } from "@repo/core/application/trash/hardDeleteTrashItem";
 import { listTrashProcedure } from "@repo/core/application/trash/listTrash";
 import { restoreDocumentProcedure } from "@repo/core/application/trash/restoreDocument";
@@ -151,6 +150,7 @@ import type {
   RestoreDocumentView,
   RestoreMemoView,
   RestoreTopicView,
+  TrashItemView,
   TrashListView,
 } from "@repo/core/application/trash/view";
 import type { AccountState } from "@repo/core/domain/identity/ports/accountStore";
@@ -574,6 +574,14 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
     );
   }
 
+  async getTrashItem(
+    ref: TrashItemRefDto,
+  ): Promise<RpcEnvelope<TrashItemView>> {
+    return this.envelope(() =>
+      this.runUnitOfWork((ctx) => getTrashItemProcedure(ctx, ref)),
+    );
+  }
+
   async restoreMemo(memoId: string): Promise<RpcEnvelope<RestoreMemoView>> {
     return this.envelope(() => {
       const now = this.config.clock.now();
@@ -764,12 +772,6 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
     );
   }
 
-  async getTopicName(topicId: string): Promise<RpcEnvelope<TopicNameView>> {
-    return this.envelope(() =>
-      this.runUnitOfWork((ctx) => getTopicNameProcedure(ctx, topicId)),
-    );
-  }
-
   async search(input: SearchQueryDto): Promise<RpcEnvelope<SearchOutputView>> {
     return this.envelope(() =>
       this.runUnitOfWork((ctx) => searchProcedure(ctx, input)),
@@ -847,7 +849,9 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
     });
   }
 
-  async getDocument(documentId: string): Promise<RpcEnvelope<DocumentView>> {
+  async getDocument(
+    documentId: string,
+  ): Promise<RpcEnvelope<DocumentDetailView>> {
     return this.envelope(() =>
       this.runUnitOfWork((ctx) => getDocumentProcedure(ctx, documentId)),
     );

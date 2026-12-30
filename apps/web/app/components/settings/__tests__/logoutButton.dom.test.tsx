@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LogoutButton } from "@/components/settings/LogoutButton";
 import { AppServerError } from "@/presentation/errorResponse";
@@ -12,68 +18,136 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
   useServerFn: (fn: unknown) => fn,
 }));
 
-vi.mock("@/components/auth/actions", () => ({
-  loginFn: vi.fn(),
-  registerFn: vi.fn(),
-  logoutFn: mocks.logoutFn,
-}));
+vi.mock("@/components/auth/actions", () => ({ logoutFn: mocks.logoutFn }));
 
 const assign = vi.fn<(url: string) => void>();
-const originalLocation = window.location;
 
 beforeEach(() => {
-  Object.defineProperty(window, "location", {
-    configurable: true,
-    value: { ...originalLocation, assign },
-  });
+  vi.stubGlobal("location", { ...window.location, assign });
 });
 
 afterEach(() => {
-  Object.defineProperty(window, "location", {
-    configurable: true,
-    value: originalLocation,
-  });
-  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
 });
 
+const ask = async () => {
+  fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
+  return screen.findByRole("dialog");
+};
+
+async function confirm() {
+  const dialog = await ask();
+  fireEvent.click(within(dialog).getByRole("button", { name: "ログアウト" }));
+  return dialog;
+}
+
 describe("LogoutButton", () => {
-  it("navigates to /login once the server confirms the session ended", async () => {
-    mocks.logoutFn.mockResolvedValue({ ok: true });
+  it("asks first; cancelling keeps the session", async () => {
     render(<LogoutButton />);
-    fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
+    const dialog = await ask();
+    expect(within(dialog).getByRole("heading").textContent).toBe(
+      "ログアウトしますか？",
+    );
+    expect(dialog.textContent).toContain(
+      "もう一度使うには、ログインが必要です。",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.logoutFn).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("navigates to /login once the server confirms the session ended, not before", async () => {
+    let settle!: (value: unknown) => void;
+    mocks.logoutFn.mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    render(<LogoutButton />);
+    const dialog = await confirm();
+    const running = await within(dialog).findByRole("button", {
+      name: "ログアウト中",
+    });
+    expect((running as HTMLButtonElement).disabled).toBe(true);
+    expect(assign).not.toHaveBeenCalled();
+    settle({ ok: true });
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows the rejection and stays", async () => {
-    mocks.logoutFn.mockRejectedValue(
-      new AppServerError({
-        kind: "system",
-        code: "SESSION_ERROR",
-        message: "x",
-        retryable: false,
+  // A resolved value that is not the server function's — the platform
+  // answering for it — is not a confirmation that the cookie was cleared.
+  it.each([
+    [
+      "a rejection",
+      () =>
+        mocks.logoutFn.mockRejectedValue(
+          new AppServerError({
+            kind: "system",
+            code: "SESSION_ERROR",
+            message: "x",
+            retryable: false,
+          }),
+        ),
+    ],
+    [
+      "a resolved value of the wrong shape",
+      () => mocks.logoutFn.mockResolvedValue({ status: 500, unhandled: true }),
+    ],
+  ])("stays in the question on %s", async (_label, fail) => {
+    fail();
+    render(<LogoutButton />);
+    const dialog = await confirm();
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toBe("ログアウトできませんでした。再試行");
+    expect(assign).not.toHaveBeenCalled();
+    // The button that held the focus was disabled while it ran.
+    await waitFor(() =>
+      expect(document.activeElement?.contains(alert)).toBe(true),
+    );
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    // Asked again, it starts over.
+    fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await ask();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("sends the logout again on 「再試行」, without the last failure while it runs", async () => {
+    let settle!: (value: unknown) => void;
+    mocks.logoutFn.mockRejectedValueOnce(new Error("offline"));
+    mocks.logoutFn.mockReturnValueOnce(
+      new Promise((resolve) => {
+        settle = resolve;
       }),
     );
     render(<LogoutButton />);
-    fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("システムエラーが発生しました");
+    const dialog = await confirm();
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "再試行" }),
+    );
+    expect(mocks.logoutFn).toHaveBeenCalledTimes(2);
+    await within(dialog).findByRole("button", { name: "ログアウト中" });
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(assign).not.toHaveBeenCalled();
-    // First in the form, above the button it belongs to.
-    const button = screen.getByRole("button", { name: "ログアウト" });
-    expect(
-      alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    settle({ ok: true });
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
   });
 
-  // A resolved value that is not the server function's — the platform
-  // answering for it — is not a confirmation that the cookie was cleared.
-  it("treats a resolved value of the wrong shape as a system error and stays", async () => {
-    mocks.logoutFn.mockResolvedValue({ status: 500, unhandled: true });
+  it("offers no second try for a failure that names its reason", async () => {
+    mocks.logoutFn.mockRejectedValue(
+      new AppServerError({
+        kind: "unauthorized",
+        code: "UNAUTHORIZED",
+        message: "x",
+      }),
+    );
     render(<LogoutButton />);
-    fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("システムエラーが発生しました");
-    expect(assign).not.toHaveBeenCalled();
+    const dialog = await confirm();
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).not.toContain("ログアウトできませんでした。");
+    expect(within(alert).queryByRole("button")).toBeNull();
   });
 });

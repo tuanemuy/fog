@@ -9,7 +9,11 @@ export type MemoSearchResultView = Readonly<{
 export type DocumentSearchResultView = Readonly<{
   type: "document";
   id: string;
+  title: string;
+  /** From the title and the body together. */
   snippet: string;
+  /** From the body alone, to stand under `title`; empty with an empty body. */
+  bodySnippet: string;
   timestamp: Date;
   topicId: string;
   topicName: string;

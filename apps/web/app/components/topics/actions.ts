@@ -9,7 +9,7 @@ import {
   updateTopicSchema,
 } from "./schema";
 
-/** S-DT-01. Dispatched from the list's form; the list owner shows the optimistic row. */
+/** S-DT-01. */
 export const createTopicFn = createServerFn({ method: "POST" })
   .middleware([errorResponseMiddleware, noStoreMiddleware])
   .inputValidator(validateInput(createTopicSchema))
@@ -22,7 +22,7 @@ export const createTopicFn = createServerFn({ method: "POST" })
     return module.createTopic({ container, input: { userId, ...data } });
   });
 
-/** S-DT-03: rename, re-describe, 完了にする / 完了を解除. */
+/** S-DT-03: rename, re-describe, 完了にする / 進行中に戻す. */
 export const updateTopicFn = createServerFn({ method: "POST" })
   .middleware([errorResponseMiddleware, noStoreMiddleware])
   .inputValidator(validateInput(updateTopicSchema))

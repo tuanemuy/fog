@@ -2,8 +2,8 @@
 @import "./tokens.css";
 @import "./theme.css";
 
-/* Tailwind's `container` turns the breakpoints into widths; the frame width
-   here is `--sheet-*`. The word turns up in prose the scanner reads, so it is
+/* Tailwind's `container` turns the breakpoints into widths; the frame widths
+   here are `--width-*`. The word turns up in prose the scanner reads, so it is
    switched off rather than left to appear in the CSS. */
 @source not inline("container");
 
@@ -20,11 +20,36 @@
   }
 
   body {
-    background: var(--gradient-page);
-    background-attachment: fixed;
+    background: var(--color-canvas);
     font-family: var(--font-base);
-    font-size: var(--text-base);
-    color: var(--color-neutral-900);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    color: var(--color-ink);
+  }
+
+  /* 画面を移ったあとに焦点を受ける（`useLandingFocus`）。操作ではないので
+     リングは描かない */
+  h1:focus,
+  main:focus {
+    outline: none;
+  }
+
+  /* 貼り付いた見出しの操作は、スクロールする枠が見出しのために空けた余白
+     （`scroll-pt-landing`）の中にある。見えている操作に焦点が移るだけで一覧が
+     動かないように、その分を引く。広い画面の値はどちらの幅でも足りる */
+  main header * {
+    scroll-margin-top: calc(-1 * var(--space-landing-lg));
+  }
+
+  /* 見出しの入力欄に打つたびに、ブラウザは文字の位置を余白の内側へ入れようと
+     して一覧を動かす。焦点がそこにある間は枠の余白を外し（`AppShell`）、
+     スクリプトが送る先のほうに同じ余白を持たせる */
+  main:has(header input:focus) :is(section, article) {
+    scroll-margin-top: var(--space-landing);
+
+    @variant lg {
+      scroll-margin-top: var(--space-landing-lg);
+    }
   }
 
   /* タップで既定のハイライトの四角が出ると、操作面の形がプリミティブの
@@ -35,12 +60,6 @@
   textarea,
   label {
     -webkit-tap-highlight-color: transparent;
-  }
-
-  /* シートがスクロールコンテナなので、指定メモ・日付ジャンプの着地点が枠の
-     上端に張り付かないための余白は、着地する要素ごとではなくコンテナが持つ */
-  [data-scroll-restoration-id] {
-    scroll-padding-top: var(--space-lg);
   }
 
   /* `prefers-reduced-motion: reduce` では transition を無効化する（全画面共通） */

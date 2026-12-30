@@ -3,14 +3,17 @@
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { usePageHeadingOwner } from "@/components/ui/PageHeading";
+import {
+  usePageHeadingOwner,
+  useStandInHeader,
+} from "@/components/ui/PageHeading";
+import { ResultCard } from "@/components/ui/ResultCard";
 
 /**
  * The route error and the failed load of a streamed fragment:
- * 「読み込めませんでした」 and
- * 「再試行」, drawn where the screen was. The router's default error
- * component; the layouts wrap it in the auth sheet.
+ * 「読み込めませんでした」 and 「再試行」, drawn where the screen was. The
+ * router's default error component; `AuthFrameRouteError` puts it in the auth
+ * frame.
  *
  * The sentence is fixed: nothing of the error — a message a layer wrote, a
  * value that came off the wire — reaches the page. Logging is the router's
@@ -24,6 +27,7 @@ import { usePageHeadingOwner } from "@/components/ui/PageHeading";
 export function RouteError() {
   const router = useRouter();
   const owner = usePageHeadingOwner();
+  const header = useStandInHeader();
   // Plain state rather than `useTransition`: in the browser, a transition
   // around `router.invalidate()` kept its pending flag up after a retry that
   // failed again had settled, leaving the button disabled for good.
@@ -37,20 +41,25 @@ export function RouteError() {
     }
   };
   return (
-    <div role="alert">
-      <EmptyState
-        message="読み込めませんでした"
-        asPageHeading={owner === "screen"}
-        action={
-          <Button
-            variant="fill"
-            disabled={retrying}
-            onClick={() => void retry()}
-          >
-            再試行
-          </Button>
-        }
-      />
-    </div>
+    <>
+      {header}
+      <div role="alert">
+        <ResultCard
+          title="読み込めませんでした"
+          description="通信環境を確認してください。"
+          asPageHeading={owner === "screen"}
+          action={
+            <Button
+              variant="primary-lg"
+              disabled={retrying}
+              busy={retrying}
+              onClick={() => void retry()}
+            >
+              再試行
+            </Button>
+          }
+        />
+      </div>
+    </>
   );
 }

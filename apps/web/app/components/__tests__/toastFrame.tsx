@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { ToastProvider, ToastRegion } from "@/components/ui/Toast";
 
 /**
- * The frame's half of the toasts (`AppShell` / `AuthSheet`): the provider
+ * The frame's half of the toasts (`AppShell` / `AuthFrame`): the provider
  * around the screen under test and the one region it draws toasts in. A
  * screen drawn inside a frame of its own already has both — find its region
  * with `toastRegion` instead of wrapping it again.

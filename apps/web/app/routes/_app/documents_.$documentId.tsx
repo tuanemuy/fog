@@ -3,7 +3,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
-import { DocumentSkeleton } from "@/components/documents/DocumentSkeleton";
+import { KnowledgeSkeleton } from "@/components/knowledge/KnowledgeBody";
+import { HeaderActions } from "@/components/layout/ShellSlots";
+import { ActionMenuPending } from "@/components/ui/ActionMenu";
 import { Deferred } from "@/components/ui/Deferred";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
@@ -27,13 +29,13 @@ const renderDocument = createServerFn({ method: "GET" })
   });
 
 /**
- * P-08. The document's own title is the page's `h1`, drawn in the sheet, so
- * the header's `document` is a label. `documents_` keeps it out of any
- * `/documents` layout the tree may grow.
+ * P-08. `documents_` keeps it out of any `/documents` layout the tree may
+ * grow.
  */
 export const Route = createFileRoute("/_app/documents_/$documentId")({
   staticData: {
-    header: { kind: "back", entity: "document", back: "/topics", h1: "sheet" },
+    header: { kind: "back", title: "ドキュメント", back: "/topics" },
+    rail: true,
   },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
@@ -48,16 +50,26 @@ export const Route = createFileRoute("/_app/documents_/$documentId")({
       title: "ドキュメント — fog",
       path: `/documents/${params.documentId}`,
     }),
+  pendingComponent: DocumentPending,
   component: DocumentPage,
 });
 
 function DocumentPage() {
   const { Document } = Route.useLoaderData();
   return (
-    <div className="pb-sheet-end">
-      <Suspense fallback={<DocumentSkeleton mode="read" />}>
-        <Deferred promise={Document} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<DocumentPending />}>
+      <Deferred promise={Document} />
+    </Suspense>
+  );
+}
+
+function DocumentPending() {
+  return (
+    <>
+      <HeaderActions>
+        <ActionMenuPending label="ドキュメントの操作" />
+      </HeaderActions>
+      <KnowledgeSkeleton />
+    </>
   );
 }

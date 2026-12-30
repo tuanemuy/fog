@@ -1,31 +1,36 @@
-import { ButtonLink } from "@/components/ui/ButtonLink";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { FormLink } from "@/components/ui/FormLink";
+
+import { KnowledgeBody } from "../KnowledgeBody";
+
+export type KnowledgeNotFoundProps = Readonly<{
+  subject: "トピック" | "ドキュメント" | "作成先トピック";
+  /** The sentence is the page's `h1`, under a header that draws none. */
+  asPageHeading?: boolean;
+}>;
 
 /**
- * The 「見つからない」 state of P-07 / P-08 / P-09 / P-10: a wrong or
- * deleted id, as one sentence with the way back to the topic list.
- *
- * On a screen whose route leaves the `h1` to a title this state stands in
- * for (`h1: "sheet"`), the sentence is that heading. It is told so rather
- * than reading `usePageHeadingOwner`, because this is drawn in the streamed
- * RSC tree, where the client frame's context does not reach.
+ * What stands in for a topic or a document that is not there — never was, or
+ * in the trash — with the way back to the topics.
  */
 export function KnowledgeNotFound({
   subject,
   asPageHeading = false,
-}: {
-  subject: "トピック" | "ドキュメント";
-  asPageHeading?: boolean;
-}) {
+}: KnowledgeNotFoundProps) {
   return (
-    <EmptyState
-      message={`${subject}が見つかりません`}
-      asPageHeading={asPageHeading}
-      action={
-        <ButtonLink variant="fill" to="/topics">
-          トピック一覧へ
-        </ButtonLink>
-      }
-    />
+    <KnowledgeBody>
+      <EmptyState
+        title={`${subject}が見つかりません`}
+        description="すでに削除されたか、URLが間違っています。"
+        asPageHeading={asPageHeading}
+        action={
+          <p className="text-control">
+            <FormLink to="/topics">
+              トピック一覧へ <span aria-hidden="true">→</span>
+            </FormLink>
+          </p>
+        }
+      />
+    </KnowledgeBody>
   );
 }

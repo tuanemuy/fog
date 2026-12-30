@@ -11,11 +11,7 @@
  * client through the same server function, so the skeleton → content flow is
  * unchanged. Limit: browser checks under `pnpm dev` therefore do not cover
  * the SSR streaming path; verify that on the preview build.
- *
- * `pendingComponent: () => null` leaves the fragment skeleton as the only
- * fallback (AGENTS.md, "Loading fallbacks").
  */
 export const streamingRouteOptions = {
   ssr: !import.meta.env.DEV,
-  pendingComponent: () => null,
 } as const;

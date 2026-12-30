@@ -47,10 +47,10 @@ Since the route file also enters the client graph, do not statically import serv
 
 #### Streaming variant: defer the payload and show a skeleton
 
-The awaited form blocks navigation until the data is fully resolved. To make the shell appear instantly and stream the fragment in, the bridge **returns the unresolved promise** and a client-side `<Suspense>` boundary renders a skeleton until the React Flight payload arrives. This is the form every route under `apps/web/app/routes/_app/` takes. The timeline route, verbatim:
+The awaited form blocks navigation until the data is fully resolved. To make the shell appear instantly and stream the fragment in, the bridge **returns the unresolved promise** and a client-side `<Suspense>` boundary renders a skeleton until the React Flight payload arrives. This is the form every route under `apps/web/app/routes/_app/` takes. The timeline route, without its second fragment:
 
 ```tsx
-// apps/web/app/routes/_app/index.tsx
+// apps/web/app/routes/_app/index.tsx (excerpt)
 const renderTimeline = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])
   .inputValidator(validateInput(timelineSearchSchema))
@@ -60,16 +60,17 @@ const renderTimeline = createServerFn({ method: "GET" })
   });
 
 export const Route = createFileRoute("/_app/")({
-  staticData: { header: { kind: "top", title: "タイムライン" } },
+  staticData: { header: { kind: "top", title: "タイムライン" }, rail: true },
   // Mandatory for the streaming variant: a re-run loader hands out a fresh
   // promise and would re-suspend the boundary on every revisit.
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
   validateSearch: (search) => timelineSearchSchema.parse(search),
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const { Timeline } = await renderTimeline({ data: deps });
-    return { Timeline }; // still a Promise<ReactNode>
+  loader: ({ deps }) => {
+    // Not awaited: a slow or failed call waits and fails where the list stands.
+    const Timeline = renderTimeline({ data: deps }).then((r) => r.Timeline);
+    return unawaited({ Timeline, loadId: Date.now() });
   },
   head: ({ match }) =>
     routeHead(match, { title: "タイムライン — fog", path: "/" }),
@@ -77,27 +78,43 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function TimelinePage() {
-  const { Timeline } = Route.useLoaderData();
+  const load = Route.useLoaderData();
+  const { Timeline, loadId } = load;
+  const search = Route.useSearch();
   return (
-    <div className="pb-sheet-end-composer">
-      <Suspense fallback={<TimelineSkeleton />}>
-        <Deferred promise={Timeline} />
-      </Suspense>
-    </div>
+    <>
+      <TimelineHeader search={search} />
+      <CatchBoundary
+        key={JSON.stringify(search)}
+        getResetKey={() => loadId}
+        errorComponent={RouteError}
+        onCatch={(error) => {
+          markLoadFailed(load);
+          reportRouteError(error);
+        }}
+      >
+        <Suspense fallback={<SkeletonCards />}>
+          <Deferred promise={Timeline} />
+        </Suspense>
+      </CatchBoundary>
+      <Rail>
+        <TimelineCalendar search={search} />
+      </Rail>
+    </>
   );
 }
 ```
 
-The wrapper is the screen's share of the sheet's inner padding: the app shell holds the top and side padding and the text column's width, the same on every screen, and the screen holds only the foot — `pb-sheet-end`, or `pb-sheet-end-composer` where the composer floats over it. No test checks that a screen sets its foot; a missing one shows as the last row flush with the sheet's bottom edge.
+What the URL alone decides — the header's search field, the calendar — is drawn outside the boundary, so it is there at once and does not move when the list arrives. The frame is the shell's: the header comes from `staticData.header`, `HeaderActions` and `HeaderTakeover` put a screen's controls into it, and `Rail` fills the right column of a route that declares `rail: true` (`apps/web/app/components/layout/ShellSlots`). A screen whose title is its data (a topic's name) declares `{ kind: "screen" }` and draws the row itself with `ScreenHeader`.
 
 Two helpers carry the pattern:
 
-- `streamingRouteOptions` (`apps/web/app/presentation/streamingRoute.ts`) is spread into every streaming route. It sets `pendingComponent: () => null`, so the fragment skeleton is the only fallback, and `ssr: !import.meta.env.DEV`: under `vite dev` an SSR response carrying an RSC payload never emits the stream end, so the streamed leaf stays unhydrated; the production build (`pnpm build && pnpm preview`) streams and hydrates correctly. Limit: browser checks under `pnpm dev` therefore do not cover the SSR streaming path — verify that on the preview build.
-- `Deferred` (`apps/web/app/components/ui/Deferred/index.tsx`) resolves the promise on the client with `use(useDeferredValue(promise))`. The `useDeferredValue` is what keeps the already-resolved content on screen when `router.invalidate()` hands out a *replacement* promise after a mutation: router state arrives through an external store and cannot ride a transition, so without it the boundary would drop back to its fallback and an optimistic entry would flash away before the refetched list replaced it.
+- `streamingRouteOptions` (`apps/web/app/presentation/streamingRoute.ts`) is spread into every streaming route. It sets `ssr: !import.meta.env.DEV`: under `vite dev` an SSR response carrying an RSC payload never emits the stream end, so the streamed leaf stays unhydrated; the production build (`pnpm build && pnpm preview`) streams and hydrates correctly. Limit: browser checks under `pnpm dev` therefore do not cover the SSR streaming path — verify that on the preview build.
+- `Deferred` (`apps/web/app/components/ui/Deferred/index.tsx`) resolves the promise on the client with `use(useDeferredValue(promise))`. The `useDeferredValue` is what keeps the already-resolved content on screen when `router.invalidate()` hands out a *replacement* promise after a mutation: router state arrives through an external store and cannot ride a transition, so without it the boundary would drop back to its fallback, and the list would be gone for as long as the refetch takes.
 
-A skeleton is the loaded screen's own DOM with the text laid over, not a row of bars standing in for it: it is built from the same primitives and elements as the fragment it replaces, and only the text is wrapped in `Sk` (`apps/web/app/components/ui/Sk`), which hides the glyphs behind a flat block and keeps the line's real height — so the swap moves nothing. `Sk` does not animate, and nothing else in a skeleton does either. The skeletons are `TimelineSkeleton`, `TopicsSkeleton`, `TopicDetailSkeleton`, `DocumentSkeleton` (read / edit), `SearchSkeleton`, `TrashSkeleton`, `RevisionHistorySkeleton`, `SettingsSkeleton` and `PasswordResetDoneSkeleton`, each next to its feed under `apps/web/app/components/<area>/`; `RoutePendingFallback` (`apps/web/app/components/ui/RoutePendingFallback`) is the route-level one. All but `SearchSkeleton` wrap their whole area in one `LoadingRegion` (`apps/web/app/components/ui/LoadingRegion`) — the single `role="status"` with `aria-busy` and the loading label — hide the stand-ins from assistive technology and draw the controls out of reach. On a route that declares `h1: "sheet"`, that label is the page's `h1` while the name it will carry has not arrived. `SearchSkeleton` is the exception because its fragment draws the search box and the chips as well as the results: it keeps those on the same DOM, inert, and puts a spinner row where the results will be.
+The skeleton is one part for every screen: `SkeletonCards` (`apps/web/app/components/ui/SkeletonCards`), cards with a title's and a line's bar where the first items will stand. It does not animate and does not copy the screen it stands in for. It sits in a `LoadingRegion` (`apps/web/app/components/ui/LoadingRegion`) — the single `role="status"` with `aria-busy` and the loading label. On a route that declares its header as `screen`, `asPageHeading` makes that label the page's `h1` while the name it will carry has not arrived.
 
-**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback would show first and the fragment skeleton after. `streamingRouteOptions`' `pendingComponent: () => null` is what prevents the double fallback.
+**Route-level pending is a separate mechanism**, wired in `apps/web/app/router.tsx` as `defaultPendingComponent: RoutePendingFallback` with `defaultPendingMs: 200` / `defaultPendingMinMs: 300`. It shows for any route whose loader stays unresolved past the threshold. A streaming route is not automatically exempt: on client navigation its loader still awaits the `/_serverFn/…` round trip that hands over the unresolved promise, and if that hop is slower than `defaultPendingMs` the route-level fallback stands in until the call answers and the fragment skeleton after it; both are the same cards in the same place. A screen whose header or controls must stay while its list is fetched again (the timeline's filter, the search) does not await the call at all: its loader returns promises derived from it, and the wait falls on the screen's own boundary. The layouts' `beforeLoad` still runs first, so such a screen also gives a `pendingComponent` that draws the same header around a skeleton (`apps/web/app/routes/_app/index.tsx`). The router takes a load it did not wait for as a success, which at `staleTime: Infinity` it would show again for good; `presentation/failedLoads.ts` keeps the ones that failed apart. The loader returns through `unawaited`, the screen's boundary calls `markLoadFailed` for a failure that only drawing meets, and `withoutFailedLoads` (`router.tsx`) loads such a screen anew when it is opened again — after a preload that failed unseen, by the way back, by its link. Limit: a preload whose call was answered but whose stream failed is known to have failed only once it is drawn, so that visit shows the failure with 再試行. In the browser the root's config is not asked for again (`routes/__root.tsx`), and a session check that gets no answer lets the navigation through (`presentation/authGuard.ts`), so that a lost connection fails inside the shell.
 
 ### 2. Call directly from an event handler
 
@@ -109,6 +126,7 @@ const fetchPage = useServerFn(loadTimelinePageFn);
 const [loadingOlder, startOlder] = useTransition();
 
 const loadMore = (direction: Direction) => {
+  setFailed(false);
   startOlder(async () => {
     try {
       const result = readServerFnResult(
@@ -118,8 +136,8 @@ const loadMore = (direction: Direction) => {
       );
       setLoaded((current) => mergeTimeline(current, result.items));
       setCursors((current) => ({ ...current, [direction]: result.nextCursor }));
-    } catch (failure) {
-      setLoadError(displayError(failure));
+    } catch {
+      setFailed(true); // a fixed sentence and 再試行 where the page would stand
     }
   });
 };
@@ -138,22 +156,22 @@ Not adopted. Every screen is complete with a streamed leaf + ordinary `"use clie
 | Tied 1:1 to the URL | **loader** (streaming variant) |
 | Don't want it in the initial load, triggered by user action | **Direct call from an event handler** |
 | Want to mix a client UI into server markup | **Composite Component** (not adopted) |
-| Want immediate add/remove of list elements | **Client-owned** (below) |
+| Elements are added to or removed from the list on the page | **Client-owned** (below) |
 
 **Bad pattern**: "dual ownership" where the same fragment is fetched by two owners and only one is invalidated.
 
-### Held by the client (optimistic list updates)
+### Held by the client (membership changes)
 
 A loader-owned RSC list can reflect within-element state immediately via an item-local `useOptimistic`, but **operations that change membership, such as add/remove, are changes to parent state**, so an item-local `useOptimistic` cannot reach them. The leaf hands the list to a `"use client"` island seeded by the server value, and the island owns the entire array with `useOptimistic(base, reducer)`.
 
 **Who calls the server function is determined by "the kind of operation"**:
 
-- In-item operations (inline edit) have the leaf call the server function itself. Since membership doesn't change and the leaf survives, the item-local `useOptimistic` and error display can also live in the leaf (`MemoEntry` and `editMemoFn`).
-- Operations that change membership (add / remove) have the owner (the island) call the server function. In particular, **delete must be called by the owner**: with optimistic deletion the leaf unmounts before the request settles, so the error UI placed in the leaf would be discarded. Add is dispatched from the form's action (the composer lives outside the list and survives the round trip).
+- In-item operations (an edit, a topic's 完了) have the leaf call the server function itself. Since the request itself doesn't change membership and the leaf survives it, its pending or optimistic state and its error display live there too (`MemoEntry` and `editMemoFn`, `TopicDetail` and its `useOptimistic` 完了).
+- Operations that change membership (add / remove) have the owner (the island) call the server function. In particular, **delete must be called by the owner**: with optimistic deletion the leaf unmounts before the request settles, so the error UI placed in the leaf would be discarded. **Add is not optimistic**: the editor stays open and pending until the server has confirmed, so a failure leaves what was written in its place, and the new item joins the list with the refetch (`MemoComposerProvider`) or from the confirmed answer (`TopicsBoard`).
 
-Every operation calls `router.invalidate()` once it settles, and the optimistic list is re-based onto the refetched latest value (it reverts automatically on failure). The reference implementation is `apps/web/app/components/timeline/TimelineBoard`; the worked example below is its shape.
+Every operation calls `router.invalidate()` once it settles, and the optimistic list is re-based onto the refetched latest value (it reverts automatically on failure). The reference implementation is `apps/web/app/components/timeline/TimelineBoard`; the worked example below is its shape. Where the header or a draft stands outside the list's error boundary (`TopicsBoard`), the owner stands there too: the boundary drops the list when a reload fails, and what was added and what was removed must not part ways with it.
 
-**When to choose**: when you want to reflect additions/removals to a list within the page immediately. Keeping it loader-owned forces add/remove to always wait on a server round trip, making it feel sluggish.
+**When to choose**: when a list on the page gains or loses elements there. Keeping it loader-owned forces a removal to wait on two server round trips, making it feel sluggish.
 
 ## Canonical form of the server-only entry point
 
@@ -244,7 +262,7 @@ export async function DocumentFeed({ documentId }: { documentId: string }) {
     });
   } catch (error) {
     if (extractSerializedError(error).kind === "notFound") {
-      return <KnowledgeNotFound subject="ドキュメント" asPageHeading />;
+      return <KnowledgeNotFound subject="ドキュメント" />;
     }
     throw error;
   }
@@ -257,7 +275,7 @@ export async function DocumentFeed({ documentId }: { documentId: string }) {
 
 - Because we `await` inside the server component, there is no need to assemble the data in the loader.
 - `guardStreamedRender` (`apps/web/app/presentation/errorResponseMiddleware.ts`) wraps the read of every streamed leaf. The HTTP status is already committed by the time the leaf renders, so what it does is classify the failure the way the middleware would — for redaction and for the `system` / `unknown` logging branch — and rethrow. What reaches the client through the RSC error frame is `kind: "unknown"` unless the `serialized` payload survives that boundary; both fail towards less information.
-- A `notFound` from the usecase is **rendered**, not thrown: `KnowledgeNotFound` (`apps/web/app/components/knowledge/KnowledgeNotFound`) is the 「見つからない」 state of P-07 / P-08 / P-09 / P-10 with the way back to the topic list. It takes `asPageHeading` from the leaf rather than reading the frame's heading context, because it is drawn in the streamed RSC tree where that context does not reach; the leaves of the routes whose `h1` lives in the sheet pass it. The router's default 404 is for URLs that match no route (see "Error / Not Found").
+- A `notFound` from the usecase is **rendered**, not thrown: `KnowledgeNotFound` (`apps/web/app/components/knowledge/KnowledgeNotFound`) is the 「見つからない」 state of P-07 / P-08 / P-09 / P-10 with the way back to the topic list. A leaf whose route declares its header as `screen` draws a `ScreenHeader` above it, so the page keeps its `h1` and its way back. The router's default 404 is for URLs that match no route (see "Error / Not Found").
 - Consolidate the DI / module loading for usecase invocation on the `serverData` wrapper. Calling `getContainer()` directly requires writing `import "@tanstack/react-start/server-only";` every time, and the moment someone adds a single static import line, the server graph risks leaking into the client; the wrapper's dynamic import structurally blocks this.
 - The leaf hands its data to the client island and keys the island on the URL (`TimelineFeed` → `<TimelineBoard key={…} initial={…} search={…} />`), so a `router.invalidate()` for the same URL keeps the island — with its scrolled-in pages — and a URL change remounts it.
 
@@ -268,8 +286,8 @@ The route's only responsibility is "pass URL parameters to the server component 
 ### Points
 
 - The loader merely calls the server function bridge. Confine `renderServerComponent(<RSC />)` and server-only imports to the bridge's handler side.
-- **Place the shared shell in the parent route's `component`. Do not include the shell in the arguments to the leaf's `renderServerComponent(...)`.** If you do, the shell gets swapped out along with the entire RSC tree and remounted on every transition, and client state such as navigation is lost and flickers. Here the pathless layout `apps/web/app/routes/_app.tsx` renders `AppShell` (`apps/web/app/components/layout/AppShell`) around an `<Outlet />`; every screen with the app's navigation is a child of it, and only the leaf goes into the RSC payload. Its sibling `apps/web/app/routes/_sheet.tsx` renders `AuthSheet` (`apps/web/app/components/layout/AuthSheet`) for the screens without navigation: login, signup and the password reset directly under it, and AI client authorization and the reset's done page under the nested pathless `_sheet/_authenticated.tsx`.
-- The `beforeLoad` of `_app.tsx` and `_sheet/_authenticated.tsx` is the navigation aid, one shared function: `requireSessionBeforeLoad` (`apps/web/app/presentation/authGuard.ts`) reads `readAuthStateFn` (`apps/web/app/presentation/authState.ts`) and bounces an unauthenticated visitor to `/login` with a same-origin `?redirect=` (`toSafeRedirect`). Reading through `readAuthStateFn` is also what marks every document under those layouts `Cache-Control: no-store`. The guard proper is `requireUserId()` in every server execution point — `beforeLoad` only saves a round trip.
+- **Place the shared shell in the parent route's `component`. Do not include the shell in the arguments to the leaf's `renderServerComponent(...)`.** If you do, the shell gets swapped out along with the entire RSC tree and remounted on every transition, and client state such as navigation is lost and flickers. Here the pathless layout `apps/web/app/routes/_app.tsx` renders `AppShell` (`apps/web/app/components/layout/AppShell`) around an `<Outlet />`; every screen with the app's navigation is a child of it, and only the leaf goes into the RSC payload. Its sibling `apps/web/app/routes/_auth.tsx` renders `AuthFrame` (`apps/web/app/components/layout/AuthFrame`) for the screens without navigation: login, signup and the password reset directly under it, and AI client authorization and the reset's done page under the nested pathless `_auth/_authenticated.tsx`.
+- The `beforeLoad` of `_app.tsx` and `_auth/_authenticated.tsx` is the navigation aid, one shared function: `requireSessionBeforeLoad` (`apps/web/app/presentation/authGuard.ts`) reads `readAuthStateFn` (`apps/web/app/presentation/authState.ts`) and bounces an unauthenticated visitor to `/login` with a same-origin `?redirect=` (`toSafeRedirect`). Reading through `readAuthStateFn` is also what marks every document under those layouts `Cache-Control: no-store`. The guard proper is `requireUserId()` in every server execution point — `beforeLoad` only saves a round trip.
 - `head` goes through `routeHead` (`apps/web/app/presentation/head.ts`) so every route carries a title and canonical path.
 - Since `staleTime` remains in effect even after navigation, the cache can be reused when you return to the same URL. When you want to force a refetch, use `useRouter().invalidate()` on the client.
 - Input validation uses `.inputValidator(...)`. **Do not use the old API `.validator(...)`.**
@@ -356,54 +374,58 @@ readServerFnResult(await post({ data: { body } }), isPostMemoResult, "postMemoFn
 
 ### Form submission uses `useActionState`
 
-`<form action={formAction}>` + `useActionState` is the canonical React 19 approach. The timeline composer, which is also the list owner's "add":
+`<form action={action}>` + `useActionState` is the canonical React 19 approach. The request for a password reset:
 
 ```tsx
-// apps/web/app/components/timeline/TimelineBoard/index.tsx (excerpt)
-const [optimistic, dispatch] = useOptimistic<DisplayMemo[], ListAction>(
-  base,
-  (current, action) =>
-    action.kind === "add"
-      ? [action.memo, ...current]
-      : current.filter((memo) => memo.id !== action.id),
-);
-
-// One post per submit event. Two submits dispatched in the same frame
-// (`requestSubmit()` twice, Enter and a click) both arrive before the
-// pending state disables the controls; the second one is stopped here,
-// before React queues its action.
-const inFlight = useRef(false);
-const guardSubmit = (event: FormEvent<HTMLFormElement>) => {
-  if (inFlight.current) event.preventDefault();
-};
-
-const [state, action, pending] = useActionState<ComposerState, FormData>(
-  async (previous, formData) => {
-    const body = String(formData.get("body") ?? "");
-    if (body.trim().length === 0) return previous;
-    inFlight.current = true;
-    const now = new Date();
-    dispatch({ kind: "add", memo: { id: `pending-${now.getTime()}`, body, postedAt: now, /* … */ pending: true } });
+// apps/web/app/components/auth/PasswordResetRequestForm/index.tsx (excerpt)
+const [failure, action, pending] = useActionState<FormFailure | null, FormData>(
+  async () => {
     try {
-      readServerFnResult(await post({ data: { body } }), isPostMemoResult, "postMemoFn");
-      setDraft("");
-      if (plainList) await router.invalidate();
-      else await goto({});
-      return { error: null };
-    } catch (failure) {
-      // The optimistic entry reverts with the transition; the draft stays.
-      return { error: displayError(failure) };
-    } finally {
-      inFlight.current = false;
+      readServerFnResult(
+        await request({ data: { email } }),
+        isResetRequestedResult,
+        "requestPasswordResetFn",
+      );
+    } catch (error) {
+      return formFailure(error, "送信できませんでした。");
     }
+    toast(RESET_REQUESTED_MESSAGE);
+    return null;
   },
-  { error: null },
+  null,
 );
 
-<form action={action} onSubmit={guardSubmit}>…</form>
+<form action={action} aria-busy={pending}>…</form>
 ```
 
-Fold the display message into the state (`displayError` turns any thrown value into the user-facing text); where a form has more than one field, branch on `extractSerializedError(failure)` — `kind` and `code` — and assign the message to the field it concerns (`AuthForm` maps `EMAIL_ALREADY_REGISTERED` to the email field and `PASSWORD_TOO_WEAK` to the password field).
+Fold the display message into the state: `displayFailure(failure, whatFailed)` turns any thrown value into the sentence to show — the reason when the user can act on it, otherwise only what did not happen. Where a form has more than one field, branch on `extractSerializedError(failure)` — `kind` and `code` — and assign the message to the field it concerns (`AuthForm` maps `PASSWORD_TOO_WEAK` to the password field and a duplicate address to the head of the form, with the way to log in). The fields are controlled, because React resets an uncontrolled form once its action settles, failed or not.
+
+An editor that outlives one attempt — opened, closed with a question, reopened on its draft — holds plain state instead (`MemoComposerProvider`, `MemoEntry`'s edit). It has to stop a second submit by itself: two submits dispatched in the same frame (Enter and a click) both arrive before the pending state disables the controls.
+
+```tsx
+// apps/web/app/components/timeline/MemoComposer/index.tsx (excerpt)
+// A second submit in the same frame arrives before `pending` renders.
+const inFlight = useRef(false);
+
+const submit = async () => {
+  if (body === null || inFlight.current) return;
+  inFlight.current = true;
+  setPending(true);
+  setError(null);
+  try {
+    readServerFnResult(await post({ data: { body } }), isPostMemoResult, "postMemoFn");
+  } catch (failure) {
+    setError(displayFailure(failure, "投稿できませんでした。…"));
+    return; // the editor stays open on what was written
+  } finally {
+    inFlight.current = false;
+    setPending(false);
+  }
+  finish(null);
+  toast("メモを投稿しました");
+  await router.invalidate();
+};
+```
 
 ### Inline actions use `useTransition` + `useOptimistic`
 
@@ -411,12 +433,15 @@ For **immediate actions outside a form**, such as a delete button in a list, tak
 
 ```tsx
 // apps/web/app/components/timeline/TimelineBoard/index.tsx (excerpt)
+const [shown, removeShown] = useOptimistic(base, (current, id: string) =>
+  current.filter((memo) => memo.id !== id),
+);
 const [deleting, startDelete] = useTransition();
 
-const runDelete = (memo: DisplayMemo) => {
+const runDelete = (memo: TimelineItemView) => {
   setDeleteFailure(null);
   startDelete(async () => {
-    dispatch({ kind: "remove", id: memo.id });
+    removeShown(memo.id);
     try {
       readServerFnResult(
         await softDelete({ data: { memoId: memo.id } }),
@@ -427,10 +452,11 @@ const runDelete = (memo: DisplayMemo) => {
       // the refetched window no longer carries it.
       setRemoved((current) => new Set(current).add(memo.id));
       setDeleteTarget(null);
+      toast("メモをゴミ箱に移動しました");
       await router.invalidate();
-    } catch (failure) {
+    } catch {
       setDeleteTarget(null);
-      setDeleteFailure({ memo, message: displayError(failure) });
+      setDeleteFailure(memo); // 「削除できませんでした。」 and 再試行 under the memo
     }
   });
 };
@@ -440,25 +466,25 @@ const runDelete = (memo: DisplayMemo) => {
 
 `router.invalidate()` marks matches stale **and then calls `load()`**, and that load carries `forceStaleReload`, so at `staleTime: 0` — `pnpm dev`'s setting — it re-runs the loader of the match the caller is standing on, including one a `filter` deliberately did not mark. On a screen whose own subject was just trashed that loader answers `notFound()`, and 「…が見つかりません」 is drawn for a frame before the navigation lands.
 
-So a mutation that deletes what the screen is showing and then navigates away reconciles with `router.clearCache()`, which drops matches without loading any, called **twice**: once before the move, so the destination is re-read as a new match, and once after, so the screen being left does not sit in the cache holding the deleted subject and come back through the browser's 戻る. `TopicHeader` (`apps/web/app/components/topics/TopicHeader`) and `DocumentActions` (`apps/web/app/components/documents/DocumentActions`) are the two places. Its cost is that the whole router cache goes, so unrelated screens re-read on their next visit. Mutations that stay on the page keep `router.invalidate()`.
+So a mutation that deletes what the screen is showing and then navigates away reconciles with `router.clearCache()`, which drops matches without loading any, called **twice**: once before the move, so the destination is re-read as a new match, and once after, so the screen being left does not sit in the cache holding the deleted subject and come back through the browser's 戻る. `TopicDetail` (`apps/web/app/components/topics/TopicDetail`) and `DocumentActions` (`apps/web/app/components/documents/DocumentActions`) are the two places. Its cost is that the whole router cache goes, so unrelated screens re-read on their next visit. Mutations that stay on the page keep `router.invalidate()`.
 
 Once the server has confirmed such a delete, a later failure belongs to the navigation and not to the delete: the `catch` closes the confirmation and reports nothing, so the dialog cannot be used to confirm a second delete of something already in the trash. Both halves are held by `renderWithReloadingRoutes` (see the DOM section of `docs/test.md`), which draws the two screens over real loaders at `staleTime: 0` and judges which loaders re-ran.
 
-The leaf (`MemoEntry`) only asks for the delete through a callback and owns nothing about it — the failure message is rendered by the board next to the row that stayed, because the leaf would have been unmounted by the optimistic removal. An item-owned change (inline edit, `editMemoFn` with the OCC `expectedVersion`) stays in the leaf with its own `useOptimistic` and error text, and reports the saved memo back to the owner (`onSaved`) so the owner's copy of the list is current before `router.invalidate()` re-bases it.
+The leaf (`MemoEntry`) only asks for the delete through a callback and owns nothing about it — the failure is drawn by the board next to the memo that came back, because the leaf would have been unmounted by the optimistic removal. An item-owned change stays in the leaf: the edit (`editMemoFn` with the OCC `expectedVersion`) keeps its editor open and pending until the server confirms it, and reports the saved memo back to the owner (`onSaved`) so the owner's copy of the list is current before `router.invalidate()` re-bases it. Whether the memo stays on the list — under a keyword an edit can make it stop matching — is the refetched window's answer: what the window covers (from its first memo to its last, and on past an end without a cursor) and does not carry is dropped from what the owner holds beside it (`pruneToWindow`). Limit: pages scrolled in beyond the window are not refetched, so a memo there stays, edited out of the filter or deleted elsewhere, until the screen is loaded anew.
 
 ### Failures such as Conflict
 
-Failures such as `ConflictError` also ride the envelope and propagate to the client. `displayError` maps every `kind` to its text; where a screen needs a kind-specific branch, use `extractSerializedError(e)` in the action / transition `catch` and switch on `error.kind`:
+A conflict the usecase can describe is an answer, not an error: `editMemo` and `editDocument` return `{ result: "conflict", conflict }` with the version somebody else saved, and the editor shows it and asks before writing over it. What still arrives as `ConflictError` is the race past that check; `isOptimisticLockFailure(failure)` names it, and the screen refetches and keeps the draft:
 
 ```tsx
-try {
-  await edit({ data: { memoId, body, expectedVersion } });
-} catch (e) {
-  const error = extractSerializedError(e);
-  if (error.kind === "conflict") setMessage("他の操作と競合しました。再読み込みしてください");
-  else setMessage(displayError(error));
+// apps/web/app/components/timeline/MemoEntry/index.tsx (excerpt)
+} catch (failure) {
+  setError(displayFailure(failure, "保存できませんでした。…"));
+  if (isOptimisticLockFailure(failure)) await router.invalidate();
 }
 ```
+
+For any other kind-specific branch, use `extractSerializedError(failure)` in the `catch` and switch on `error.kind`.
 
 ### Points
 
@@ -466,7 +492,7 @@ try {
 - A `useActionState` action may be async. State updates both before and after `await` enter the same transition. Passing it to `<form action={formAction}>` lets it progressively enhance even on a client where JS has not yet arrived.
 - When you want to update a loader-owned RSC on success, explicitly `await router.invalidate()` inside the action / transition. "When to invalidate" is the caller's responsibility. A delete that navigates away from the deleted subject is the one case that reconciles with `router.clearCache()` instead (above).
 - Per-field messages come from branching on `extractSerializedError(e)` (`kind` / `code`, and `fieldErrors` on a `validation` error). Validation is consolidated on the server-side Zod, so it arrives in the same envelope no matter which entry point (server function / route loader / test) calls it; there is no client-side form library and no duplicated schema on the client.
-- An item-local `useOptimistic` only works on **state that the item owns**. Membership changes belong to the owner island (`TimelineBoard`, `TrashBoard`, `TopicList`): add optimistically prepends, remove filters, `router.invalidate()` re-bases onto the settled value, and delete is never placed in the leaf.
+- An item-local `useOptimistic` only works on **state that the item owns**. Membership changes belong to the owner island (`TimelineBoard`, `TrashBoard`, `TopicsBoard`): an add waits for the server, a remove filters, `router.invalidate()` re-bases onto the settled value, and delete is never placed in the leaf.
 
 ## Error / Not Found
 
@@ -476,16 +502,18 @@ No screen defines an `errorComponent` or a `notFoundComponent`. `apps/web/app/ro
 Exception source (loader / beforeLoad / a streamed fragment's promise / a render)
     ↓ throw
 The failing route's boundary: the router's default RouteError,
-drawn in the parent layout's Outlet  ←  a screen under _app: in the app shell's sheet
-                                     ←  a screen under _sheet: in the auth sheet's card
-    ↓ the failing route is __root, _app or _sheet itself (its guard, its frame)
-AuthSheetRouteError                  ←  RouteError on an auth sheet of its own
+drawn in the parent layout's Outlet  ←  a screen under _app: in the app shell
+                                     ←  a screen under _auth: in the auth frame
+    ↓ the failing route is __root, _app or _auth itself (its guard, its frame)
+AuthFrameRouteError                  ←  RouteError in an auth frame of its own
 ```
 
 - `RouteError` is 「読み込めませんでした」 and 「再試行」, one alert. The sentence is fixed — nothing of the error reaches the page — and the router's `defaultOnCatch` (`reportRouteError`, `apps/web/app/presentation/errorDisplay.ts`) logs it. 再試行 calls `router.invalidate()`: the loaders rerun and the boundary resets once that load settles, so a streamed fragment whose promise rejected (it throws out of `Deferred` into the route's boundary, where its skeleton was) renders afresh from the new promise.
-- `__root`, `_app` and `_sheet` declare `errorComponent: AuthSheetRouteError` (`apps/web/app/components/layout/AuthSheet`): their own failure takes their frame down with it, so it is drawn on the auth sheet instead of bare. A signed-in user whose `_app` check fails therefore sees it without the navigation.
-- A loader's `notFound()` is drawn by the nearest route up the tree that declares a not-found component, so none does: the screen that threw it draws the default `NotFound` in its own frame. A URL no route serves is answered at the root (`notFoundMode: "root"`), whose component frames it on the auth sheet — never inside whichever layout matched a prefix of it.
-- On the auth sheet the frame draws no heading, so the sentence of `RouteError` / `NotFound` becomes the page's `h1` there (`PageHeadingOwnerProvider`, `apps/web/app/components/ui/PageHeading`); in the app shell the header keeps the `h1`.
+- `__root`, `_app` and `_auth` declare `errorComponent: AuthFrameRouteError` (`apps/web/app/components/layout/AuthFrame`): their own failure takes their frame down with it, so it is drawn in the auth frame instead of bare. A signed-in user whose `_app` check fails therefore sees it without the navigation.
+- A loader's `notFound()` is drawn by the nearest route up the tree that declares a not-found component, so none does: the screen that threw it draws the default `NotFound` in its own frame. A URL no route serves is answered at the root (`notFoundMode: "root"`), whose component draws it in the auth frame — never inside whichever layout matched a prefix of it.
+- In the auth frame, and under a route that declares its header as `screen`, no frame draws a heading, so the sentence of `RouteError` / `NotFound` becomes the page's `h1` there (`PageHeadingOwnerProvider`, `apps/web/app/components/ui/PageHeading`); elsewhere in the app shell the header keeps the `h1`.
+
+After a navigation to another path the root moves the focus to the page's `h1`, or to `main` until a streamed one arrives (`useLandingFocus`, `apps/web/app/components/layout/useLandingFocus.ts`): what had the focus left with the old screen, and the heading is what a screen reader reads out. So a screen keeps one `h1` through its loading, its error and its 404, and needs no focus handling of its own to be landed on; one that focuses a field on mount keeps that focus. A change of the search alone moves nothing.
 
 `redirect()` is caught by the router itself rather than the error component and routed to navigation. A missing entity inside a matched route is a screen state rendered by the leaf (`KnowledgeNotFound`), see "Server component" above.
 
@@ -506,7 +534,7 @@ An exception thrown by `createServerFn`'s `handler` reaches the client, but if i
 
 (`apps/web/app/presentation/errorResponse.ts`).
 
-`displayError` (`apps/web/app/presentation/errorDisplay.ts`) dispatches through a `Record<SerializedErrorKind, handler>`-typed table, so adding a new variant to `SerializedError.kind` produces a compile error. The aim is to guarantee exhaustiveness at the type level.
+A failed operation is worded by `displayFailure(error, whatFailed)` (`apps/web/app/presentation/errorDisplay.ts`): the reason when it is one the user can act on, otherwise the sentence the screen passes. Under it `renderErrorMessage` is an exhaustive `switch` over `SerializedError.kind` with a `string` return type, so a new variant without a wording is a compile error.
 
 ## Summary: must-haves for the current `@tanstack/react-start`
 

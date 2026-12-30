@@ -28,6 +28,9 @@ export const ssoErrorSchema = z.enum([
 ]);
 export type SsoErrorCode = z.infer<typeof ssoErrorSchema>;
 
+/** `?sso_provider=` beside a failed link: the provider it was started with. */
+export const ssoProviderSchema = z.string().regex(/^[a-z]{1,32}$/);
+
 /** What `requestPasswordResetFn` resolves to; the same for every address. */
 export type ResetRequestedResult = Readonly<{ ok: true }>;
 export function isResetRequestedResult(

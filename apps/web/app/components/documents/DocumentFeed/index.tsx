@@ -1,19 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { KnowledgeNotFound } from "@/components/knowledge/KnowledgeNotFound";
-import { OriginList } from "@/components/knowledge/OriginRow";
+import { TopicRail } from "@/components/knowledge/TopicRail";
+import { ButtonLink } from "@/components/ui/ButtonLink";
+import { Icon } from "@/components/ui/Icon";
 import { Markdown } from "@/components/ui/Markdown";
-import { SHEET_TITLE_CLASS } from "@/components/ui/SheetTitle";
 import { extractSerializedError } from "@/presentation/errorResponse";
 import { guardStreamedRender } from "@/presentation/errorResponseMiddleware";
 import { serverData } from "@/presentation/serverAction";
-import { formatDateTime } from "@/presentation/time";
 import { DocumentActions } from "../DocumentActions";
-import {
-  DOC_BODY_CLASS,
-  DOC_CONTEXT_CLASS,
-  DOC_CONTEXT_LINK_CLASS,
-  DOC_META_CLASS,
-} from "../styles";
+import { DocumentMeta } from "../DocumentMeta";
+import { SourceMemos } from "../SourceMemos";
 
 const TITLE_ID = "document-title";
 
@@ -33,60 +29,89 @@ const loadSources = serverData(
   ) => listDocumentSourceMemos({ container, input: { userId, documentId } }),
 );
 
-const loadTopicName = serverData(
-  () => import("@repo/core/application/knowledge/getTopicName"),
-  async ({ container }, { getTopicName }, userId: string, topicId: string) =>
-    getTopicName({ container, input: { userId, topicId } }),
+const loadTopic = serverData(
+  () => import("@repo/core/application/knowledge/getTopic"),
+  async ({ container }, { getTopic }, userId: string, topicId: string) =>
+    getTopic({ container, input: { userId, topicId } }),
 );
 
 /**
- * The streamed leaf of `/documents/:id` (P-08): the topic, the title as the page's
- * `h1` (the route declares `h1: "sheet"`), the update time, the body in the
- * document typesetting and the memos it came from. The operations go into
- * the header. Absence and the trash are a screen state, not an error page.
+ * The streamed leaf of `/documents/:id` (P-08): the document under its topic,
+ * and the memos it came from. Absence and the trash are a state of the screen,
+ * not an error page.
  */
-export async function DocumentFeed({ documentId }: { documentId: string }) {
+export async function DocumentFeed({
+  documentId,
+}: Readonly<{ documentId: string }>) {
   let data: Awaited<ReturnType<typeof loadPage>>;
   try {
     data = await guardStreamedRender(async () => {
       const { requireUserId } = await import("@/presentation/currentUser");
-      const userId = await requireUserId();
-      return loadPage(userId, documentId);
+      return loadPage(await requireUserId(), documentId);
     });
   } catch (error) {
     if (extractSerializedError(error).kind === "notFound") {
-      return <KnowledgeNotFound subject="ドキュメント" asPageHeading />;
+      return <KnowledgeNotFound subject="ドキュメント" />;
     }
     throw error;
   }
   const { document, sources, topic } = data;
   return (
-    <article aria-labelledby={TITLE_ID}>
-      <DocumentActions documentId={document.id} topicId={document.topicId} />
-      <p className={DOC_CONTEXT_CLASS}>
-        <Link
-          to="/topics/$topicId"
-          params={{ topicId: document.topicId }}
-          className={DOC_CONTEXT_LINK_CLASS}
-        >
-          {topic.name}
-        </Link>
-      </p>
-      <h1 id={TITLE_ID} className={SHEET_TITLE_CLASS}>
-        {document.title}
-      </h1>
-      <p className={DOC_META_CLASS}>
-        <span>
-          <time dateTime={document.updatedAt.toISOString()}>
-            {formatDateTime(document.updatedAt)}
-          </time>{" "}
-          更新
+    <article aria-labelledby={TITLE_ID} className="pt-md font-base lg:pt-xs">
+      <DocumentActions
+        documentId={document.id}
+        title={document.title}
+        topicId={document.topicId}
+      />
+      <Link
+        to="/topics/$topicId"
+        params={{ topicId: document.topicId }}
+        className="flex w-fit max-w-full items-center gap-sm rounded-sm text-control font-medium text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        <span className="flex shrink-0 text-ink">
+          <Icon name="grid" size="lg" />
         </span>
-      </p>
-      <div className={DOC_BODY_CLASS}>
+        <span className="min-w-[0] wrap-anywhere">{topic.topic.name}</span>
+        <span className="flex shrink-0 text-ink">
+          <Icon name="chevron-right" size="lg" />
+        </span>
+      </Link>
+      <h2
+        id={TITLE_ID}
+        className="mt-lg text-display font-medium wrap-anywhere"
+      >
+        {document.title}
+      </h2>
+      <div className="mt-lg border-b border-line pb-lg">
+        <DocumentMeta revision={document.lastRevision} />
+      </div>
+      <div className="mt-lg">
         <Markdown body={document.body} variant="document" />
       </div>
-      <OriginList memos={sources.sourceMemos} label="出典" level={2} />
+      <div className="mt-lg mb-column flex flex-wrap gap-md">
+        <ButtonLink
+          variant="chip-current"
+          to="/documents/$documentId/edit"
+          params={{ documentId: document.id }}
+        >
+          編集
+        </ButtonLink>
+        <ButtonLink
+          variant="chip"
+          to="/documents/$documentId/history"
+          params={{ documentId: document.id }}
+        >
+          履歴
+        </ButtonLink>
+      </div>
+      <SourceMemos memos={sources.sourceMemos} />
+      <TopicRail
+        detail={topic}
+        lastUpdate={{
+          documentId: document.id,
+          revision: document.lastRevision,
+        }}
+      />
     </article>
   );
 }
@@ -95,7 +120,7 @@ async function loadPage(userId: string, documentId: string) {
   const document = await loadDocument(userId, documentId);
   const [sources, topic] = await Promise.all([
     loadSources(userId, documentId),
-    loadTopicName(userId, document.topicId),
+    loadTopic(userId, document.topicId),
   ]);
   return { document, sources, topic };
 }

@@ -12,7 +12,7 @@ export const postMemoSchema = z.object({
   body: z.string().max(100_000),
 });
 
-/** `spec/pages/index.md` P-01: 50 memos per page. */
+/** 50 memos per page (`spec/usecases/memo.md`). */
 export const TIMELINE_PAGE_LIMIT = 50;
 
 export const timelinePageSchema = z.object({
@@ -22,8 +22,6 @@ export const timelinePageSchema = z.object({
   keyword: z.string().max(500).nullable(),
 });
 
-export type TimelinePageInput = z.infer<typeof timelinePageSchema>;
-
 const memoIdSchema = z.string().min(1).max(200);
 
 /** `expectedVersion` is checked here alone (decision J-F): a non-negative integer. */
@@ -32,8 +30,6 @@ export const editMemoSchema = z.object({
   body: z.string().max(100_000),
   expectedVersion: z.number().int().min(0),
 });
-
-export type EditMemoInput = z.infer<typeof editMemoSchema>;
 
 export const softDeleteMemoSchema = z.object({ memoId: memoIdSchema });
 

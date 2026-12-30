@@ -4,7 +4,7 @@ import { toSafeRedirect } from "./redirectSearch";
 
 /**
  * The `beforeLoad` of every layout whose screens need a session: `_app`
- * (the app shell) and `_sheet/_authenticated` (the two auth-sheet screens a
+ * (the app shell) and `_auth/_authenticated` (the two screens outside it a
  * session reaches — AI client authorization and the reset's done page).
  * One definition, so the two layouts cannot drift.
  *
@@ -14,11 +14,17 @@ import { toSafeRedirect } from "./redirectSearch";
  * through `readAuthStateFn`, whose `noStoreMiddleware` is what stamps
  * `Cache-Control: no-store` on every document under those layouts — so a
  * layout that needs a session takes this as its `beforeLoad`, not a copy.
+ *
+ * In the browser a check that got no answer (offline) lets the navigation
+ * through: the screen's own loads fail then, in the shell, where the user is.
  */
 export async function requireSessionBeforeLoad({
   location,
 }: Readonly<{ location: Readonly<{ href: string }> }>): Promise<void> {
-  const { authenticated } = await readAuthStateFn();
+  const { authenticated } = await readAuthStateFn().catch((error: unknown) => {
+    if (import.meta.env.SSR) throw error;
+    return { authenticated: true };
+  });
   if (authenticated) return;
   const target = toSafeRedirect(location.href);
   throw redirect({

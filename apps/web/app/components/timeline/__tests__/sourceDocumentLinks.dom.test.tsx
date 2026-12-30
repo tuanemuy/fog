@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { SourceDocumentLinks } from "@/components/timeline/SourceDocumentLinks";
@@ -11,23 +11,24 @@ describe("SourceDocumentLinks", () => {
     expect(container.querySelector("nav")).toBeNull();
   });
 
-  it("links a live document and disables a trashed one", async () => {
+  it("links a live document, and names a trashed one without linking to it", async () => {
     const { expectInternalHrefsToResolve } = await renderWithRouter(
       <SourceDocumentLinks
         documents={[
-          { documentId: "d1", title: "サイト構成の方針", isTrashed: false },
-          { documentId: "d2", title: "hidden", isTrashed: true },
+          { documentId: "d1", title: "京都、朝の散歩道", isTrashed: false },
+          { documentId: "d2", title: "川沿いの撮影スポット", isTrashed: true },
         ]}
       />,
     );
     const nav = screen.getByRole("navigation", {
-      name: "出典になっているドキュメント",
+      name: "このメモを元にしたドキュメント",
     });
-    const link = screen.getByRole("link", { name: /サイト構成の方針/ });
-    expect(link.getAttribute("href")).toBe("/documents/d1");
-    const disabled = nav.querySelector('[aria-disabled="true"]');
-    expect(disabled?.textContent).toContain("削除済みのドキュメント");
-    expect(nav.textContent).not.toContain("hidden");
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["京都、朝の散歩道"]);
+    expect(links[0]?.getAttribute("href")).toBe("/documents/d1");
+    expect(nav.textContent).toBe(
+      "京都、朝の散歩道川沿いの撮影スポット削除済みのドキュメント",
+    );
     expectInternalHrefsToResolve();
   });
 });

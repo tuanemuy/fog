@@ -44,6 +44,40 @@ describe("createDocumentSchema", () => {
   });
 });
 
+describe("what an over-long input is told", () => {
+  const messageOf = (result: {
+    error?: { issues: ReadonlyArray<{ message: string }> } | undefined;
+  }) => result.error?.issues.map((issue) => issue.message);
+
+  it("uses the words of the rule behind each bound", () => {
+    expect(
+      messageOf(
+        createDocumentSchema.safeParse({
+          ...base,
+          title: "x".repeat(401),
+          body: "x".repeat(800_001),
+          sourceMemoIds: new Array(101).fill("m"),
+        }),
+      ),
+    ).toEqual([
+      "タイトルは200文字以内で入力してください",
+      "本文は400,000文字以内で入力してください",
+      "元になるメモは100件まで選べます",
+    ]);
+    expect(
+      messageOf(
+        editDocumentSchema.safeParse({
+          documentId: "d1",
+          title: "t",
+          body: "",
+          changeReason: "x".repeat(401),
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["変更理由は200文字以内で入力してください"]);
+  });
+});
+
 describe("editDocumentSchema / rollbackDocumentSchema / diffDocumentRevisionsSchema", () => {
   it("takes a non-negative integer version and a null-able reason", () => {
     const ok = {

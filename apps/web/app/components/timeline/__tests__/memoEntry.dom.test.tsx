@@ -3,15 +3,22 @@ import type {
   TimelineItemView,
 } from "@repo/core/application/memo/view";
 import {
+  act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
-import { actorLabel, MemoEntry } from "@/components/timeline/MemoEntry";
+import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
+import {
+  actorLabel,
+  MemoEntry,
+  type MemoEntryProps,
+} from "@/components/timeline/MemoEntry";
+import { TodayProvider } from "@/components/ui/Today";
 import { AppServerError } from "@/presentation/errorResponse";
 
 const mocks = vi.hoisted(() => ({
@@ -61,25 +68,38 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/** The entry inside the frame's halves it reads: the toasts and today. */
+const draw = (props: Partial<MemoEntryProps> & Pick<MemoEntryProps, "memo">) =>
+  renderWithRouter(
+    withToasts(
+      <TodayProvider today="2026-01-03">
+        <MemoEntry onDelete={() => {}} onSaved={() => {}} {...props} />
+      </TodayProvider>,
+    ),
+  );
+
 function openMenu() {
   fireEvent.click(screen.getByRole("button", { name: "メモの操作" }));
-  return screen.getByRole("menu");
+  return screen.getByRole("dialog", { name: "メモの操作" });
 }
 
+const dialog = () => screen.queryByRole("dialog", { name: "メモを編集" });
 const editor = () =>
   screen.queryByRole("textbox", {
-    name: "メモを編集",
+    name: "メモの本文",
   }) as HTMLTextAreaElement | null;
 
 function startEditing() {
-  fireEvent.click(within(openMenu()).getByRole("menuitem", { name: "編集" }));
+  fireEvent.click(within(openMenu()).getByRole("button", { name: "編集" }));
   const textarea = editor() as HTMLTextAreaElement;
   const form = textarea.closest("form") as HTMLFormElement;
   return {
     form,
     textarea,
-    save: () =>
-      within(form).getByRole("button", { name: /保存/ }) as HTMLButtonElement,
+    save: () => {
+      const [, submit] = within(form).getAllByRole("button");
+      return submit as HTMLButtonElement;
+    },
   };
 }
 
@@ -87,44 +107,53 @@ describe("MemoEntry", () => {
   it("stamps the ISO instant and the Asia/Tokyo wall-clock time", async () => {
     // 14:05 UTC is 23:05 in Tokyo.
     const postedAt = new Date("2026-01-01T14:05:00Z");
-    const { container } = await renderWithRouter(
-      <MemoEntry memo={memo("body", postedAt)} />,
-    );
+    const { container } = await draw({ memo: memo("body", postedAt) });
     const time = container.querySelector("time");
     expect(time?.getAttribute("datetime")).toBe("2026-01-01T14:05:00.000Z");
     expect(time?.textContent).toBe("23:05");
-    expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "メモの操作" })).toBeTruthy();
-    const article = container.querySelector("article");
-    expect(article?.getAttribute("aria-busy")).toBeNull();
-    expect(article?.hasAttribute("aria-current")).toBe(false);
+    expect(
+      container.querySelector("article")?.hasAttribute("aria-current"),
+    ).toBe(false);
+  });
+
+  it("says 編集済み from the second revision on", async () => {
+    const postedAt = new Date("2026-01-01T14:05:00Z");
+    const once = await draw({ memo: memo("body", postedAt) });
+    expect(screen.queryByText(/編集済み/)).toBeNull();
+    once.unmount();
+    await draw({
+      memo: { ...memo("body", postedAt), latestRevisionNumber: 2 },
+    });
+    expect(screen.getByText(/編集済み/).textContent).toBe(
+      "23:05   ·   編集済み",
+    );
   });
 
   it("marks the memo a position-specified visit asked for as current", async () => {
-    const { container } = await renderWithRouter(
-      <MemoEntry memo={memo("body", new Date(0))} highlighted />,
-    );
+    const { container } = await draw({
+      memo: memo("body", new Date(0)),
+      highlighted: true,
+    });
     expect(
       container.querySelector("article")?.getAttribute("aria-current"),
     ).toBe("true");
   });
 
   it("renders a Markdown list as list items", async () => {
-    await renderWithRouter(<MemoEntry memo={memo("- a\n- b", new Date(0))} />);
+    await draw({ memo: memo("- a\n- b", new Date(0)) });
     expect(
       screen.getAllByRole("listitem").map((item) => item.textContent),
     ).toEqual(["a", "b"]);
   });
 
   it("never inserts a script element from the body", async () => {
-    const { container } = await renderWithRouter(
-      <MemoEntry
-        memo={memo(
-          "before <script>alert(1)</script> after\n\n<script>alert(2)</script>",
-          new Date(0),
-        )}
-      />,
-    );
+    const { container } = await draw({
+      memo: memo(
+        "before <script>alert(1)</script> after\n\n<script>alert(2)</script>",
+        new Date(0),
+      ),
+    });
     expect(container.querySelector("script")).toBeNull();
     expect(container.innerHTML).not.toContain("<script");
     // Without rehype-raw the tags stay visible as text — inline and
@@ -137,15 +166,25 @@ describe("MemoEntry", () => {
     );
   });
 
-  it("marks a pending entry busy with a saving status and no menu", () => {
-    const { container } = render(
-      <MemoEntry memo={{ ...memo("x", new Date(0)), pending: true }} />,
-    );
-    expect(container.querySelector("article")?.getAttribute("aria-busy")).toBe(
-      "true",
-    );
-    expect(screen.getByRole("status").textContent).toBe("保存中…");
-    expect(screen.queryByRole("button", { name: "メモの操作" })).toBeNull();
+  it("draws the documents made from it under the body, and nothing for none", async () => {
+    const { unmount } = await draw({ memo: memo("plain", new Date(0)) });
+    expect(screen.queryByRole("navigation")).toBeNull();
+    unmount();
+    await draw({
+      memo: {
+        ...memo("cited", new Date(0)),
+        sourceDocuments: [
+          { documentId: "d1", title: "設計メモ", isTrashed: false },
+        ],
+      },
+    });
+    expect(
+      screen
+        .getByText("cited")
+        .compareDocumentPosition(
+          screen.getByRole("link", { name: "設計メモ" }),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
 
@@ -159,42 +198,31 @@ describe("actorLabel", () => {
 });
 
 describe("MemoEntry menu", () => {
-  it("opens a menu with edit, a history link and delete", async () => {
+  it("offers edit, the history and delete, and hands the delete to its owner", async () => {
     const onDelete = vi.fn();
     const item = memo("body", new Date(0));
-    const { expectInternalHrefsToResolve } = await renderWithRouter(
-      <MemoEntry memo={item} onDelete={onDelete} />,
-    );
-    const trigger = screen.getByRole("button", { name: "メモの操作" });
-    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("menu")).toBeNull();
-
+    const { expectInternalHrefsToResolve } = await draw({
+      memo: item,
+      onDelete,
+    });
     const menu = openMenu();
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    const items = within(menu).getAllByRole("menuitem");
-    expect(items.map((el) => el.textContent)).toEqual(["編集", "履歴", "削除"]);
-    const history = within(menu).getByRole("menuitem", { name: "履歴" });
-    expect(history.getAttribute("href")).toBe("/memos/m1/history");
+    expect(
+      within(menu)
+        .getAllByRole("listitem")
+        .map((el) => el.textContent),
+    ).toEqual(["編集", "履歴", "削除"]);
+    expect(
+      within(menu).getByRole("link", { name: "履歴" }).getAttribute("href"),
+    ).toBe("/memos/m1/history");
     expectInternalHrefsToResolve();
 
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "削除" }));
+    fireEvent.click(within(menu).getByRole("button", { name: "削除" }));
     expect(onDelete).toHaveBeenCalledWith(item);
-    expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("closes on Escape and hands focus back to the trigger", async () => {
-    await renderWithRouter(<MemoEntry memo={memo("body", new Date(0))} />);
-    const menu = openMenu();
-    fireEvent.keyDown(document.activeElement ?? menu, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "メモの操作" }),
-    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
-describe("MemoEntry inline edit", () => {
+describe("MemoEntry edit", () => {
   const item = memo("original body", new Date("2026-01-01T14:05:00Z"));
   const savedView = {
     id: "m1",
@@ -205,40 +233,42 @@ describe("MemoEntry inline edit", () => {
     version: 2,
   };
 
-  it("opens the editor with the body, focused, and refuses a blank draft", async () => {
-    await renderWithRouter(<MemoEntry memo={item} />);
-    expect(editor()).toBeNull();
+  it("opens on when it was posted and its body, focused at the end, and refuses a blank one", async () => {
+    await draw({ memo: item });
+    expect(dialog()).toBeNull();
     const { textarea, save } = startEditing();
+    expect(dialog()?.textContent).toContain("1月1日　23:05");
     expect(textarea.value).toBe("original body");
-    await waitFor(() => expect(document.activeElement).toBe(textarea));
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(textarea);
+    expect(textarea.selectionStart).toBe("original body".length);
+    expect(save().textContent).toBe("保存");
     expect(save().disabled).toBe(false);
-    fireEvent.change(textarea, { target: { value: "   " } });
+    fireEvent.change(textarea, { target: { value: " \n　" } });
     expect(save().disabled).toBe(true);
     expect(mocks.editMemoFn).not.toHaveBeenCalled();
   });
 
-  it("saves with the version it started from, reports the memo and closes", async () => {
+  it("saves with the version it started from, reports the memo, closes and says so", async () => {
     const edit = deferred<unknown>();
     mocks.editMemoFn.mockReturnValue(edit.promise);
     const onSaved = vi.fn();
-    const { router, container } = await renderWithRouter(
-      <MemoEntry memo={item} onSaved={onSaved} />,
-    );
+    const { router } = await draw({ memo: item, onSaved });
     const invalidate = vi.spyOn(router, "invalidate");
-    const { form, textarea } = startEditing();
+    const { form, textarea, save } = startEditing();
     fireEvent.change(textarea, { target: { value: "edited body" } });
-    fireEvent.submit(form);
+    // One act: the second arrives before the first has rendered anything.
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
 
-    await waitFor(() =>
-      expect(mocks.editMemoFn).toHaveBeenCalledWith({
-        data: { memoId: "m1", body: "edited body", expectedVersion: 1 },
-      }),
-    );
-    expect(container.querySelector("article")?.getAttribute("aria-busy")).toBe(
-      "true",
-    );
-    expect(editor()).not.toBeNull();
+    await waitFor(() => expect(save().textContent).toBe("保存中"));
+    expect(mocks.editMemoFn).toHaveBeenCalledTimes(1);
+    expect(mocks.editMemoFn).toHaveBeenCalledWith({
+      data: { memoId: "m1", body: "edited body", expectedVersion: 1 },
+    });
+    expect(textarea.disabled).toBe(true);
+    expect(toastsShown()).toEqual([]);
 
     edit.resolve({
       result: "saved",
@@ -247,30 +277,28 @@ describe("MemoEntry inline edit", () => {
     } satisfies EditMemoView);
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(savedView));
     await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(editor()).toBeNull());
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(dialog()).toBeNull();
+    expect(toastsShown()).toEqual(["メモを保存しました"]);
   });
 
-  it("closes without reporting when nothing changed", async () => {
+  it("closes without reporting or saying anything when nothing changed", async () => {
     mocks.editMemoFn.mockResolvedValue({
       result: "unchanged",
       memo: { ...savedView, body: "original body", version: 1 },
       conflict: null,
     });
     const onSaved = vi.fn();
-    const { router } = await renderWithRouter(
-      <MemoEntry memo={item} onSaved={onSaved} />,
-    );
+    const { router } = await draw({ memo: item, onSaved });
     const invalidate = vi.spyOn(router, "invalidate");
     const { form } = startEditing();
     fireEvent.submit(form);
-    await waitFor(() => expect(editor()).toBeNull());
+    await waitFor(() => expect(dialog()).toBeNull());
     expect(onSaved).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
-    expect(screen.getByText("original body")).toBeTruthy();
+    expect(toastsShown()).toEqual([]);
   });
 
-  it("warns on a conflict and re-submits on top of the current version", async () => {
+  it("names the other writer, when, and what overwriting does, then saves on top of theirs", async () => {
     mocks.editMemoFn
       .mockResolvedValueOnce({
         result: "conflict",
@@ -290,23 +318,20 @@ describe("MemoEntry inline edit", () => {
         memo: { ...savedView, body: "mine", version: 6 },
         conflict: null,
       });
-    await renderWithRouter(<MemoEntry memo={item} />);
+    const onSaved = vi.fn();
+    await draw({ memo: item, onSaved });
     const { form, textarea, save } = startEditing();
     fireEvent.change(textarea, { target: { value: "mine" } });
-    expect(save().textContent).toBe("保存");
     fireEvent.submit(form);
 
     const alert = await screen.findByRole("alert");
-    await waitFor(() => {
-      expect(alert.textContent).toContain(
-        "編集中に Claude がこのメモを更新しました。",
-      );
-      expect(alert.textContent).toContain("somebody else wrote this");
-      expect(save().textContent).toBe("そのまま保存");
-    });
-    expect(form.contains(alert)).toBe(true);
-    expect(editor()).not.toBeNull();
+    expect(alert.textContent).toBe(
+      "編集中にClaudeがメモを更新しました（1月2日 12:04）。上書きすると、あなたの編集内容が保存されます。",
+    );
+    await waitFor(() => expect(save().textContent).toBe("上書き保存"));
     expect(editor()?.value).toBe("mine");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(toastsShown()).toEqual([]);
 
     fireEvent.submit(form);
     await waitFor(() =>
@@ -314,10 +339,67 @@ describe("MemoEntry inline edit", () => {
         data: { memoId: "m1", body: "mine", expectedVersion: 5 },
       }),
     );
-    await waitFor(() => expect(editor()).toBeNull());
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(toastsShown()).toEqual(["メモを保存しました"]);
   });
 
-  it("keeps the editor and the draft on a rejection", async () => {
+  it("keeps the version it started from when the memo is refetched under it", async () => {
+    mocks.editMemoFn.mockResolvedValue({
+      result: "saved",
+      memo: savedView,
+      conflict: null,
+    });
+    let refetch = () => {};
+    function Refetched() {
+      const [version, setVersion] = useState(1);
+      refetch = () => setVersion(7);
+      return (
+        <MemoEntry
+          memo={{ ...item, version }}
+          onDelete={() => {}}
+          onSaved={() => {}}
+        />
+      );
+    }
+    await renderWithRouter(withToasts(<Refetched />));
+    const { form } = startEditing();
+    act(() => refetch());
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(mocks.editMemoFn).toHaveBeenCalledWith({
+        data: { memoId: "m1", body: "original body", expectedVersion: 1 },
+      }),
+    );
+  });
+
+  it("keeps the editor and the body on a failure, and offers a retry", async () => {
+    mocks.editMemoFn
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({
+        result: "saved",
+        memo: savedView,
+        conflict: null,
+      });
+    const { router } = await draw({ memo: item });
+    const invalidate = vi.spyOn(router, "invalidate");
+    const { form, textarea, save } = startEditing();
+    fireEvent.change(textarea, { target: { value: "will fail" } });
+    fireEvent.submit(form);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "保存できませんでした。変更内容は残っています。",
+    );
+    expect(editor()?.value).toBe("will fail");
+    await waitFor(() => expect(save().textContent).toBe("再試行"));
+    expect(invalidate).not.toHaveBeenCalled();
+
+    fireEvent.click(save());
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(mocks.editMemoFn).toHaveBeenLastCalledWith({
+      data: { memoId: "m1", body: "will fail", expectedVersion: 1 },
+    });
+  });
+
+  it("says what the domain refused in its own words", async () => {
     mocks.editMemoFn.mockRejectedValue(
       new AppServerError({
         kind: "business",
@@ -325,59 +407,36 @@ describe("MemoEntry inline edit", () => {
         message: "x",
       }),
     );
-    await renderWithRouter(<MemoEntry memo={item} />);
-    const { form, textarea } = startEditing();
-    fireEvent.change(textarea, { target: { value: "will fail" } });
-    fireEvent.submit(form);
-    const alert = await screen.findByRole("alert");
-    await waitFor(() =>
-      expect(alert.textContent).toBe("メモを入力してください"),
+    await draw({ memo: item });
+    fireEvent.submit(startEditing().form);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "メモを入力してください",
     );
-    expect(editor()).not.toBeNull();
-    expect(editor()?.value).toBe("will fail");
   });
 
-  it("discards the draft on cancel", async () => {
-    await renderWithRouter(<MemoEntry memo={item} />);
+  it("refetches the list after losing a write race, with the editor still open", async () => {
+    mocks.editMemoFn.mockRejectedValue(
+      new AppServerError({
+        kind: "conflict",
+        code: "OPTIMISTIC_LOCK_FAILURE",
+        message: "x",
+      }),
+    );
+    const { router } = await draw({ memo: item });
+    const invalidate = vi.spyOn(router, "invalidate");
+    fireEvent.submit(startEditing().form);
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("discards the changes on cancel", async () => {
+    await draw({ memo: item });
     const { form, textarea } = startEditing();
     fireEvent.change(textarea, { target: { value: "discarded" } });
     fireEvent.click(within(form).getByRole("button", { name: "キャンセル" }));
-    expect(editor()).toBeNull();
+    expect(dialog()).toBeNull();
     expect(screen.getByText("original body")).toBeTruthy();
-    expect(screen.queryByText("discarded")).toBeNull();
+    expect(startEditing().textarea.value).toBe("original body");
     expect(mocks.editMemoFn).not.toHaveBeenCalled();
-  });
-});
-
-describe("MemoEntry source-document trail", () => {
-  it("draws the trail with a live link and a disabled trashed entry", async () => {
-    const { expectInternalHrefsToResolve } = await renderWithRouter(
-      <MemoEntry
-        memo={{
-          ...memo("cited", new Date(0)),
-          sourceDocuments: [
-            { documentId: "d1", title: "設計メモ", isTrashed: false },
-            { documentId: "d2", title: "x", isTrashed: true },
-          ],
-        }}
-      />,
-    );
-    const nav = screen.getByRole("navigation", {
-      name: "出典になっているドキュメント",
-    });
-    expect(
-      within(nav)
-        .getByRole("link", { name: /設計メモ/ })
-        .getAttribute("href"),
-    ).toBe("/documents/d1");
-    expect(nav.querySelector('[aria-disabled="true"]')?.textContent).toContain(
-      "削除済みのドキュメント",
-    );
-    expectInternalHrefsToResolve();
-  });
-
-  it("draws no trail for a memo nothing cites", async () => {
-    await renderWithRouter(<MemoEntry memo={memo("plain", new Date(0))} />);
-    expect(screen.queryByRole("navigation")).toBeNull();
   });
 });

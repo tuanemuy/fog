@@ -1,9 +1,9 @@
 import type { ActorDto, UserActorDto } from "../identity/actorDto";
 import type {
   CreateDocumentView,
+  DocumentDetailView,
   DocumentDiffView,
   DocumentRevisionsView,
-  DocumentView,
   EditDocumentByAiView,
   EditDocumentView,
   ReferencingDocumentsView,
@@ -11,7 +11,6 @@ import type {
   SourceMemosView,
   TopicDetailView,
   TopicListView,
-  TopicNameView,
   TopicView,
   TrashTopicView,
 } from "./view";
@@ -86,7 +85,6 @@ export interface KnowledgeGateway {
   updateTopic(userId: string, input: UpdateTopicDto): Promise<TopicView>;
   listTopics(userId: string, input: ListTopicsDto): Promise<TopicListView>;
   getTopic(userId: string, topicId: string): Promise<TopicDetailView>;
-  getTopicName(userId: string, topicId: string): Promise<TopicNameView>;
   trashTopic(userId: string, topicId: string): Promise<TrashTopicView>;
   createDocument(
     userId: string,
@@ -106,7 +104,7 @@ export interface KnowledgeGateway {
     input: RollbackDocumentDto,
   ): Promise<RollbackDocumentView>;
   trashDocument(userId: string, documentId: string): Promise<void>;
-  getDocument(userId: string, documentId: string): Promise<DocumentView>;
+  getDocument(userId: string, documentId: string): Promise<DocumentDetailView>;
   listDocumentRevisions(
     userId: string,
     documentId: string,

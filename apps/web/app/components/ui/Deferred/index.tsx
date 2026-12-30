@@ -15,8 +15,8 @@ import { type ReactNode, type Usable, use, useDeferredValue } from "react";
  * the already-resolved content on screen while the new payload loads,
  * instead of dropping the boundary back to its fallback. Router state
  * updates arrive through an external store and cannot ride a transition,
- * so this is what keeps an optimistic entry visible until the refetched list
- * replaces it.
+ * so this is what keeps the list on screen until the refetched one replaces
+ * it.
  *
  * This is the per-fragment streaming mechanism. For whole-route navigation
  * pending UI, use the router's `defaultPendingComponent` instead.

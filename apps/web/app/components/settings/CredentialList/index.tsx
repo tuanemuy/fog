@@ -3,35 +3,29 @@
 import type { CredentialView } from "@repo/core/application/identity/view";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useOptimistic, useState, useTransition } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useOptimistic,
+  useState,
+  useTransition,
+} from "react";
+import { type FormFailure, formFailure } from "@/components/auth/failure";
+import { providerName } from "@/components/auth/SsoButtons";
+import { useLeaving } from "@/components/auth/useLeaving";
 import { Button } from "@/components/ui/Button";
 import { ButtonAnchor } from "@/components/ui/ButtonAnchor";
-import { FormError } from "@/components/ui/FormError";
-import { Icon, type IconName } from "@/components/ui/Icon";
-import { Row } from "@/components/ui/Row";
-import { RowError } from "@/components/ui/RowError";
-import { RowList } from "@/components/ui/RowList";
-import { displayError } from "@/presentation/errorDisplay";
+import { ButtonLink } from "@/components/ui/ButtonLink";
+import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Icon } from "@/components/ui/Icon";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { useToast } from "@/components/ui/Toast";
+import { useFocusKept } from "@/components/ui/useFocusKept";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { unlinkSsoCredentialFn } from "../actions";
-import { ItemMeta, ItemName, ItemNote } from "../SettingsSection";
-import { useSsoLinkError } from "../SsoNotice";
+import { useSsoLinkFailure } from "../SsoNotice";
 import { isCredentialUnlinkedResult } from "../schema";
-
-const PROVIDER_NAMES: Readonly<Record<string, string>> = {
-  google: "Google",
-  apple: "Apple",
-};
-
-const PROVIDER_ICONS: Readonly<Record<string, IconName>> = {
-  google: "google",
-  apple: "apple",
-};
-
-/** The provider as the screens name it: 「Google」 for `google`. */
-export function providerName(provider: string): string {
-  return PROVIDER_NAMES[provider] ?? provider;
-}
 
 export const LINK_INTENT = "link";
 
@@ -44,131 +38,251 @@ export function linkStartHref(provider: string): string {
   return `/auth/sso/${provider}/start?intent=${LINK_INTENT}`;
 }
 
-type RowFailure = Readonly<{ credentialId: string; message: string }>;
+export const LAST_METHOD_NOTE =
+  "ほかにログイン方法がないため、連携を解除できません。";
+
+const isPlainClick = (event: MouseEvent) =>
+  event.button === 0 &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey;
+
+export type CredentialListProps = Readonly<{
+  credentials: readonly CredentialView[];
+  /** The account's address, drawn with the email method. */
+  email: string;
+  /** What P-13 adds to the list; `null` on P-03, which only takes away. */
+  settings: Readonly<{
+    /** The providers to offer a link for (`AppConfig.ssoProviders`). */
+    linkProviders: readonly string[];
+    /** Offers 「パスワードを変更」. */
+    passwordEntry: boolean;
+  }> | null;
+}>;
 
 /**
  * The login methods (P-13 / P-03), owned as a list because unlinking is a
- * membership change: the row leaves optimistically, the server function
- * runs here, and a rejection puts the row back with its reason under it.
- * The email method is named by the address when `email` is given; a
- * uniqueness hold (an email credential nobody can log in with) is not a
- * login method and is not listed. The last login method offers no unlink
- * (spec/pages/index.md P-13). Never shows a verifier or a provider subject:
- * the view has none.
+ * membership change: once confirmed the row leaves optimistically, the server
+ * function runs here, and a rejection puts the row back with the reason under
+ * the list. A uniqueness hold (an email credential nobody can log in with) is
+ * not a login method and is not listed. The last login method offers no
+ * unlink. Never shows a verifier or a provider subject: the view has none.
  */
 export function CredentialList({
   credentials,
-  linkProviders,
   email,
-}: Readonly<{
-  credentials: readonly CredentialView[];
-  /** The providers to offer a link for (P-13: `AppConfig.ssoProviders`; P-03: none). */
-  linkProviders: readonly string[];
-  /** The account's address, which names the email method's row. */
-  email?: string;
-}>) {
+  settings,
+}: CredentialListProps) {
   const router = useRouter();
+  const toast = useToast();
   const unlink = useServerFn(unlinkSsoCredentialFn);
-  const linkError = useSsoLinkError();
+  const linkFailure = useSsoLinkFailure();
+  const [leaving, leave] = useLeaving();
+  const [linkingTo, setLinkingTo] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-  const [failure, setFailure] = useState<RowFailure | null>(null);
+  const [confirming, setConfirming] = useState<CredentialView | null>(null);
+  const [failure, setFailure] = useState<
+    (FormFailure & Readonly<{ credential: CredentialView }>) | null
+  >(null);
   const [shown, remove] = useOptimistic<readonly CredentialView[], string>(
     credentials,
     (current, credentialId) =>
       current.filter((c) => c.credentialId !== credentialId),
   );
-  const loginMethods = shown.filter((c) => c.usableForLogin).length;
+  // Unlinking takes away the row it was asked from.
+  const list = useFocusKept<HTMLDivElement>(confirming !== null, failure);
+  const methods = shown.filter((c) => c.kind !== "email" || c.usableForLogin);
+  const usable = shown.filter((c) => c.usableForLogin);
+  const only = usable.length === 1 ? usable[0] : undefined;
+  const linked = new Set(shown.map((c) => c.label));
+  const addable = (settings?.linkProviders ?? []).filter(
+    (provider) => !linked.has(provider),
+  );
 
-  const onUnlink = (credentialId: string) => {
+  const run = (credential: CredentialView) => {
+    setConfirming(null);
     setFailure(null);
     startTransition(async () => {
-      remove(credentialId);
+      remove(credential.credentialId);
       try {
         readServerFnResult(
-          await unlink({ data: { credentialId } }),
+          await unlink({ data: { credentialId: credential.credentialId } }),
           isCredentialUnlinkedResult,
           "unlinkSsoCredentialFn",
         );
+        toast("連携を解除しました");
         await router.invalidate();
       } catch (error) {
-        setFailure({ credentialId, message: displayError(error) });
+        setFailure({
+          credential,
+          ...formFailure(error, "解除できませんでした。"),
+        });
       }
     });
   };
 
+  const link = (provider: string) => {
+    if (leaving) return;
+    setLinkingTo(provider);
+    leave(linkStartHref(provider));
+  };
+
+  const retryLink = linkFailure?.retryWith;
+  const trailing = (credential: CredentialView, name: string): ReactNode => {
+    if (credential.kind === "email") {
+      return (
+        <span className="min-w-[0] text-control font-medium text-muted wrap-anywhere">
+          {settings === null ? email : "解除不可"}
+        </span>
+      );
+    }
+    if (credential === only) {
+      return (
+        <span className="shrink-0 text-control font-medium text-muted">
+          最後のログイン方法
+        </span>
+      );
+    }
+    return (
+      <span className="-my-xs flex shrink-0">
+        <Button
+          variant={settings === null ? "text-sm" : "text-sm-muted"}
+          aria-label={`${name} の連携を解除`}
+          onClick={() => setConfirming(credential)}
+        >
+          {settings === null ? "連携を解除" : "解除する"}
+        </Button>
+      </span>
+    );
+  };
+
   return (
-    <div>
-      <RowList aria-label="ログイン手段">
-        {shown.map((credential) => {
-          if (credential.kind === "email") {
-            if (!credential.usableForLogin) return null;
+    <div
+      ref={list}
+      tabIndex={-1}
+      className="flex flex-1 flex-col gap-lg font-base outline-none"
+    >
+      <Card>
+        <ul aria-label="ログイン方法" className="flex flex-col gap-md">
+          {methods.map((credential) => {
+            const isEmail = credential.kind === "email";
+            const name = isEmail
+              ? "メールアドレス"
+              : providerName(credential.label);
             return (
               <li key={credential.credentialId}>
-                <Row>
-                  <ItemName>{email ?? "メールアドレス"}</ItemName>
-                  <ItemMeta>メール・パスワード</ItemMeta>
-                </Row>
+                <div className="flex items-center justify-between gap-sm">
+                  <span className="shrink-0 text-body font-medium">{name}</span>
+                  {trailing(credential, name)}
+                </div>
+                {isEmail && settings !== null ? (
+                  <p className="mt-md text-meta font-regular text-muted wrap-anywhere">
+                    {email}
+                  </p>
+                ) : null}
               </li>
             );
+          })}
+        </ul>
+      </Card>
+      {only === undefined || only.kind === "email" ? null : (
+        <p className="text-meta font-regular text-muted">{LAST_METHOD_NOTE}</p>
+      )}
+      {settings?.passwordEntry === true ? (
+        <ButtonLink variant="secondary" to="/settings/password">
+          パスワードを変更
+        </ButtonLink>
+      ) : null}
+      {failure === null ? null : (
+        <InlineAlert
+          retry={
+            failure.retryable
+              ? { label: "再試行", onRetry: () => run(failure.credential) }
+              : undefined
           }
-          const name = providerName(credential.label);
-          const last = credential.usableForLogin && loginMethods === 1;
-          return (
-            <li key={credential.credentialId}>
-              <Row
-                actions={
-                  last ? (
-                    <ItemNote>解除できません</ItemNote>
-                  ) : (
-                    <Button
-                      variant="danger-text"
-                      onClick={() => onUnlink(credential.credentialId)}
-                      aria-label={`${name} の連携を解除`}
-                    >
-                      連携を解除
-                    </Button>
-                  )
-                }
-                error={
-                  failure?.credentialId === credential.credentialId ? (
-                    <RowError message={failure.message} />
-                  ) : undefined
-                }
+        >
+          {failure.message}
+        </InlineAlert>
+      )}
+      {settings === null ||
+      (addable.length === 0 && linkFailure === null) ? null : (
+        <div
+          className={`flex flex-col gap-lg ${settings.passwordEntry ? "" : "mt-auto lg:pb-sm"}`}
+        >
+          {linkFailure === null || leaving ? null : (
+            <InlineAlert
+              retry={
+                retryLink !== undefined && addable.includes(retryLink)
+                  ? { label: "再試行", onRetry: () => link(retryLink) }
+                  : undefined
+              }
+            >
+              {linkFailure.message}
+            </InlineAlert>
+          )}
+          {addable.map((provider) => {
+            const linking = leaving && linkingTo === provider;
+            return (
+              <ButtonAnchor
+                key={provider}
+                variant="primary"
+                href={linkStartHref(provider)}
+                aria-disabled={leaving ? true : undefined}
+                onClick={(event) => {
+                  if (!isPlainClick(event)) return;
+                  event.preventDefault();
+                  link(provider);
+                }}
               >
-                <ItemName>{name}</ItemName>
-                {last ? <ItemMeta>最後のログイン手段</ItemMeta> : null}
-              </Row>
-            </li>
-          );
-        })}
-      </RowList>
-      {linkProviders.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-x-md gap-y-sm border-t border-neutral-100 py-row">
-          <span className="font-base text-sm font-medium leading-tight text-neutral-900">
-            連携を追加
-          </span>
-          <div className="flex flex-wrap items-center gap-sm">
-            {linkProviders.map((provider) => {
-              const icon = PROVIDER_ICONS[provider];
-              return (
-                <ButtonAnchor
-                  key={provider}
-                  variant="outline"
-                  href={linkStartHref(provider)}
-                >
-                  {icon === undefined ? null : <Icon name={icon} size="md" />}
-                  {providerName(provider)} で続行
-                </ButtonAnchor>
-              );
-            })}
-          </div>
+                {linking ? <Icon name="spinner" size="sm" /> : null}
+                {linking ? "連携中…" : `${providerName(provider)} と連携`}
+              </ButtonAnchor>
+            );
+          })}
         </div>
       )}
-      {linkError !== null && (
-        <div className="mt-xs">
-          <FormError>{linkError}</FormError>
-        </div>
-      )}
+      <UnlinkQuestion
+        credential={confirming}
+        settings={settings !== null}
+        passwordLeft={usable.some((c) => c.kind === "email")}
+        onConfirm={run}
+        onCancel={() => setConfirming(null)}
+      />
     </div>
+  );
+}
+
+function UnlinkQuestion({
+  credential,
+  settings,
+  passwordLeft,
+  onConfirm,
+  onCancel,
+}: Readonly<{
+  credential: CredentialView | null;
+  settings: boolean;
+  passwordLeft: boolean;
+  onConfirm: (credential: CredentialView) => void;
+  onCancel: () => void;
+}>) {
+  if (credential === null) return null;
+  const name = providerName(credential.label);
+  return (
+    <ConfirmDialog
+      open
+      title={settings ? `${name} 連携を解除しますか？` : "連携を解除しますか？"}
+      description={
+        !settings
+          ? `${name} でのログインができなくなります。`
+          : passwordLeft
+            ? "解除後はメールアドレスとパスワードでログインしてください。"
+            : "解除後は、ほかのログイン方法でログインしてください。"
+      }
+      confirmLabel="解除する"
+      pendingLabel="解除中…"
+      onConfirm={() => onConfirm(credential)}
+      onCancel={onCancel}
+    />
   );
 }

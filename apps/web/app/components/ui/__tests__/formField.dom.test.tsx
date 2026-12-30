@@ -2,9 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { FieldError } from "@/components/ui/FieldError";
-import { FormError } from "@/components/ui/FormError";
 import { FormGroup } from "@/components/ui/FormGroup";
-import { TextAreaField } from "@/components/ui/TextAreaField";
+import { PasswordField } from "@/components/ui/PasswordField";
 import {
   TextField,
   type TextFieldProps,
@@ -37,6 +36,26 @@ describe("TextField", () => {
     expect(label?.classList.contains("sr-only")).toBe(true);
   });
 
+  it("draws a lighter label over a taller field in a sheet", () => {
+    const { rerender } = render(<TextField label="トピック名" />);
+    const input = screen.getByRole("textbox");
+    const label = screen.getByText("トピック名");
+    expect(label.classList.contains("font-semibold")).toBe(true);
+    expect(input.classList.contains("rounded-field")).toBe(true);
+    rerender(<TextField label="トピック名" inSheet />);
+    expect(label.classList.contains("font-medium")).toBe(true);
+    expect(input.classList.contains("rounded-lg")).toBe(true);
+    expect(input.classList.contains("rounded-field")).toBe(false);
+  });
+
+  // The words being sent stay readable; the button is what says it is running.
+  it("keeps what was typed in ink while it is being sent", () => {
+    render(<TextField label="メールアドレス" readOnly defaultValue="a" />);
+    const input = screen.getByRole("textbox");
+    expect(input.classList.contains("text-ink")).toBe(true);
+    expect(input.className).not.toMatch(/(read-only|disabled):text-/);
+  });
+
   it("is invalid and described by its error only while it has one", () => {
     const { rerender } = render(
       <TextField label="パスワード" type="password" helper="8文字以上" />,
@@ -62,7 +81,27 @@ describe("TextField", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "8文字以上で入力してください",
     );
-    expect(input.classList.contains("aria-invalid:border-error")).toBe(true);
+  });
+
+  // What applies, by the state each class waits for; the colours themselves are
+  // a browser check.
+  it("has a red line while it is refused on a page, and none for it in a sheet", () => {
+    const { rerender } = render(
+      <TextField label="名前" error="名前を入力してください" />,
+    );
+    const input = screen.getByRole("textbox", { name: "名前" });
+    const has = (name: string) => input.classList.contains(name);
+    expect(has("aria-invalid:inset-ring-urgent")).toBe(true);
+    // In focus the red line stays, and the ring outside it tells the focus.
+    expect(has("not-aria-invalid:focus-visible:inset-ring-dock")).toBe(true);
+    expect(has("aria-invalid:focus-visible:outline-focus")).toBe(true);
+    rerender(<TextField label="名前" error="名前を入力してください" inSheet />);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "名前を入力してください",
+    );
+    expect(input.className).not.toMatch(/aria-invalid:|urgent/);
+    expect(has("focus-visible:inset-ring-dock")).toBe(true);
   });
 
   it("puts the error under the control and the helper under the label", () => {
@@ -134,26 +173,6 @@ describe("TextField", () => {
   });
 });
 
-describe("TextAreaField", () => {
-  it("is a several-line field wired like TextField, growing with its content", () => {
-    render(
-      <TextAreaField
-        label="説明"
-        rows={3}
-        error="説明が長すぎます"
-        defaultValue="秋の展示会まで"
-      />,
-    );
-    const area = screen.getByRole("textbox", { name: "説明" });
-    expect(area.tagName).toBe("TEXTAREA");
-    expect(area.getAttribute("rows")).toBe("3");
-    expect(area.getAttribute("aria-invalid")).toBe("true");
-    expect(descriptionOf(area)).toEqual(["説明が長すぎます"]);
-    expect(area.classList.contains("field-sizing-content")).toBe(true);
-    expect(area.classList.contains("leading-normal")).toBe(true);
-  });
-});
-
 describe("FormGroup", () => {
   it("hands its ids to a control it does not draw", () => {
     render(
@@ -189,19 +208,50 @@ describe("FieldError", () => {
   });
 });
 
-describe("FormError", () => {
-  it("is one alert for the whole form, able to carry the link that resolves it", () => {
+describe("PasswordField", () => {
+  const input = () => screen.getByLabelText("新しいパスワード");
+
+  it("hides what is typed until the eye is pressed, and hides it again", () => {
     render(
-      <FormError>
-        このメールアドレスは既に登録されています。
-        <a href="/login">ログイン</a>
-      </FormError>,
+      <PasswordField
+        label="新しいパスワード"
+        name="newPassword"
+        autoComplete="new-password"
+      />,
     );
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe(
-      "このメールアドレスは既に登録されています。ログイン",
+    expect(input().getAttribute("type")).toBe("password");
+    expect(input().getAttribute("autocomplete")).toBe("new-password");
+    fireEvent.change(input(), { target: { value: "あさのさんぽ" } });
+
+    const show = screen.getByRole("button", { name: "パスワードを表示" });
+    expect(show.getAttribute("aria-pressed")).toBe("false");
+    // The eye never submits the form it stands in.
+    expect(show.getAttribute("type")).toBe("button");
+    expect(show.classList.contains("text-muted")).toBe(true);
+    fireEvent.click(show);
+    expect(input().getAttribute("type")).toBe("text");
+    expect((input() as HTMLInputElement).value).toBe("あさのさんぽ");
+
+    const hide = screen.getByRole("button", { name: "パスワードを隠す" });
+    expect(hide.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(hide);
+    expect(input().getAttribute("type")).toBe("password");
+  });
+
+  it("is described by its helper and its error like the other fields", () => {
+    render(
+      <PasswordField
+        label="新しいパスワード"
+        name="newPassword"
+        autoComplete="new-password"
+        helper="8文字以上"
+        error="8文字以上で入力してください"
+      />,
     );
-    expect(alert.querySelector("a")?.getAttribute("href")).toBe("/login");
-    expect(alert.classList.contains("border-error")).toBe(true);
+    expect(input().getAttribute("aria-invalid")).toBe("true");
+    expect(descriptionOf(input())).toEqual([
+      "8文字以上で入力してください",
+      "8文字以上",
+    ]);
   });
 });

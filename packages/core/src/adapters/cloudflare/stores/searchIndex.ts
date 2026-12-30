@@ -199,7 +199,9 @@ export function createSearchIndex(
         items.push({
           type: "document",
           id: document.id as DocumentId,
+          title: document.title,
           snippet: buildSnippet(`${document.title}\n${document.body}`, keyword),
+          bodySnippet: buildSnippet(document.body, keyword),
           timestamp: new Date(document.updated_at),
           topicId: document.topic_id as TopicId,
           sourceMemoIds: sources as MemoId[],

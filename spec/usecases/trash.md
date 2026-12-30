@@ -7,7 +7,7 @@ trash ドメインのユースケース定義。上流: [domains/trash.md](../do
 - **すべて人間 UI 専用（★）**。AI 側の入口（MCP / REST / bot）のどれにも配線しない。保証は domains/index.md「権限の非対称性」による（本ドメインのユースケースは `actor` を入力に持たないので、配線分離と AI 操作の目録の層が掛かる。domains/trash.md「AI非公開」）。唯一の例外は pruneExpiredTrashItems で、これはユーザー操作を伴わないワーカー実行であり、いかなる外部インターフェースにも公開しない
 - `userId` はセッション由来の信頼済み値として入力 DTO に含める（外部入力ではない）。**対象のユーザー単位 Durable Object を選ぶのに使い、その先のリポジトリ / ポートには渡さない。** 対象 ID の所有権は到達可能性により構造的に保証され、他ユーザーの ID は NotFound となる（domains/index.md「テナント分離」）。ユースケースごとの所有権チェックは記載しない
 - `now` / 新規 ID はユースケース冒頭で `container.clock.now()` / `container.idGenerator.next()` により解決する。外部入力の ID は冒頭で VO（`MemoId.create` 等）を構築し、形式違反は `BusinessRuleError`（presentation 境界で `ValidationError` に変換）
-- 保持日数は `UserSettingsRepository.find()` → `user.trashRetentionDays`（`TrashRetentionDays`）で得る。**必要になるのは `purgeAfter` を算出・再計算するときだけ**で、ゴミ箱一覧の `expiresAt` は保存済みの `purgeAfter` がそのまま載るため読み取り系では要らない
+- 保持日数は `UserSettingsRepository.find()` → `user.trashRetentionDays`（`TrashRetentionDays`）で得る。使うのは `purgeAfter` を算出・再計算するときと、listTrash が画面に示す `retentionDays` だけで、ゴミ箱一覧の `expiresAt` は保存済みの `purgeAfter` をそのまま載せる
 - trash は書き込みポートを持たない。書き込みはすべて memo / knowledge の Repository（UnitOfWork 経由）で行い、ビジネスロジックはドメインサービス（`RestorePolicy` / `HardDeletePolicy` / `RetentionPolicy` / `TopicTrashService`）とエンティティの振る舞い（`Memo.restore` / `Document.restore` / `Document.moveToTopic` / `Topic.create`）に置く。ユースケースはそれらのオーケストレーションのみを担う
 - 「見つからない」（不在 / ゴミ箱にない / 他ユーザー所有）は各ポートが null / 空で返し、`NotFoundError` への変換はユースケースの責務
 
@@ -31,6 +31,7 @@ trash ドメインのユースケース定義。上流: [domains/trash.md](../do
 |---|---|
 | items | TrashItemView[] |
 | totalCount | number（ゴミ箱の総件数。「空にする」確認の件数表示にも用いる） |
+| retentionDays | number（利用者の現在の保持期間。未設定なら既定値。各項目の `expiresAt` には使わない） |
 | page / limit | number |
 
 TrashItemView（`kind` による直和）:
@@ -42,25 +43,59 @@ TrashItemView（`kind` による直和）:
 | excerpt | string（memo のみ。本文の先頭抜粋） |
 | title | string（document のみ） |
 | topicId | string（document のみ。削除時点の所属トピック） |
+| topic | `{ state: "live" \| "trashed"; name: string } \| { state: "gone" }`（document のみ。所属していたトピックの現在の状態。`gone` は完全に削除済み） |
 | deletedWithTopic | boolean（document のみ。セット削除フラグ。S-TR-01 のセット関係表示に使う） |
 | name | string（topic のみ） |
 | setDocumentIds | string[]（topic のみ。セット削除された配下ドキュメント ID 群） |
+| firstSetDocumentTitle | string \| null（topic のみ。`setDocumentIds` の先頭のタイトル。0 件なら null） |
 | trashedAt | Date |
 | expiresAt | Date（保存済みの `purgeAfter` をそのまま載せる。保持期間を変更したときは一括再計算で `purgeAfter` 自体が更新される） |
 
 ### 処理フロー
 
 1. `UserId.create(input.userId)` で VO を構築し、対象のユーザー単位 Durable Object を選ぶ
-2. `TrashQueryPort.listTrashItems(pagination)` で `TrashItem` のページを取得する（削除日時の降順。`expiresAt` は保存済みの `purgeAfter` がそのまま載る）
-3. `PaginationResult` を view に射影して返す。0 件は空配列（S-TR-01 エッジケース「ゴミ箱が空」の表示は UI の責務）
+2. `TrashQueryPort.listTrashItems(pagination)` で `TrashItem` のページを取得する（削除日時の降順。同時に削除されたトピックと配下ドキュメントはトピックを先にする。`expiresAt` は保存済みの `purgeAfter` がそのまま載る）
+3. document 項目の所属トピックを `TopicRepository.findByIdIncludingTrashed` で、topic 項目の先頭のセット文書を `TrashQueryPort.findTrashItem` で解決し、保持期間を `UserSettingsRepository.find` で読む（行が無ければ既定値）
+4. `PaginationResult` を view に射影して返す。0 件は空配列（S-TR-01 エッジケース「ゴミ箱が空」の表示は UI の責務）
 
-**ユーザーの実在確認は行わない。** 保持日数を読まなくなったので `UserSettingsRepository` を経由せず、フローは Durable Object の選択と `TrashQueryPort` だけになる（共通事項「保持日数が必要になるのは `purgeAfter` を算出・再計算するときだけ」）。未初期化の Durable Object は空のゴミ箱として振る舞い、`listTrashItems` は 0 件を返す。
+**ユーザーの実在確認は行わない。** 保持期間は表示のためだけに読み、各項目の期限の算出には使わない。未初期化の Durable Object への要求は、migration ゲートが1行も読まずに `SystemError(NOT_INITIALIZED)` で戻す（[database/index.md](../database/index.md) のゲートの規則）。
 
 ### エラーケース
 
 | 条件 | 種類 |
 |---|---|
 | page / limit が範囲外 | バリデーションエラー |
+| DB 障害 | SystemError(DatabaseError) |
+
+## getTrashItem ★
+
+### 概要
+
+ゴミ箱内の 1 件を取得する。削除済みのドキュメントの履歴（P-10）を開いたときに、所属トピックを開けるかどうかを知るために使う。
+
+### 入力DTO
+
+| フィールド | 型 | 必須 | バリデーション |
+|---|---|---|---|
+| userId | string | 必須 | セッション由来。`UserId.create` で VO 構築 |
+| kind | "memo" \| "document" \| "topic" | 必須 | |
+| id | string | 必須 | 種別ごとの ID 値オブジェクトで検証 |
+
+### 出力DTO
+
+listTrash の `TrashItemView`。
+
+### 処理フロー
+
+1. `UserId.create(input.userId)` で対象のユーザー単位 Durable Object を選び、`kind` と `id` から参照を構築する
+2. `TrashQueryPort.findTrashItem(ref)` で取得する。`null` なら `NotFoundError(TRASH_ITEM_NOT_FOUND)`
+3. listTrash と同じ射影で返す
+
+### エラーケース
+
+| 条件 | 種類 |
+|---|---|
+| ゴミ箱に無い（ゴミ箱の外・不存在・他ユーザー所有） | `NotFoundError(TRASH_ITEM_NOT_FOUND)` |
 | DB 障害 | SystemError(DatabaseError) |
 
 ## restoreMemo ★
@@ -302,7 +337,7 @@ destination（直和）:
 | 個別項目の OCC 競合 | ConflictError（記録して続行。全体は中断しない） |
 | DB 障害 | SystemError(DatabaseError) |
 
-**ユーザーの実在確認は行わない**（listTrash と同じ理由）。ゴミ箱が空の場合も、未初期化の Durable Object に対する実行も、エラーにせず `deletedCount: 0` を返す。
+**ユーザーの実在確認は行わない**（listTrash と同じ理由）。ゴミ箱が空の場合はエラーにせず `deletedCount: 0` を返す。未初期化の Durable Object への要求は listTrash と同じく `SystemError(NOT_INITIALIZED)` になる。
 
 ## pruneExpiredTrashItems
 

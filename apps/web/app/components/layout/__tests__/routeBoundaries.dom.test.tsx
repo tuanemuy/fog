@@ -16,7 +16,7 @@ import {
 } from "@testing-library/react";
 import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthSheetRouteError } from "@/components/layout/AuthSheet";
+import { AuthFrameRouteError } from "@/components/layout/AuthFrame";
 import { Deferred } from "@/components/ui/Deferred";
 import { NotFound } from "@/components/ui/NotFound";
 import { RouteError } from "@/components/ui/RouteError";
@@ -47,7 +47,7 @@ function declared<T>(value: T | undefined, name: string): T {
 
 const ROOT = productionRoute("__root__");
 const APP = productionRoute("/_app");
-const SHEET = productionRoute("/_sheet");
+const AUTH = productionRoute("/_auth");
 
 /** A failure whose words must never reach the page. */
 const LEAK = "connect ECONNREFUSED 10.0.0.4:5432";
@@ -57,15 +57,15 @@ type Step = { fail: boolean };
 
 /**
  * The production frames and boundaries over stub screens: the root's, `_app`'s
- * and `_sheet`'s own `component` and `errorComponent`, and the router's
+ * and `_auth`'s own `component` and `errorComponent`, and the router's
  * defaults and not-found mode for everything else (no route declares a
- * not-found component — the first describe block holds that). Each layer's guard or loader fails
- * while its step says so.
+ * not-found component — the first describe block holds that). Each layer's
+ * guard or loader fails while its step says so.
  */
 function drawAt(
   path: string,
   steps: Partial<
-    Record<"root" | "app" | "sheet" | "guard" | "screen" | "stream", Step>
+    Record<"root" | "app" | "auth" | "guard" | "screen" | "stream", Step>
   >,
 ) {
   const failWhen = (step: Step | undefined) => () => {
@@ -91,6 +91,11 @@ function drawAt(
     getParentRoute: () => root,
     id: "_app",
     beforeLoad: failWhen(steps.app),
+    // What the production loader answers, which the shell is drawn from.
+    loader: () => ({
+      account: { userId: "u1", email: "writer@example.com" },
+      today: "2026-06-18",
+    }),
     component: declared(APP.options.component, "_app component"),
     errorComponent: declared(APP.options.errorComponent, "_app errorComponent"),
   });
@@ -105,28 +110,24 @@ function drawAt(
     getParentRoute: () => app,
     path: "/topics/$topicId",
     staticData: {
-      header: { kind: "back", entity: "topic", back: "/topics", h1: "header" },
+      header: { kind: "back", title: "トピック", back: "/topics" },
     },
     loader: () => {
       throw notFound();
     },
     component: () => <p>トピックの中身</p>,
   });
-  // A screen whose own title is the page's `h1` (`h1: "sheet"`): the header
-  // keeps no heading, so whatever is drawn in its place has to carry one.
-  const sheetHeaded = createRoute({
+  // A screen that draws its own header: the shell keeps no heading, so
+  // whatever is drawn in the screen's place has to carry one.
+  const selfHeaded = createRoute({
     getParentRoute: () => app,
     path: "/documents/$documentId",
     staticData: {
-      header: {
-        kind: "back",
-        entity: "document",
-        back: "/topics",
-        h1: "sheet",
-      },
+      header: { kind: "screen" },
     },
     loader: ({ params }) => {
       if (params.documentId === "gone") throw notFound();
+      if (params.documentId === "slow") return new Promise<void>(() => {});
       return failWhen(steps.screen)();
     },
     component: () => <p>ドキュメントの中身</p>,
@@ -145,23 +146,23 @@ function drawAt(
       );
     },
   });
-  const sheet = createRoute({
+  const auth = createRoute({
     getParentRoute: () => root,
-    id: "_sheet",
-    beforeLoad: failWhen(steps.sheet),
-    component: declared(SHEET.options.component, "_sheet component"),
+    id: "_auth",
+    beforeLoad: failWhen(steps.auth),
+    component: declared(AUTH.options.component, "_auth component"),
     errorComponent: declared(
-      SHEET.options.errorComponent,
-      "_sheet errorComponent",
+      AUTH.options.errorComponent,
+      "_auth errorComponent",
     ),
   });
   const login = createRoute({
-    getParentRoute: () => sheet,
+    getParentRoute: () => auth,
     path: "/login",
     component: () => <p>ログインの中身</p>,
   });
   const guarded = createRoute({
-    getParentRoute: () => sheet,
+    getParentRoute: () => auth,
     id: "_authenticated",
     beforeLoad: failWhen(steps.guard),
   });
@@ -173,8 +174,8 @@ function drawAt(
   const { options } = production;
   const router = createRouter({
     routeTree: root.addChildren([
-      app.addChildren([timeline, topic, sheetHeaded, streamed]),
-      sheet.addChildren([login, guarded.addChildren([done])]),
+      app.addChildren([timeline, topic, selfHeaded, streamed]),
+      auth.addChildren([login, guarded.addChildren([done])]),
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
     defaultErrorComponent: declared(
@@ -185,27 +186,38 @@ function drawAt(
       options.defaultNotFoundComponent,
       "defaultNotFoundComponent",
     ),
+    defaultPendingComponent: declared(
+      options.defaultPendingComponent,
+      "defaultPendingComponent",
+    ),
+    defaultPendingMs: 10,
     notFoundMode: declared(options.notFoundMode, "notFoundMode"),
   });
   render(<RouterProvider router={router} />);
   return { router, screenLoader, streamLoader };
 }
 
-/** The app shell is up: its navigation and its sheet. */
-function appSheet() {
+/** The app shell is up: its navigation and the screen's place in it. */
+function appScreen() {
   expect(
     screen.getByRole("navigation", { name: "メインナビゲーション" }),
   ).toBeTruthy();
   return screen.getByRole("main");
 }
 
-/** The auth sheet is up: one card with the lockup, and no navigation. */
-function authCard() {
+/** The narrow screen's way back in the header row, which a failed screen had. */
+const wayBack = () =>
+  within(screen.getByRole("banner"))
+    .getByRole("link", { name: "戻る" })
+    .getAttribute("href");
+
+/** The auth frame is up: one column with the lockup, and no navigation. */
+function authColumn() {
   expect(screen.queryByRole("navigation")).toBeNull();
   expect(screen.queryByRole("banner")).toBeNull();
-  const card = screen.getByRole("main");
-  expect(within(card).getByRole("img", { name: "fog" })).toBeTruthy();
-  return card;
+  const column = screen.getByRole("main");
+  expect(within(column).getByRole("img", { name: "fog" })).toBeTruthy();
+  return column;
 }
 
 // The boundaries log what they catch (and the router warns under test);
@@ -231,16 +243,30 @@ describe("the production boundaries", () => {
     expect(production.options.notFoundMode).toBe("root");
   });
 
-  it("are declared by the root and the two layouts under it only, all on the auth sheet", () => {
+  // A blank screen would stand for as long as the server function's hop takes.
+  it("leave no screen without something to show while its load is on the way", () => {
+    const routes: AnyRoute[] = Object.values(production.routesById);
+    for (const route of routes) {
+      const Pending =
+        route.options.pendingComponent ??
+        production.options.defaultPendingComponent;
+      expect(Pending, route.id).toBeDefined();
+      expect(String(route.options.pendingComponent), route.id).not.toMatch(
+        /=>\s*null/,
+      );
+    }
+  });
+
+  it("are declared by the root and the two layouts under it only, all in the auth frame", () => {
     const routes: AnyRoute[] = Object.values(production.routesById);
     const declaring = routes.filter(
       (route) => route.options.errorComponent !== undefined,
     );
     expect(declaring.map((route) => route.id).sort()).toEqual(
-      ["/_app", "/_sheet", "__root__"].sort(),
+      ["/_app", "/_auth", "__root__"].sort(),
     );
     for (const route of declaring) {
-      expect(route.options.errorComponent, route.id).toBe(AuthSheetRouteError);
+      expect(route.options.errorComponent, route.id).toBe(AuthFrameRouteError);
     }
   });
 
@@ -258,11 +284,11 @@ describe("the production boundaries", () => {
 });
 
 describe("in the app shell", () => {
-  it("draws a screen's failure in the sheet under the header and the nav, and never the error's words", async () => {
+  it("draws a screen's failure under the header beside the nav, and never the error's words", async () => {
     drawAt("/", { screen: { fail: true } });
     const alert = await screen.findByRole("alert");
-    const sheet = appSheet();
-    expect(sheet.contains(alert)).toBe(true);
+    const frame = appScreen();
+    expect(frame.contains(alert)).toBe(true);
     expect(within(alert).getByText("読み込めませんでした").tagName).toBe("P");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "タイムライン",
@@ -270,7 +296,7 @@ describe("in the app shell", () => {
     expect(document.body.textContent).not.toContain(LEAK);
   });
 
-  it("reruns the screen's loader on 再試行 and draws the screen in the sheet", async () => {
+  it("reruns the screen's loader on 再試行 and draws the screen", async () => {
     const step = { fail: true };
     const { screenLoader } = drawAt("/", { screen: step });
     const retry = await screen.findByRole("button", { name: "再試行" });
@@ -280,7 +306,7 @@ describe("in the app shell", () => {
     fireEvent.click(retry);
 
     const content = await screen.findByText("タイムラインの中身");
-    expect(appSheet().contains(content)).toBe(true);
+    expect(appScreen().contains(content)).toBe(true);
     expect(screenLoader).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -295,7 +321,7 @@ describe("in the app shell", () => {
         screen.getByRole("button", { name: "再試行" }).hasAttribute("disabled"),
       ).toBe(false),
     );
-    expect(appSheet().contains(screen.getByRole("alert"))).toBe(true);
+    expect(appScreen().contains(screen.getByRole("alert"))).toBe(true);
     expect(screen.queryByText("タイムラインの中身")).toBeNull();
   });
 
@@ -303,7 +329,7 @@ describe("in the app shell", () => {
     const step = { fail: true };
     const { streamLoader } = drawAt("/stream", { stream: step });
     const alert = await screen.findByRole("alert");
-    expect(appSheet().contains(alert)).toBe(true);
+    expect(appScreen().contains(alert)).toBe(true);
     expect(screen.queryByText("一覧のスケルトン")).toBeNull();
     expect(document.body.textContent).not.toContain(LEAK);
     step.fail = false;
@@ -311,41 +337,52 @@ describe("in the app shell", () => {
     fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
 
     const content = await screen.findByText("一覧の中身");
-    expect(appSheet().contains(content)).toBe(true);
+    expect(appScreen().contains(content)).toBe(true);
     expect(streamLoader).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  // The shell hands the sheet to the screen when the route declares
-  // `h1: "sheet"`, so the page keeps its one heading in every state.
-  it("makes the failure of a screen that owns the h1 that heading, in the sheet", async () => {
+  // Such a screen's route declares `screen`, and the page keeps its one
+  // heading in every state.
+  it("makes the failure of a screen that owns the h1 that heading", async () => {
     drawAt("/documents/d1", { screen: { fail: true } });
     const alert = await screen.findByRole("alert");
-    expect(appSheet().contains(alert)).toBe(true);
+    expect(appScreen().contains(alert)).toBe(true);
     expect(within(alert).getByRole("heading", { level: 1 }).textContent).toBe(
       "読み込めませんでした",
     );
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(document.body.textContent).not.toContain(LEAK);
+    expect(wayBack()).toBe("/");
   });
 
   it("makes the not-found of such a screen that heading too", async () => {
     drawAt("/documents/gone", {});
     const sentence = await screen.findByText("ページが見つかりません");
-    expect(appSheet().contains(sentence)).toBe(true);
+    expect(appScreen().contains(sentence)).toBe(true);
     expect(sentence.tagName).toBe("H1");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.queryByText("ドキュメントの中身")).toBeNull();
+    expect(wayBack()).toBe("/");
   });
 
-  it("draws a screen's not-found in the sheet with the way back to the timeline", async () => {
+  it("gives the skeleton of such a screen the heading and the way back too", async () => {
+    drawAt("/documents/slow", {});
+    await waitFor(() =>
+      expect(screen.getByRole("status", { busy: true })).toBeTruthy(),
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(wayBack()).toBe("/");
+  });
+
+  it("draws a screen's not-found in its place with the way back to the timeline", async () => {
     drawAt("/topics/x", {});
     const sentence = await screen.findByText("ページが見つかりません");
-    const sheet = appSheet();
-    expect(sheet.contains(sentence)).toBe(true);
+    const frame = appScreen();
+    expect(frame.contains(sentence)).toBe(true);
     expect(sentence.tagName).toBe("P");
     expect(
-      within(sheet)
+      within(frame)
         .getByRole("link", { name: "タイムラインへ" })
         .getAttribute("href"),
     ).toBe("/");
@@ -354,17 +391,17 @@ describe("in the app shell", () => {
   });
 });
 
-describe("on the auth sheet", () => {
+describe("in the auth frame", () => {
   it.each([
     ["the root", "/", "root"],
     ["_app itself (its session check)", "/", "app"],
-    ["_sheet itself", "/login", "sheet"],
+    ["_auth itself", "/login", "auth"],
   ] as const)(
-    "draws a failure of %s on a sheet of its own, the sentence as the page's h1",
+    "draws a failure of %s in a frame of its own, the sentence as the page's h1",
     async (_, path, layer) => {
       drawAt(path, { [layer]: { fail: true } });
       const alert = await screen.findByRole("alert");
-      expect(authCard().contains(alert)).toBe(true);
+      expect(authColumn().contains(alert)).toBe(true);
       expect(within(alert).getByRole("heading", { level: 1 }).textContent).toBe(
         "読み込めませんでした",
       );
@@ -376,21 +413,21 @@ describe("on the auth sheet", () => {
     const step = { fail: true };
     drawAt("/", { app: step });
     const retry = await screen.findByRole("button", { name: "再試行" });
-    authCard();
+    authColumn();
     step.fail = false;
 
     fireEvent.click(retry);
 
     const content = await screen.findByText("タイムラインの中身");
-    expect(appSheet().contains(content)).toBe(true);
+    expect(appScreen().contains(content)).toBe(true);
   });
 
-  it("draws the failure of a screen on it inside the card, as the page's h1", async () => {
+  it("draws the failure of a screen in it inside the column, as the page's h1", async () => {
     drawAt("/password-reset/done", { guard: { fail: true } });
     const alert = await screen.findByRole("alert");
-    const card = authCard();
-    expect(card.contains(alert)).toBe(true);
-    expect(within(card).getByRole("heading", { level: 1 }).textContent).toBe(
+    const column = authColumn();
+    expect(column.contains(alert)).toBe(true);
+    expect(within(column).getByRole("heading", { level: 1 }).textContent).toBe(
       "読み込めませんでした",
     );
   });
@@ -401,10 +438,10 @@ describe("on the auth sheet", () => {
       drawAt(path, {});
       const heading = await screen.findByRole("heading", { level: 1 });
       expect(heading.textContent).toBe("ページが見つかりません");
-      const card = authCard();
-      expect(card.contains(heading)).toBe(true);
+      const column = authColumn();
+      expect(column.contains(heading)).toBe(true);
       expect(
-        within(card)
+        within(column)
           .getByRole("link", { name: "タイムラインへ" })
           .getAttribute("href"),
       ).toBe("/");

@@ -5,5 +5,5 @@ export const content = {
   siteName: "fog",
   defaultTitle: "fog",
   defaultDescription: "雑に記録し、AIが整理するメモアプリ。",
-  themeColor: "#f4f4f6",
+  themeColor: "#efedec",
 } as const satisfies Omit<AppConfig, "appUrl" | "ssoProviders">;

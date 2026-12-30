@@ -15,7 +15,11 @@ import {
   isConflictError,
   isValidationError,
 } from "@repo/core/application/errors";
-import { toSafeRedirect } from "@/presentation/redirectSearch";
+import {
+  DEFAULT_REDIRECT_PATH,
+  toSafeRedirect,
+  withAccountCreated,
+} from "@/presentation/redirectSearch";
 import { readCookie, readSessionUserId } from "@/presentation/requestSession";
 import { buildSessionCookie } from "@/presentation/sessionCookie";
 
@@ -84,22 +88,32 @@ function redirectTo(
   return new Response(null, { status: 302, headers });
 }
 
-function withError(path: string, code: SsoErrorCode): string {
-  const url = new URL(path, "http://placeholder");
-  url.searchParams.set("sso_error", code);
-  return `${url.pathname}${url.search}`;
-}
+/** The screen a link is started from and returns to (P-13). */
+const LINK_PAGE = "/settings/login-methods";
+const LINK_LOGIN = `/login?redirect=${encodeURIComponent(LINK_PAGE)}`;
+
+/** A flow whose state is gone: neither its page nor its redirect is known. */
+const LOST_FLOW = "/login?sso_error=failed";
 
 /**
- * Where a provider-side cancel returns to: the page the flow started from,
- * with its carried redirect and no message — a cancel is not an error
- * (P-01 「SSO中断: 初期状態に戻る」).
+ * Where a flow that did not go through returns to: the page it started from,
+ * with the redirect it carried, so another attempt still ends where the user
+ * was going (P-14, a protected URL). With `error` the page says so — and a
+ * link names its provider, for the retry — and without one it is the
+ * provider-side cancel, which is not an error (P-01 「SSO中断: 初期状態に
+ * 戻る」).
  */
-function cancelTarget(payload: SsoStatePayload): string {
-  if (payload.intent === "link") return "/settings";
+function returnTarget(payload: SsoStatePayload, error?: SsoErrorCode): string {
   const url = new URL(payload.origin, "http://placeholder");
-  if (payload.redirect !== null)
+  if (payload.intent === "login" && payload.redirect !== null) {
     url.searchParams.set("redirect", payload.redirect);
+  }
+  if (error !== undefined) {
+    url.searchParams.set("sso_error", error);
+    if (payload.intent === "link") {
+      url.searchParams.set("sso_provider", payload.provider);
+    }
+  }
   return `${url.pathname}${url.search}`;
 }
 
@@ -126,7 +140,7 @@ async function handleStart(
   const intent = url.searchParams.get("intent") === "link" ? "link" : "login";
   const origin =
     intent === "link"
-      ? "/settings"
+      ? LINK_PAGE
       : url.searchParams.get("from") === "signup"
         ? "/signup"
         : "/login";
@@ -134,7 +148,7 @@ async function handleStart(
   if (intent === "link") {
     userId = await readSessionUserId(request, container);
     if (userId === null) {
-      return redirectTo("/login?redirect=%2Fsettings");
+      return redirectTo(LINK_LOGIN);
     }
   }
   const payload: SsoStatePayload = {
@@ -163,7 +177,7 @@ async function handleStart(
       provider,
       cause: error instanceof Error ? error.name : "unknown",
     });
-    return redirectTo(withError(origin, "failed"));
+    return redirectTo(returnTarget(payload, "failed"));
   }
 }
 
@@ -183,13 +197,12 @@ async function handleCallback(
       ? await runtime.stateCodec.verify(presented, container.clock.now())
       : null;
   if (payload === null || payload.provider !== provider) {
-    return redirectTo(withError("/login", "failed"), [clear]);
+    return redirectTo(LOST_FLOW, [clear]);
   }
-  const origin = payload.origin;
   const providerError = url.searchParams.get("error");
   const code = url.searchParams.get("code");
   if (providerError !== null || code === null) {
-    return redirectTo(cancelTarget(payload), [clear]);
+    return redirectTo(returnTarget(payload), [clear]);
   }
   try {
     const assertion = await runtime.provider.exchangeCode(
@@ -197,12 +210,12 @@ async function handleCallback(
       code,
     );
     if (assertion === "cancelled") {
-      return redirectTo(cancelTarget(payload), [clear]);
+      return redirectTo(returnTarget(payload), [clear]);
     }
     if (payload.intent === "link") {
       const userId = await readSessionUserId(request, container);
       if (userId === null || userId !== payload.userId) {
-        return redirectTo("/login?redirect=%2Fsettings", [clear]);
+        return redirectTo(LINK_LOGIN, [clear]);
       }
       const { linkSsoCredential } = await import(
         "@repo/core/application/identity/linkSsoCredential"
@@ -215,12 +228,12 @@ async function handleCallback(
           providerSubject: assertion.providerSubject,
         },
       });
-      return redirectTo("/settings?sso=linked", [clear]);
+      return redirectTo(`${LINK_PAGE}?sso=linked`, [clear]);
     }
     const { registerOrLoginWithSso } = await import(
       "@repo/core/application/identity/registerOrLoginWithSso"
     );
-    const { userId } = await registerOrLoginWithSso({
+    const { userId, isNewUser } = await registerOrLoginWithSso({
       container,
       input: {
         provider,
@@ -230,28 +243,24 @@ async function handleCallback(
     });
     const account = await container.identityGateway.readAccountState(userId);
     if (account === null) {
-      return redirectTo(withError(origin, "failed"), [clear]);
+      return redirectTo(returnTarget(payload, "failed"), [clear]);
     }
     const token = await container.sessionCodec.issue(
       userId,
       account.sessionEpoch,
       container.clock.now(),
     );
-    return redirectTo(payload.redirect ?? "/", [
+    const target = payload.redirect ?? DEFAULT_REDIRECT_PATH;
+    return redirectTo(isNewUser ? withAccountCreated(target) : target, [
       clear,
       buildSessionCookie(token, { secure }),
     ]);
   } catch (error) {
-    return redirectTo(withError(origin, classifyFailure(error, payload)), [
-      clear,
-    ]);
+    return redirectTo(returnTarget(payload, classifyFailure(error)), [clear]);
   }
 }
 
-function classifyFailure(
-  error: unknown,
-  payload: SsoStatePayload,
-): SsoErrorCode {
+function classifyFailure(error: unknown): SsoErrorCode {
   if (isConflictError(error)) {
     if (error.code === "EMAIL_ALREADY_REGISTERED") return "email_registered";
     return "already_used";
@@ -259,7 +268,6 @@ function classifyFailure(
   if (isValidationError(error) && error.code === "SSO_EMAIL_UNVERIFIED") {
     return "unverified";
   }
-  void payload;
   return "failed";
 }
 

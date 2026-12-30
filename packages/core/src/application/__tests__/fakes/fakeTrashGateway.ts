@@ -2,6 +2,7 @@ import type { TrashGateway } from "../../trash/gateway";
 
 const TRASH_GATEWAY_METHODS = [
   "listTrash",
+  "getTrashItem",
   "restoreMemo",
   "restoreDocument",
   "restoreTopic",

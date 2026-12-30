@@ -14,16 +14,24 @@ import { isNonEmptyString, isRecord } from "@/presentation/serverFnResult";
 // body of non-BMP text is not refused before the value object sees it
 // (decision △-1).
 const idSchema = z.string().min(1).max(200);
-const titleSchema = z.string().max(400);
-const bodySchema = z.string().max(800_000);
-const changeReasonSchema = z.string().max(400).nullable();
+// A paste past them is answered in the words the business rule has for it.
+const titleSchema = z
+  .string()
+  .max(400, "タイトルは200文字以内で入力してください");
+const bodySchema = z
+  .string()
+  .max(800_000, "本文は400,000文字以内で入力してください");
+const changeReasonSchema = z
+  .string()
+  .max(400, "変更理由は200文字以内で入力してください")
+  .nullable();
 const revisionNumberSchema = z.number().int().min(1);
 
 export const createDocumentSchema = z.object({
   topicId: idSchema,
   title: titleSchema,
   body: bodySchema,
-  sourceMemoIds: z.array(idSchema).max(100),
+  sourceMemoIds: z.array(idSchema).max(100, "元になるメモは100件まで選べます"),
 });
 
 /** `expectedVersion` is checked here alone (decision J-F): a non-negative integer. */

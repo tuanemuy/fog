@@ -5,9 +5,10 @@ import {
   renderWithReloadingRoutes,
   renderWithRouter,
 } from "@/components/__tests__/renderWithRouter";
+import { withShell } from "@/components/__tests__/shellFrame";
+import { toastsShown } from "@/components/__tests__/toastFrame";
 import { DocumentActions } from "@/components/documents/DocumentActions";
-import { AppShell } from "@/components/layout/AppShell";
-import { AppServerError } from "@/presentation/errorResponse";
+import { deferred, SYSTEM_ERROR } from "@/components/topics/__tests__/fixtures";
 
 const mocks = vi.hoisted(() => ({
   trashDocumentFn:
@@ -28,91 +29,89 @@ vi.mock("@/components/documents/actions", () => ({
 }));
 
 afterEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
-const SYSTEM_ERROR = new AppServerError({
-  kind: "system",
-  code: "X",
-  message: "x",
-  retryable: false,
-});
+const SCREEN = withShell(
+  <>
+    <DocumentActions documentId="d1" title="方針" topicId="t1" />
+    <p>本文</p>
+  </>,
+);
 
 async function draw() {
-  const rendered = await renderWithRouter(
-    <AppShell>
-      <DocumentActions documentId="d1" topicId="t1" />
-      <p>本文</p>
-    </AppShell>,
-    { path: "/documents/$documentId" },
-  );
-  const header = screen.getByRole("banner");
-  // The header's slot is portalled into once the header has mounted.
-  const del = await within(header).findByRole("button", { name: "削除" });
-  return { ...rendered, header, del };
+  const rendered = await renderWithRouter(SCREEN, {
+    path: "/documents/$documentId",
+  });
+  return {
+    ...rendered,
+    navigate: vi.spyOn(rendered.router, "navigate"),
+    invalidate: vi.spyOn(rendered.router, "invalidate"),
+  };
 }
 
-async function confirmDelete(del: HTMLElement) {
-  fireEvent.click(del);
+const MENU = "ドキュメントの操作";
+const QUESTION = "「方針」をゴミ箱に移動しますか？";
+
+function openMenu() {
   fireEvent.click(
-    within(screen.getByRole("dialog", { name: "削除しますか？" })).getByRole(
-      "button",
-      { name: "削除" },
-    ),
+    within(screen.getByRole("banner")).getByRole("button", { name: MENU }),
   );
+  return screen.getByRole("dialog", { name: MENU });
 }
+
+function ask() {
+  fireEvent.click(within(openMenu()).getByRole("button", { name: "削除" }));
+  return screen.getByRole("dialog", { name: QUESTION });
+}
+
+const confirmDelete = () =>
+  fireEvent.click(within(ask()).getByRole("button", { name: "ゴミ箱に移動" }));
 
 describe("DocumentActions", () => {
-  it("puts edit, history and delete into the header as icons, the two links resolving", async () => {
-    const { header, del, expectInternalHrefsToResolve } = await draw();
-    const edit = within(header).getByRole("link", { name: "編集" });
-    const history = within(header).getByRole("link", { name: "履歴を表示" });
-    expect(edit.getAttribute("href")).toBe("/documents/d1/edit");
-    expect(history.getAttribute("href")).toBe("/documents/d1/history");
-    for (const control of [edit, history, del]) {
-      expect(control.textContent).toBe("");
-      expect(control.querySelector("svg")).not.toBeNull();
-    }
-    expect(screen.getByRole("main").contains(del)).toBe(false);
+  it("offers edit, history and delete from the header's menu", async () => {
+    const { expectInternalHrefsToResolve } = await draw();
+    const menu = openMenu();
+    expect(
+      within(menu)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["編集", "履歴", "削除"]);
+    expect(
+      within(menu)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["/documents/d1/edit", "/documents/d1/history"]);
     expectInternalHrefsToResolve();
-    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("asks before deleting and does nothing on cancel", async () => {
-    const { del } = await draw();
-    fireEvent.click(del);
-    const dialog = screen.getByRole("dialog", { name: "削除しますか？" });
-    expect(dialog.textContent).toContain(
-      "このドキュメントはゴミ箱に移動します。ゴミ箱から元に戻せます。",
-    );
+    await draw();
+    const dialog = ask();
+    expect(dialog.textContent).toContain("元になったメモは残ります。");
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(mocks.trashDocumentFn).not.toHaveBeenCalled();
   });
 
   it("trashes on confirm, drops the cache around the move to the topic and says so in a toast", async () => {
     const trash = deferred<unknown>();
     mocks.trashDocumentFn.mockReturnValue(trash.promise);
-    const { router, del } = await draw();
-    const navigate = vi.spyOn(router, "navigate");
-    const invalidate = vi.spyOn(router, "invalidate");
+    const { router, navigate, invalidate } = await draw();
     const clearCache = vi.spyOn(router, "clearCache");
-    await confirmDelete(del);
-    expect(mocks.trashDocumentFn).toHaveBeenCalledWith({
+    confirmDelete();
+    expect(mocks.trashDocumentFn).toHaveBeenCalledExactlyOnceWith({
       data: { documentId: "d1" },
     });
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(
+      (
+        (await screen.findByRole("button", {
+          name: "移動中",
+        })) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(toastsShown()).toEqual([]);
     trash.resolve({ deleted: true });
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({
@@ -120,9 +119,7 @@ describe("DocumentActions", () => {
         params: { topicId: "t1" },
       }),
     );
-    expect(screen.getByRole("status").textContent).toBe(
-      "ドキュメントを削除しました",
-    );
+    expect(toastsShown()).toEqual(["ドキュメントを削除しました"]);
     // The topic screen is cached with this document still on it, so the whole
     // cache goes before the navigation reads it, and again after it, because
     // the page being left lands in that same cache holding the document that
@@ -150,26 +147,18 @@ describe("DocumentActions", () => {
           path: "/documents/$documentId",
           missing: "ドキュメントが見つかりません",
           gone: () => trashed,
-          element: (
-            <AppShell>
-              <DocumentActions documentId="d1" topicId="t1" />
-            </AppShell>
-          ),
+          element: SCREEN,
         },
         {
           path: "/topics/$topicId",
           missing: "トピックが見つかりません",
-          element: <AppShell>トピックの画面</AppShell>,
+          element: <p>トピックの画面</p>,
         },
       ],
       "/documents/d1",
     );
     const readsBefore = runs.get("/documents/$documentId") ?? 0;
-    await confirmDelete(
-      await within(screen.getByRole("banner")).findByRole("button", {
-        name: "削除",
-      }),
-    );
+    confirmDelete();
     await screen.findByText("トピックの画面");
     // The document is in the trash, so this screen's loader answers
     // `notFound()` from here on. Running it at all — which
@@ -184,66 +173,52 @@ describe("DocumentActions", () => {
   });
 
   it("keeps a confirmed delete told as done, and unrepeatable, when the move fails", async () => {
-    const trash = deferred<unknown>();
-    mocks.trashDocumentFn.mockReturnValue(trash.promise);
-    const { router, del } = await draw();
-    const navigate = vi
-      .spyOn(router, "navigate")
-      .mockRejectedValue(SYSTEM_ERROR);
-    await confirmDelete(del);
-    await screen.findByRole("button", { name: "削除中…" });
-    trash.resolve({ deleted: true });
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "削除中…" })).toBeNull(),
-    );
-    expect(screen.getByRole("status").textContent).toBe(
-      "ドキュメントを削除しました",
-    );
-    // The document is in the trash: a 再試行 here would retry nothing.
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(navigate).toHaveBeenCalledTimes(1);
-    // ...and neither would a second 削除 in the dialog, which is why the
-    // dialog is not left standing over the page with its button live.
+    mocks.trashDocumentFn.mockResolvedValue({ deleted: true });
+    const { navigate } = await draw();
+    navigate.mockRejectedValue(SYSTEM_ERROR);
+    confirmDelete();
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    // The document is in the trash: neither a 再試行 here nor a second press
+    // in the dialog has anything left to do.
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(toastsShown()).toEqual(["ドキュメントを削除しました"]);
     expect(mocks.trashDocumentFn).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the failure at the head of the sheet, stays, and retries the confirmed delete", async () => {
+  it("shows the failure at the head of the page, stays, and retries the confirmed delete", async () => {
     mocks.trashDocumentFn.mockRejectedValueOnce(SYSTEM_ERROR);
     mocks.trashDocumentFn.mockResolvedValueOnce({ deleted: true });
-    const { router, del } = await draw();
-    const navigate = vi.spyOn(router, "navigate");
-    await confirmDelete(del);
+    const { navigate } = await draw();
+    confirmDelete();
     const alert = await screen.findByRole("alert");
-    expect(
-      within(alert).getByText("システムエラーが発生しました"),
-    ).toBeTruthy();
-    const sheet = screen.getByRole("main");
-    expect(sheet.contains(alert)).toBe(true);
+    expect(alert.textContent).toBe("削除できませんでした。再試行");
     expect(
       alert.compareDocumentPosition(screen.getByText("本文")) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(navigate).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(navigate).not.toHaveBeenCalled();
+    expect(toastsShown()).toEqual([]);
 
-    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    const retry = within(alert).getByRole("button", { name: "再試行" });
+    retry.focus();
+    fireEvent.click(retry);
     expect(screen.queryByRole("dialog")).toBeNull();
-    await waitFor(() => expect(mocks.trashDocumentFn).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    expect(mocks.trashDocumentFn).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 
-  it("treats a resolved value of the wrong shape as a system error", async () => {
+  it("treats a resolved value of the wrong shape as a failure", async () => {
     mocks.trashDocumentFn.mockResolvedValue({ status: 500, unhandled: true });
-    const { router, del } = await draw();
-    const navigate = vi.spyOn(router, "navigate");
-    await confirmDelete(del);
-    const alert = await screen.findByRole("alert");
-    expect(
-      within(alert).getByText("システムエラーが発生しました"),
-    ).toBeTruthy();
+    const { navigate } = await draw();
+    confirmDelete();
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "削除できませんでした。",
+    );
     expect(navigate).not.toHaveBeenCalled();
+    expect(toastsShown()).toEqual([]);
   });
 });

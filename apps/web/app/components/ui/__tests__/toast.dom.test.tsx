@@ -23,7 +23,7 @@ function Screen() {
   const [shown, setShown] = useState(true);
   return shown ? (
     <div>
-      <button type="button" onClick={() => toast("メモを削除しました")}>
+      <button type="button" onClick={() => toast("メモをゴミ箱に移動しました")}>
         削除
       </button>
       <button type="button" onClick={() => toast("復元しました")}>
@@ -32,7 +32,7 @@ function Screen() {
       <button
         type="button"
         onClick={() => {
-          toast("メモを削除しました");
+          toast("メモをゴミ箱に移動しました");
           setShown(false);
         }}
       >
@@ -65,15 +65,15 @@ describe("Toast", () => {
   it("shows the sentence in the region with nothing to press, and removes it after the duration", () => {
     drawFrame();
     fireEvent.click(screen.getByRole("button", { name: "削除" }));
-    expect(toastsShown()).toEqual(["メモを削除しました"]);
-    const toast = within(region()).getByText("メモを削除しました");
+    expect(toastsShown()).toEqual(["メモをゴミ箱に移動しました"]);
+    const toast = within(region()).getByText("メモをゴミ箱に移動しました");
     expect(within(toast).queryAllByRole("button")).toEqual([]);
     expect(within(toast).queryAllByRole("link")).toEqual([]);
 
     act(() => {
       vi.advanceTimersByTime(TOAST_DURATION_MS - 1);
     });
-    expect(toastsShown()).toEqual(["メモを削除しました"]);
+    expect(toastsShown()).toEqual(["メモをゴミ箱に移動しました"]);
     act(() => {
       vi.advanceTimersByTime(1);
     });
@@ -84,7 +84,7 @@ describe("Toast", () => {
     drawFrame();
     fireEvent.click(screen.getByRole("button", { name: "削除して閉じる" }));
     expect(screen.queryByRole("button", { name: "削除" })).toBeNull();
-    expect(toastsShown()).toEqual(["メモを削除しました"]);
+    expect(toastsShown()).toEqual(["メモをゴミ箱に移動しました"]);
     act(() => {
       vi.advanceTimersByTime(TOAST_DURATION_MS);
     });
@@ -99,12 +99,18 @@ describe("Toast", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "復元" }));
     fireEvent.click(screen.getByRole("button", { name: "削除" }));
-    expect(toastsShown()).toEqual(["復元しました", "メモを削除しました"]);
+    expect(toastsShown()).toEqual([
+      "復元しました",
+      "メモをゴミ箱に移動しました",
+    ]);
 
     act(() => {
       vi.advanceTimersByTime(TOAST_DURATION_MS / 2);
     });
-    expect(toastsShown()).toEqual(["復元しました", "メモを削除しました"]);
+    expect(toastsShown()).toEqual([
+      "復元しました",
+      "メモをゴミ箱に移動しました",
+    ]);
     act(() => {
       vi.advanceTimersByTime(TOAST_DURATION_MS / 2);
     });

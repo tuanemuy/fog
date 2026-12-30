@@ -2,10 +2,11 @@ import { TopicId } from "@repo/core/domain/knowledge/valueObject";
 import { snippetOf } from "@repo/core/lib/text";
 import type { UserDataUnitOfWorkContext } from "../execution/unitOfWork";
 import type { ServiceArgs } from "../types";
-import { topicNotFound } from "./shared";
+import { latestRevisionSummary, topicNotFound } from "./shared";
 import {
   type RelatedMemoView,
   type TopicDetailView,
+  toDocumentRevisionMetaView,
   toTopicDocumentRowView,
   toTopicView,
 } from "./view";
@@ -49,9 +50,29 @@ export function getTopicProcedure(
         b.postedAt.getTime() - a.postedAt.getTime() ||
         b.memoId.localeCompare(a.memoId),
     );
+  const sourceMemoCounts = new Map<string, number>();
+  for (const { documentId } of links) {
+    sourceMemoCounts.set(
+      documentId,
+      (sourceMemoCounts.get(documentId) ?? 0) + 1,
+    );
+  }
+  const latest = documents[0];
   return {
     topic: toTopicView(found.entity),
-    documents: documents.map(toTopicDocumentRowView),
+    documents: documents.map((document) => ({
+      ...toTopicDocumentRowView(document),
+      sourceMemoCount: sourceMemoCounts.get(document.id) ?? 0,
+    })),
     relatedMemos,
+    lastUpdate:
+      latest === undefined
+        ? null
+        : {
+            documentId: latest.id,
+            revision: toDocumentRevisionMetaView(
+              latestRevisionSummary(ctx, latest.id),
+            ),
+          },
   };
 }

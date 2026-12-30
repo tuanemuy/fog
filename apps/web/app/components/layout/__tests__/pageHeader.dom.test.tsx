@@ -5,97 +5,120 @@ import { BrandLockup } from "@/components/layout/BrandLockup";
 import {
   PageHeader,
   type PageHeaderDeclaration,
+  ScreenHeader,
 } from "@/components/layout/PageHeader";
 
-const NAV = { sheetId: "nav-sheet", open: false, onOpen: () => {} } as const;
-
-const header = (declaration: PageHeaderDeclaration) => (
-  <PageHeader declaration={declaration} actionsRef={() => {}} nav={NAV} />
+const header = (declaration: PageHeaderDeclaration, takenOver = false) => (
+  <PageHeader
+    declaration={declaration}
+    takenOver={takenOver}
+    takeoverRef={() => {}}
+    actionsRef={() => {}}
+  />
 );
 
-const TOPIC: PageHeaderDeclaration = {
+const TRASH: PageHeaderDeclaration = {
   kind: "back",
-  entity: "topic",
-  back: "/topics",
-  h1: "header",
+  title: "ゴミ箱",
+  back: "/settings",
 };
 
-const brandPoint = () =>
-  screen.getByRole("banner").querySelector("[data-brand-point]");
-
 describe("BrandLockup", () => {
-  it("draws logo.md's lockup at its UI size, with the one orange point inside the icon", () => {
+  it("draws the lockup with its one orange point", () => {
     render(<BrandLockup />);
     const svg = screen.getByRole("img", { name: "fog" });
-    expect(svg.getAttribute("viewBox")).toBe("0 0 64.7 26");
-    expect(svg.getAttribute("width")).toBe("64.7");
-    expect(svg.getAttribute("height")).toBe("26");
-    // lockup.svg's ink, on the SVG itself so a link around it cannot recolor it.
-    expect(svg.classList.contains("text-neutral-900")).toBe(true);
-    const [icon, wordmark] = [...svg.children];
-    const circles = [...svg.querySelectorAll("circle")];
-    expect(circles).toHaveLength(1);
-    expect(icon?.contains(circles[0] ?? null)).toBe(true);
-    expect(circles[0]?.classList.contains("fill-accent")).toBe(true);
-    expect(wordmark?.querySelectorAll("path")).toHaveLength(3);
-    expect(wordmark?.getAttribute("fill")).toBe("currentColor");
+    // The ink is on the SVG itself, so a link around it cannot recolor it.
+    expect(svg.classList.contains("text-ink")).toBe(true);
+    const points = [...svg.querySelectorAll("circle")];
+    expect(points).toHaveLength(1);
+    expect(points[0]?.classList.contains("fill-new")).toBe(true);
   });
 });
 
 describe("PageHeader — top", () => {
-  it("shows the lockup below lg and keeps the title as a hidden h1", async () => {
-    await renderWithRouter(header({ kind: "top", title: "ゴミ箱" }));
-    const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1.textContent).toBe("ゴミ箱");
-    expect(h1.classList.contains("sr-only")).toBe(true);
-    const lockup = screen.getByRole("img", { name: "fog" });
-    expect(lockup.parentElement?.classList.contains("lg:hidden")).toBe(true);
-    expect(screen.queryByRole("link", { name: "戻る" })).toBeNull();
-    expect(brandPoint()).toBeNull();
+  it("is the title as the page's visible h1, without a way back", async () => {
+    await renderWithRouter(header({ kind: "top", title: "タイムライン" }));
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("タイムライン");
+    expect(heading.closest(".sr-only")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+});
+
+describe("PageHeader — screen", () => {
+  it("is nothing: the screen draws the row", async () => {
+    await renderWithRouter(header({ kind: "screen" }));
+    expect(screen.queryByRole("banner")).toBeNull();
+  });
+});
+
+describe("ScreenHeader", () => {
+  it("is the same row for a title that is the screen's data, with its controls", async () => {
+    await renderWithRouter(
+      <ScreenHeader
+        title="京都の週末"
+        back="/topics"
+        actions={<button type="button">トピックの操作</button>}
+      />,
+    );
+    const banner = screen.getByRole("banner");
+    expect(banner.textContent).toBe("京都の週末トピックの操作");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "京都の週末",
+    );
+    expect(
+      screen.getByRole("link", { name: "戻る" }).getAttribute("href"),
+    ).toBe("/topics");
   });
 });
 
 describe("PageHeader — back", () => {
-  it("shows the back button and the English title in the brand face with the point", async () => {
-    await renderWithRouter(header(TOPIC), { path: "/topics/$topicId" });
-    expect(
-      screen.getByRole("link", { name: "戻る" }).querySelector("svg")?.dataset
-        .icon,
-    ).toBe("back");
-    const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1.textContent).toBe("topic");
-    expect(h1.getAttribute("lang")).toBe("en");
-    expect(h1.classList.contains("font-brand")).toBe(true);
-    expect(h1.classList.contains("sr-only")).toBe(false);
-    const point = brandPoint();
-    expect(point?.classList.contains("bg-accent")).toBe(true);
-    expect(point?.classList.contains("lg:hidden")).toBe(true);
-    expect(screen.queryByRole("img", { name: "fog" })).toBeNull();
+  it("raises the discs and the title on a narrow screen, which a destination's header does not", async () => {
+    const raised = () =>
+      [...document.querySelectorAll("header *")]
+        .map((element) => element.getAttribute("class") ?? "")
+        .filter((name) => name.includes("max-lg:-mt-")).length;
+    const { unmount } = await renderWithRouter(header(TRASH), {
+      path: "/trash",
+    });
+    // The way back, the title and the slot of the controls.
+    expect(raised()).toBe(3);
+    unmount();
+    await renderWithRouter(header({ kind: "top", title: "設定" }));
+    expect(raised()).toBe(0);
   });
 
-  it("draws the English title as a plain label when the sheet holds the page's h1", async () => {
-    await renderWithRouter(
-      header({
-        kind: "back",
-        entity: "document",
-        back: "/topics",
-        h1: "sheet",
-      }),
-      { path: "/documents/$documentId" },
+  // The sidebar is the way back of a wide screen.
+  it("shows the way back beside the title, on a narrow screen", async () => {
+    await renderWithRouter(header(TRASH), { path: "/trash" });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "ゴミ箱",
     );
-    const label = screen.getByText("document");
-    expect(label.getAttribute("lang")).toBe("en");
-    expect(label.classList.contains("font-brand")).toBe(true);
-    expect(screen.queryByRole("heading")).toBeNull();
+    const back = screen.getByRole("link", { name: "戻る" });
+    expect(back.querySelector("svg")?.dataset.icon).toBe("back-detail");
+    expect(back.parentElement?.classList.contains("lg:hidden")).toBe(true);
+  });
+
+  // On a wide screen both read the same: there is no way back beside the title.
+  it("draws the title heavier than a destination's, on a narrow screen only", async () => {
+    const NARROW = "max-lg:font-semibold";
+    const { unmount } = await renderWithRouter(header(TRASH), {
+      path: "/trash",
+    });
+    const heading = () => screen.getByRole("heading", { level: 1 }).classList;
+    expect(heading().contains(NARROW)).toBe(true);
+    expect(heading().contains("font-medium")).toBe(true);
+    unmount();
+    await renderWithRouter(header({ kind: "top", title: "設定" }));
+    expect(heading().contains(NARROW)).toBe(false);
   });
 
   it("leads to the declared place, filled with the current route's params", async () => {
     const { router, expectInternalHrefsToResolve } = await renderWithRouter(
       header({
         kind: "back",
-        entity: "document",
+        title: "編集",
         back: "/documents/$documentId",
-        h1: "header",
       }),
     );
     await router.navigate({
@@ -111,24 +134,38 @@ describe("PageHeader — back", () => {
   });
 
   it("goes to the declared place when opened without in-app history", async () => {
-    const { router } = await renderWithRouter(header(TOPIC), {
-      path: "/topics/$topicId",
+    const { router } = await renderWithRouter(header(TRASH), {
+      path: "/trash",
     });
     expect(router.history.canGoBack()).toBe(false);
     fireEvent.click(screen.getByRole("link", { name: "戻る" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/topics"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/settings"),
+    );
   });
 
   it("goes back through the in-app history when there is one", async () => {
-    const { router } = await renderWithRouter(header(TOPIC), { path: "/" });
-    await router.navigate({
-      to: "/topics/$topicId",
-      params: { topicId: "t1" },
-    });
+    const { router } = await renderWithRouter(header(TRASH), { path: "/" });
+    await router.navigate({ to: "/trash" });
     expect(router.history.canGoBack()).toBe(true);
     const back = vi.spyOn(router.history, "back");
     fireEvent.click(screen.getByRole("link", { name: "戻る" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a middle click", { button: 1 }],
+    ["a click with the command key", { metaKey: true }],
+    ["a click with the control key", { ctrlKey: true }],
+    ["a click with the shift key", { shiftKey: true }],
+    ["a click with the option key", { altKey: true }],
+  ])("leaves %s to the link, which opens beside", async (_, init) => {
+    const { router } = await renderWithRouter(header(TRASH), { path: "/" });
+    await router.navigate({ to: "/trash" });
+    const back = vi.spyOn(router.history, "back");
+    fireEvent.click(screen.getByRole("link", { name: "戻る" }), init);
+    expect(back).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe("/trash");
   });
 });

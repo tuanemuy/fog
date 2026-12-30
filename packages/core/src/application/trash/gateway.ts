@@ -3,6 +3,7 @@ import type {
   RestoreDocumentView,
   RestoreMemoView,
   RestoreTopicView,
+  TrashItemView,
   TrashListView,
 } from "./view";
 
@@ -26,6 +27,7 @@ export type TrashItemRefDto = Readonly<{
 /** Human-UI only: never wired to the AI presentation (`spec/domains/trash.md` AI非公開). */
 export interface TrashGateway {
   listTrash(userId: string, input: ListTrashDto): Promise<TrashListView>;
+  getTrashItem(userId: string, ref: TrashItemRefDto): Promise<TrashItemView>;
   restoreMemo(userId: string, memoId: string): Promise<RestoreMemoView>;
   restoreDocument(
     userId: string,

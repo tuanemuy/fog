@@ -51,8 +51,6 @@ export const redirectSearchSchema = z.object({
   redirect: redirectPathSchema.optional().catch(undefined),
 });
 
-export type RedirectSearch = z.infer<typeof redirectSearchSchema>;
-
 export const DEFAULT_REDIRECT_PATH = "/";
 
 /** Narrows an arbitrary path to one that is safe to navigate to. */
@@ -60,4 +58,20 @@ export function toSafeRedirect(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   const parsed = redirectPathSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
+}
+
+/** The mark a new account's first timeline carries; said once, then removed. */
+export const accountSearchSchema = z.object({
+  account: z.literal("created").optional().catch(undefined),
+});
+
+/**
+ * Where a session that began with a new account lands: on the timeline the URL
+ * says so, and any other target is left as it was carried.
+ */
+export function withAccountCreated(target: string): string {
+  const url = new URL(target, "http://placeholder");
+  if (url.pathname !== DEFAULT_REDIRECT_PATH) return target;
+  url.searchParams.set("account", "created");
+  return `${url.pathname}${url.search}${url.hash}`;
 }

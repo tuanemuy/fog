@@ -9,17 +9,13 @@
    values mirror `tokens.css`'s `--bp-*`) and the spinner's animation, which is
    declared together with its `@keyframes`.
 
-   A token goes into whatever namespace can carry it, even when its name does
-   not look like a scale step: single-value widths ride `--spacing-*`,
-   max-widths ride `--container-*` — and only the ones a className reads are
-   projected, so a token another token composes (`--sheet-max` inside
-   `--sheet-w`) or one no className reads (`--container-padding`) has no
-   utility even though a namespace could hold it. What no namespace can hold —
-   the multi-value shorthands `--pad-menu` / `--pad-btn` / `--pad-btn-sm` /
-   `--pad-input`, `--border-input`, `--gradient-page` and the `--transition-*`
-   shorthands — stays out and is consumed as `p-(--pad-btn)`. A token that is
-   projected is consumed by its utility name, never as `(--token)`
-   (`lint/designTokens.test.ts` holds both rules). */
+   A text step carries its line height with it (`text-body` sets both), so a
+   screen never pairs them by hand. Single-value sizes ride `--spacing-*` and
+   max-widths ride `--container-*`. What no namespace can hold — the paddings
+   of several values `--pad-*`, the widths `--border-*` — stays out and is
+   consumed as `p-(--pad-btn)`. A token that is projected is consumed by its
+   utility name, never as `(--token)` (`lint/designTokens.test.ts` holds both
+   rules). */
 @theme {
   --*: initial;
 
@@ -30,127 +26,156 @@
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
 
-  /* Colors — `--color-bg-section` は使わない面なので投影しない */
-  --color-primary-lighter: var(--color-primary-lighter);
-  --color-primary-light: var(--color-primary-light);
-  --color-primary: var(--color-primary);
-  --color-primary-dark: var(--color-primary-dark);
-  --color-primary-darker: var(--color-primary-darker);
-  --color-accent: var(--color-accent);
-
-  --color-neutral-50: var(--color-neutral-50);
-  --color-neutral-100: var(--color-neutral-100);
-  --color-neutral-200: var(--color-neutral-200);
-  --color-neutral-300: var(--color-neutral-300);
-  --color-neutral-400: var(--color-neutral-400);
-  --color-neutral-500: var(--color-neutral-500);
-  --color-neutral-600: var(--color-neutral-600);
-  --color-neutral-700: var(--color-neutral-700);
-  --color-neutral-900: var(--color-neutral-900);
-
-  --color-success: var(--color-success);
-  --color-success-dark: var(--color-success-dark);
-  --color-success-bg: var(--color-success-bg);
-  --color-warning: var(--color-warning);
-  --color-warning-dark: var(--color-warning-dark);
-  --color-warning-bg: var(--color-warning-bg);
-  --color-error: var(--color-error);
-  --color-error-dark: var(--color-error-dark);
-  --color-error-bg: var(--color-error-bg);
-  --color-info: var(--color-info);
-  --color-info-bg: var(--color-info-bg);
-
-  --color-bg-page: var(--color-bg-page);
-  --color-bg-page-top: var(--color-bg-page-top);
-  --color-bg-card: var(--color-bg-card);
-  --color-bg-input: var(--color-bg-input);
-  --color-bg-hover: var(--color-bg-hover);
-  --color-overlay: var(--color-overlay);
-
-  --color-text-inverse: var(--color-text-inverse);
+  /* Colors */
+  --color-canvas: var(--color-canvas);
+  --color-surface: var(--color-surface);
+  --color-sheet: var(--color-sheet);
+  --color-ink: var(--color-ink);
+  --color-muted: var(--color-muted);
+  --color-line: var(--color-line);
+  --color-dock: var(--color-dock);
+  --color-dock-idle: var(--color-dock-idle);
+  --color-dock-hover: var(--color-dock-hover);
+  --color-new: var(--color-new);
+  --color-done: var(--color-done);
+  --color-urgent: var(--color-urgent);
+  --color-hover: var(--color-hover);
+  --color-scrim: var(--color-scrim);
   --color-focus: var(--color-focus);
   --color-focus-danger: var(--color-focus-danger);
 
   /* Typography */
   --font-base: var(--font-base);
-  --font-brand: var(--font-brand);
   --default-font-family: var(--font-base);
 
-  --text-xs: var(--text-xs);
-  --text-sm: var(--text-sm);
-  --text-base: var(--text-base);
-  --text-lg: var(--text-lg);
-  --text-xl: var(--text-xl);
-  --text-2xl: var(--text-2xl);
+  --text-caption: var(--text-caption);
+  --text-caption--line-height: var(--leading-caption);
+  --text-control: var(--text-control);
+  --text-control--line-height: var(--leading-control);
+  --text-meta: var(--text-meta);
+  --text-meta--line-height: var(--leading-meta);
+  --text-body: var(--text-body);
+  --text-body--line-height: var(--leading-body);
+  --text-label: var(--text-label);
+  --text-label--line-height: var(--leading-label);
+  --text-field: var(--text-field);
+  --text-field--line-height: var(--leading-field);
+  --text-lead: var(--text-lead);
+  --text-lead--line-height: var(--leading-lead);
+  --text-section: var(--text-section);
+  --text-section--line-height: var(--leading-section);
+  --text-result: var(--text-result);
+  --text-result--line-height: var(--leading-result);
+  --text-card: var(--text-card);
+  --text-card--line-height: var(--leading-card);
+  --text-headline: var(--text-headline);
+  --text-headline--line-height: var(--leading-headline);
+  --text-display: var(--text-display);
+  --text-display--line-height: var(--leading-display);
 
   --font-weight-regular: var(--weight-regular);
   --font-weight-medium: var(--weight-medium);
   --font-weight-semibold: var(--weight-semibold);
-  --font-weight-bold: var(--weight-bold);
 
-  --leading-tight: var(--leading-tight);
-  --leading-normal: var(--leading-normal);
-  --leading-loose: var(--leading-loose);
+  --tracking-latin: var(--tracking-latin);
+  --tracking-title: var(--tracking-title);
 
-  --tracking-label: var(--tracking-label);
-
-  /* Spacing — the scale, plus the safe-area variants (`pt-safe-t-lg`) */
+  /* Spacing */
+  --spacing-2xs: var(--space-2xs);
   --spacing-xs: var(--space-xs);
   --spacing-sm: var(--space-sm);
   --spacing-md: var(--space-md);
   --spacing-lg: var(--space-lg);
   --spacing-xl: var(--space-xl);
   --spacing-2xl: var(--space-2xl);
-  --spacing-section: var(--space-section);
-  --spacing-sheet-end: var(--space-sheet-end);
-  --spacing-sheet-end-composer: var(--space-sheet-end-composer);
-  --spacing-safe-t-lg: var(--space-safe-t-lg);
-  --spacing-safe-b-xl: var(--space-safe-b-xl);
-  --spacing-safe-b-2xl: var(--space-safe-b-2xl);
+  --spacing-3xl: var(--space-3xl);
+  --spacing-result: var(--space-result);
+  --spacing-gutter: var(--space-gutter);
+  --spacing-edge: var(--space-edge);
+  --spacing-back: var(--space-back);
+  --spacing-column: var(--space-column);
+  --spacing-header-top-lg: var(--space-header-top-lg);
+  --spacing-header-end: var(--space-header-end);
+  --spacing-header-end-lg: var(--space-header-end-lg);
+  --spacing-toast-end: var(--space-toast-end);
+  --spacing-screen-end: var(--space-screen-end);
+  --spacing-dock-end: var(--space-dock-end);
+  --spacing-rail-top: var(--space-rail-top);
+  --spacing-landing: var(--space-landing);
+  --spacing-landing-lg: var(--space-landing-lg);
+  --spacing-safe-top: var(--space-safe-top);
+  --spacing-safe-top-low: var(--space-safe-top-low);
+  --spacing-safe-bottom: var(--space-safe-bottom);
+  --spacing-safe-inset: var(--space-safe-inset);
+  --spacing-safe-dock: var(--space-safe-dock);
 
-  /* Spacing — single-value role sizes (`py-row`, `size-icon-md`, `w-sheet`) */
-  --spacing-row: var(--pad-row);
+  /* Spacing — sizes named by role (`size-action`, `w-sidebar`) */
+  --spacing-icon-dock: var(--icon-dock);
   --spacing-icon-lg: var(--icon-lg);
-  --spacing-icon-md: var(--icon-md);
   --spacing-icon-sm: var(--icon-sm);
-  --spacing-icon-xs: var(--icon-xs);
+  --spacing-action: var(--size-action);
+  --spacing-avatar: var(--size-avatar);
+  --spacing-avatar-lg: var(--size-avatar-lg);
+  --spacing-day: var(--size-day);
+  --spacing-step: var(--size-step);
+  --spacing-mark: var(--size-mark);
+  --spacing-brand: var(--size-brand);
+  --spacing-item: var(--size-item);
+  --spacing-option: var(--size-option);
+  --spacing-line-sm: var(--size-line-sm);
+  --spacing-line: var(--size-line);
+  --spacing-dock-item-w: var(--size-dock-item-w);
+  --spacing-dock-item-h: var(--size-dock-item-h);
   --spacing-dot: var(--size-dot);
-  --spacing-handle-w: var(--size-handle-w);
-  --spacing-handle-h: var(--size-handle-h);
-  --spacing-popover: var(--popover-min-w);
-  --spacing-input-number: var(--input-number-w);
-  --spacing-sidebar: var(--sidebar-w);
-  --spacing-sheet: var(--sheet-w);
-  --spacing-sheet-md: var(--sheet-w-md);
-  --spacing-sheet-inset: var(--nav-sheet-inset);
+  --spacing-bar-title: var(--size-bar-title);
+  --spacing-bar-title-w: var(--size-bar-title-w);
+  --spacing-bar-line: var(--size-bar-line);
+  --spacing-bar-line-w: var(--size-bar-line-w);
+  --spacing-bar-row: var(--size-bar-row);
+  --spacing-bar-row-w: var(--size-bar-row-w);
+  --spacing-submit: var(--size-submit);
+  --spacing-chip: var(--size-chip);
+  --spacing-pill: var(--size-pill);
+  --spacing-auth-form: var(--size-auth-form);
+  --spacing-auth-reset: var(--size-auth-reset);
+  --spacing-auth-password: var(--size-auth-password);
+  --spacing-auth-done: var(--size-auth-done);
+  --spacing-auth-done-clear: var(--size-auth-done-clear);
+  --spacing-auth-authorize: var(--size-auth-authorize);
+  --spacing-auth-refused: var(--size-auth-refused);
+  --spacing-auth-settled: var(--size-auth-settled);
+  --spacing-editor-body: var(--size-editor-body);
+  --spacing-document-body: var(--size-document-body);
+  --spacing-sidebar: var(--width-sidebar);
+  --spacing-rail: var(--width-rail);
+  --spacing-floating: var(--width-floating);
 
-  /* Container — `max-w-*`. `--container-max` is projected as `page`:
-     `max-w-max` is Tailwind's built-in `max-width: max-content` */
-  --container-page: var(--container-max);
-  --container-content: var(--content-max);
-  --container-narrow: var(--narrow-max);
+  /* Container — `max-w-*` */
+  --container-frame: var(--width-frame);
+  --container-main: var(--width-main);
+  --container-auth: var(--width-auth);
+  --container-menu: var(--width-menu);
+  --container-confirm: var(--width-confirm);
+  --container-editor: var(--width-editor);
+  --container-toast: var(--width-toast);
 
   /* Radius */
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);
-  --radius-popover: var(--radius-popover);
+  --radius-field: var(--radius-field);
+  --radius-control: var(--radius-control);
   --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
   --radius-full: var(--radius-full);
 
   /* Shadow */
-  --shadow-sm: var(--shadow-sm);
-  --shadow-md: var(--shadow-md);
-  --shadow-lg: var(--shadow-lg);
+  --shadow-result: var(--shadow-result);
 
-  /* Blur — `backdrop-blur-glass` */
-  --blur-glass: var(--blur-glass);
-
-  /* Transition — plain `transition*` utilities take the fast pair; the
+  /* Transition — plain `transition*` utilities take the fast duration; the
      slower one is `duration-default`. The easing is the default of every
      transition, so no `ease-*` utility is projected for it */
   --default-transition-duration: var(--duration-fast);
   --default-transition-timing-function: var(--ease-default);
-  --transition-duration-fast: var(--duration-fast);
   --transition-duration-default: var(--duration-default);
 
   /* Animation — the spinner is the only one. `index.css` turns it off

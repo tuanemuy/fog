@@ -160,7 +160,7 @@ describe("start", () => {
       env,
     );
     expect(response.headers.get("location")).toBe(
-      "/login?redirect=%2Fsettings",
+      "/login?redirect=%2Fsettings%2Flogin-methods",
     );
   });
 });
@@ -244,6 +244,39 @@ describe("callback", () => {
     expect(verified).toEqual({ userId: "user-1", sessionEpoch: 4 });
   });
 
+  // spec/pages/index.md P-02: only the first login makes an account.
+  it.each([
+    [true, "", "/?account=created"],
+    [false, "", "/"],
+    [true, "?redirect=%2Ftopics", "/topics"],
+  ])(
+    "with a new account %s and the start query %j, lands on %s",
+    async (isNewUser, query, landed) => {
+      mocks.registerOrLoginWithSso.mockResolvedValue({
+        userId: "user-1",
+        isNewUser,
+      });
+      mocks.readAccountState.mockResolvedValue({
+        status: "active",
+        sessionEpoch: 4,
+        resetVersion: 0,
+      });
+      const { state, cookie } = await start(query);
+      const code = encodeDevCode({
+        providerSubject: "sub-1",
+        email: "a@example.com",
+      });
+      const response = await handleSso(
+        new Request(
+          `${APP_URL}/auth/sso/google/callback?code=${code}&state=${state}`,
+          { headers: { cookie } },
+        ),
+        env,
+      );
+      expect(response.headers.get("location")).toBe(landed);
+    },
+  );
+
   it("sends a held address back to the origin as email_registered", async () => {
     mocks.registerOrLoginWithSso.mockRejectedValue(
       new ConflictError("EMAIL_ALREADY_REGISTERED", "held"),
@@ -323,7 +356,9 @@ describe("callback", () => {
       ),
       env,
     );
-    expect(response.headers.get("location")).toBe("/settings?sso=linked");
+    expect(response.headers.get("location")).toBe(
+      "/settings/login-methods?sso=linked",
+    );
     expect(mocks.linkSsoCredential).toHaveBeenCalledWith(
       expect.objectContaining({
         input: {
@@ -333,6 +368,120 @@ describe("callback", () => {
         },
       }),
     );
+  });
+});
+
+/** A callback for `state`, by default with a code the provider vouches for. */
+function callback(
+  { state, cookie }: { state: string; cookie: string },
+  query = `code=${encodeDevCode({ providerSubject: "sub-1", email: "a@example.com" })}`,
+): Promise<Response> {
+  return handleSso(
+    new Request(`${APP_URL}/auth/sso/google/callback?${query}&state=${state}`, {
+      headers: { cookie },
+    }),
+    env,
+  );
+}
+
+const locationOf = (response: Response) => response.headers.get("location");
+
+describe("a login that did not go through", () => {
+  // P-14 and every protected URL send the user here with a redirect; the
+  // next attempt still has to end there.
+  it.each([
+    [new ConflictError("EMAIL_ALREADY_REGISTERED", "held"), "email_registered"],
+    [
+      new ConflictError("SSO_IDENTITY_ALREADY_REGISTERED", "used"),
+      "already_used",
+    ],
+    [new ValidationError("SSO_EMAIL_UNVERIFIED", "unverified"), "unverified"],
+    [new ValidationError("INVALID_CREDENTIALS", "unreachable"), "failed"],
+    [new Error("boom"), "failed"],
+  ])("keeps the redirect it carried on %s", async (error, code) => {
+    mocks.registerOrLoginWithSso.mockRejectedValue(error);
+    const response = await callback(
+      await start(
+        "?from=signup&redirect=%2Fai-clients%2Fauthorize%3Frequest%3Dr",
+      ),
+    );
+    expect(locationOf(response)).toBe(
+      `/signup?redirect=%2Fai-clients%2Fauthorize%3Frequest%3Dr&sso_error=${code}`,
+    );
+    expect(cookiesOf(response)).toHaveLength(1);
+    expect(cookiesOf(response)[0]).toContain("Max-Age=0");
+  });
+
+  it("starts no session for an account that is gone by then", async () => {
+    mocks.registerOrLoginWithSso.mockResolvedValue({
+      userId: "user-1",
+      isNewUser: false,
+    });
+    mocks.readAccountState.mockResolvedValue(null);
+    const response = await callback(await start("?redirect=%2Ftopics"));
+    expect(locationOf(response)).toBe(
+      "/login?redirect=%2Ftopics&sso_error=failed",
+    );
+    expect(
+      cookiesOf(response).some((c) => c.startsWith(SESSION_COOKIE_NAME)),
+    ).toBe(false);
+  });
+});
+
+describe("a link that did not go through", () => {
+  const LINK_PAGE = "/settings/login-methods";
+
+  async function startLink(userId = "user-9") {
+    mocks.readAccountState.mockResolvedValue({
+      status: "active",
+      sessionEpoch: 1,
+      resetVersion: 0,
+    });
+    const session = await sessionCodec.issue(userId, 1, new Date());
+    const sessionCookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(session)}`;
+    const response = await handleSso(
+      new Request(`${APP_URL}/auth/sso/google/start?intent=link`, {
+        headers: { cookie: sessionCookie },
+      }),
+      env,
+    );
+    const state =
+      new URL(locationOf(response) ?? "").searchParams.get("state") ?? "";
+    const stateCookie = `${SSO_STATE_COOKIE_NAME}=${encodeURIComponent(state)}`;
+    return { state, stateCookie, cookie: `${sessionCookie}; ${stateCookie}` };
+  }
+
+  it.each([
+    [
+      new ConflictError("SSO_IDENTITY_ALREADY_REGISTERED", "used"),
+      "already_used",
+    ],
+    [new Error("boom"), "failed"],
+  ])("returns to P-13 naming the provider on %s", async (error, code) => {
+    mocks.linkSsoCredential.mockRejectedValue(error);
+    const response = await callback(await startLink());
+    expect(locationOf(response)).toBe(
+      `${LINK_PAGE}?sso_error=${code}&sso_provider=google`,
+    );
+  });
+
+  it("returns to P-13 as it was on a provider-side cancel", async () => {
+    const response = await callback(await startLink(), "error=access_denied");
+    expect(locationOf(response)).toBe(LINK_PAGE);
+    expect(mocks.linkSsoCredential).not.toHaveBeenCalled();
+  });
+
+  it("links nothing for a session other than the one that started it", async () => {
+    const { state, stateCookie } = await startLink();
+    const other = await sessionCodec.issue("user-2", 1, new Date());
+    const response = await callback({
+      state,
+      cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(other)}; ${stateCookie}`,
+    });
+    expect(locationOf(response)).toBe(
+      "/login?redirect=%2Fsettings%2Flogin-methods",
+    );
+    expect(mocks.linkSsoCredential).not.toHaveBeenCalled();
   });
 });
 

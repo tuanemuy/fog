@@ -7,6 +7,7 @@ import type { RequestContainer } from "@repo/core/application/di/types";
 import {
   isConflictError,
   isNotFoundError,
+  isSystemError,
   isValidationError,
 } from "@repo/core/application/errors";
 import { diffDocumentRevisions } from "@repo/core/application/knowledge/diffDocumentRevisions";
@@ -242,6 +243,49 @@ describe("createDocument", () => {
 });
 
 describe("getDocument / editDocument", () => {
+  it("reads who changed the text last, when and why", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const t = await topic(container, userId);
+    const created = await document(container, userId, t.id, { body: "one" });
+    await editDocumentAsAiClient(
+      userId,
+      created.id,
+      "two",
+      "Claude Desktop",
+      "要約を追加",
+    );
+    const read = await getDocument({
+      container,
+      input: { userId, documentId: created.id },
+    });
+    expect(read).toMatchObject({ body: "two", latestRevision: 2 });
+    expect(read.lastRevision).toEqual({
+      revisionNumber: 2,
+      actor: { kind: "aiClient", clientName: "Claude Desktop" },
+      changeReason: "要約を追加",
+      createdAt: read.updatedAt,
+    });
+  });
+
+  it("reports a document whose revisions are gone as a data-integrity error", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const t = await topic(container, userId);
+    const created = await document(container, userId, t.id);
+    await inUserDataStorage(userId, (sql) => {
+      sql.exec(
+        "DELETE FROM document_revisions WHERE document_id = ?",
+        created.id,
+      );
+    });
+    await expectCode(
+      getDocument({ container, input: { userId, documentId: created.id } }),
+      isSystemError,
+      "DATA_INTEGRITY_ERROR",
+    );
+  });
+
   it("(d) saves a new revision, re-projects, leaves the same content alone and treats a title-only change as a change", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
@@ -258,6 +302,12 @@ describe("getDocument / editDocument", () => {
       id: created.id,
       body: "alpha body",
       version: 0,
+      lastRevision: {
+        revisionNumber: 1,
+        actor: { kind: "user" },
+        changeReason: "作成",
+        createdAt: created.createdAt,
+      },
     });
 
     const saved = await edit(container, userId, created.id, {

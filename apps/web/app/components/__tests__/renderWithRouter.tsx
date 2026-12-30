@@ -19,6 +19,11 @@ import { expect } from "vitest";
 export const STUB_PATHS = [
   "/",
   "/settings",
+  "/settings/login-methods",
+  "/settings/password",
+  "/settings/ai-clients",
+  "/settings/retention",
+  "/settings/export",
   "/login",
   "/signup",
   "/password-reset",
@@ -183,7 +188,7 @@ export async function renderWithRouter(
     path = "/",
     staticData = {},
   }: {
-    path?: StubPath | `${StubPath}?${string}`;
+    path?: StubPath | `${StubPath}?${string}` | `${StubPath}#${string}`;
     staticData?: StubStaticData;
   } = {},
 ): Promise<RouterRender> {

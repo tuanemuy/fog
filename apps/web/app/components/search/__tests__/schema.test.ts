@@ -50,7 +50,9 @@ describe("isSearchOutput", () => {
           {
             type: "document",
             id: "d",
+            title: "T",
             snippet: "s",
+            bodySnippet: "",
             timestamp: at,
             topicId: "t",
             topicName: "T",
@@ -65,6 +67,24 @@ describe("isSearchOutput", () => {
     expect(
       isSearchOutput({
         items: [{ type: "memo", id: "m" }],
+        count: 1,
+        nextCursor: null,
+      }),
+    ).toBe(false);
+    // A document without the title its row shows is not one.
+    expect(
+      isSearchOutput({
+        items: [
+          {
+            type: "document",
+            id: "d",
+            snippet: "s",
+            timestamp: at,
+            topicId: "t",
+            topicName: "T",
+            sourceMemoIds: [],
+          },
+        ],
         count: 1,
         nextCursor: null,
       }),

@@ -11,8 +11,9 @@ function renderConflictMessage(code: string | null): string {
   switch (code) {
     case "EMAIL_ALREADY_REGISTERED":
       return "このメールアドレスは登録済みです";
+    // Also refused when it is the user's own account that holds it.
     case "SSO_IDENTITY_ALREADY_REGISTERED":
-      return "この外部アカウントは既に別のアカウントに連携されています";
+      return "この外部アカウントは既に使われています";
     case "OPTIMISTIC_LOCK_FAILURE":
       return "他の操作と競合しました。もう一度お試しください";
     case "UNIQUE_VIOLATION":
@@ -35,7 +36,7 @@ export type BlankField = "topicName" | "documentTitle";
 export function blankFieldMessage(field: BlankField): string {
   switch (field) {
     case "topicName":
-      return "トピック名を入力してください";
+      return "名前を入力してください";
     case "documentTitle":
       return "タイトルを入力してください";
   }
@@ -59,7 +60,7 @@ function renderBusinessMessage(code: string | null): string | null {
       return "有効なメールアドレスを入力してください";
     case IdentityErrorCode.LastCredentialRemoval:
     case IdentityErrorCode.LoginMethodRequired:
-      return "最後のログイン手段は解除できません";
+      return "ほかにログイン方法がないため、連携を解除できません。";
     case IdentityErrorCode.PasswordNotSupported:
       return "このアカウントにはパスワードが設定されていません";
     case IdentityErrorCode.UnsupportedSsoProvider:
@@ -118,7 +119,7 @@ function renderValidationMessage(code: string | null): string | null {
     case "CURRENT_PASSWORD_MISMATCH":
       return "現在のパスワードが正しくありません";
     case "TOO_MANY_ATTEMPTS":
-      return "試行が制限されています。しばらくしてからお試しください";
+      return "試行回数を制限しています。しばらく待ってから、もう一度お試しください。";
     case "AUTHORIZATION_REQUEST_INVALID":
       return "認可リクエストが正しくありません。クライアントアプリからやり直してください";
     default:
@@ -198,7 +199,7 @@ export function renderErrorMessage(error: SerializedError): string {
 }
 
 /**
- * What the two display entry points render, from anything a UI holds.
+ * What a display entry point renders, from anything a UI holds.
  *
  * **Not every such value is a thrown one.** A form that keeps its failure
  * in state stores the payload its `catch` already extracted and renders it
@@ -216,8 +217,27 @@ export function toDisplayError(error: unknown): SerializedError {
   return asSerializedError(error) ?? extractSerializedError(error);
 }
 
-export function displayError(error: unknown): string {
-  return renderErrorMessage(toDisplayError(error));
+/**
+ * The sentence for a failed operation: the reason, when it is one the user
+ * can act on (a rejected value, a lost session, a target that is gone), and
+ * otherwise only what did not happen (「保存できませんでした。」).
+ */
+export function displayFailure(error: unknown, whatFailed: string): string {
+  const serialized = toDisplayError(error);
+  switch (serialized.kind) {
+    case "system":
+      return serialized.code === "EXPORT_TOO_LARGE"
+        ? renderErrorMessage(serialized)
+        : whatFailed;
+    case "conflict":
+      return serialized.code === "OPTIMISTIC_LOCK_FAILURE"
+        ? whatFailed
+        : renderErrorMessage(serialized);
+    case "unknown":
+      return whatFailed;
+    default:
+      return renderErrorMessage(serialized);
+  }
 }
 
 /** The OCC signal a screen answers by reloading and asking for a retry. */

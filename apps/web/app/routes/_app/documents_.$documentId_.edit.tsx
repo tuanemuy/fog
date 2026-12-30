@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { z } from "zod";
-import { DocumentSkeleton } from "@/components/documents/DocumentSkeleton";
+import { KnowledgeSkeleton } from "@/components/knowledge/KnowledgeBody";
 import { Deferred } from "@/components/ui/Deferred";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
@@ -29,12 +29,8 @@ const renderDocumentEditor = createServerFn({ method: "GET" })
 /** P-09, edit mode. The trailing `_` on the id segment keeps it off P-08's outlet. */
 export const Route = createFileRoute("/_app/documents_/$documentId_/edit")({
   staticData: {
-    header: {
-      kind: "back",
-      entity: "document",
-      back: "/documents/$documentId",
-      h1: "header",
-    },
+    header: { kind: "back", title: "編集", back: "/documents/$documentId" },
+    rail: true,
   },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
@@ -49,16 +45,19 @@ export const Route = createFileRoute("/_app/documents_/$documentId_/edit")({
       title: "ドキュメント編集 — fog",
       path: `/documents/${params.documentId}/edit`,
     }),
+  pendingComponent: DocumentEditorPending,
   component: DocumentEditPage,
 });
 
 function DocumentEditPage() {
   const { Editor } = Route.useLoaderData();
   return (
-    <div className="pb-sheet-end">
-      <Suspense fallback={<DocumentSkeleton mode="edit" />}>
-        <Deferred promise={Editor} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<DocumentEditorPending />}>
+      <Deferred promise={Editor} />
+    </Suspense>
   );
+}
+
+function DocumentEditorPending() {
+  return <KnowledgeSkeleton />;
 }

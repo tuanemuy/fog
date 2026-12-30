@@ -12,9 +12,11 @@ import { MemoErrorCode } from "@repo/core/domain/memo/errorCode";
 import { MemoBody } from "@repo/core/domain/memo/valueObject";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  displayError,
+  displayFailure,
+  isOptimisticLockFailure,
   renderErrorMessage,
   reportRouteError,
+  toDisplayError,
 } from "../errorDisplay";
 import {
   AppServerError,
@@ -184,7 +186,7 @@ describe("renderErrorMessage", () => {
         code: KnowledgeErrorCode.EmptyTopicName,
         message: "Topic name cannot be empty",
       },
-      "トピック名を入力してください",
+      "名前を入力してください",
     ],
     [
       "a topic name carrying a line break",
@@ -331,13 +333,13 @@ describe("renderErrorMessage", () => {
       "このメールアドレスは登録済みです",
     ],
     [
-      "an SSO identity held by another account",
+      "an SSO identity already in use, whoever holds it",
       {
         kind: "conflict",
         code: "SSO_IDENTITY_ALREADY_REGISTERED",
         message: "This SSO identity is already registered",
       },
-      "この外部アカウントは既に別のアカウントに連携されています",
+      "この外部アカウントは既に使われています",
     ],
     [
       "a spent reset link",
@@ -364,7 +366,7 @@ describe("renderErrorMessage", () => {
         code: "TOO_MANY_ATTEMPTS",
         message: "Attempts are limited for now",
       },
-      "試行が制限されています。しばらくしてからお試しください",
+      "試行回数を制限しています。しばらく待ってから、もう一度お試しください。",
     ],
     [
       "the last login method",
@@ -373,7 +375,7 @@ describe("renderErrorMessage", () => {
         code: IdentityErrorCode.LastCredentialRemoval,
         message: "Cannot remove the last credential",
       },
-      "最後のログイン手段は解除できません",
+      "ほかにログイン方法がないため、連携を解除できません。",
     ],
     [
       "an account without a password",
@@ -449,7 +451,7 @@ describe("renderErrorMessage", () => {
   );
 });
 
-describe("displayError", () => {
+describe("toDisplayError", () => {
   it("reads the payload out of a transport error", () => {
     const error = new AppServerError({
       kind: "validation",
@@ -458,19 +460,21 @@ describe("displayError", () => {
       fieldErrors: { email: ["必須です"] },
     });
 
-    expect(displayError(error)).toBe("メールアドレス: 必須です");
+    expect(renderErrorMessage(toDisplayError(error))).toBe(
+      "メールアドレス: 必須です",
+    );
   });
 
   it("treats a bare throw as an unknown failure", () => {
-    expect(displayError(new Error("boom"))).toBe("エラーが発生しました");
+    expect(renderErrorMessage(toDisplayError(new Error("boom")))).toBe(
+      "エラーが発生しました",
+    );
   });
 
-  // What a screen holds is not always what it caught. `TimelineBoard` and
-  // `LogoutButton` both keep `extractSerializedError(error)` in state and
-  // render it on a later pass, so the value reaching here is the payload,
-  // not the throw. Extracting it a second time answers `unknown`, and
-  // every kind then reads as the same generic wording — an over-long memo
-  // body among them.
+  // What a screen holds is not always what it caught: one that keeps
+  // `extractSerializedError(error)` in state renders the payload, not the
+  // throw. Extracting it a second time answers `unknown`, and every kind then
+  // reads as the same generic wording — an over-long memo body among them.
   it.each([
     [
       "business",
@@ -501,7 +505,7 @@ describe("displayError", () => {
     (_label, serialized, expected) => {
       const held = extractSerializedError(new AppServerError(serialized));
 
-      expect(displayError(held)).toBe(expected);
+      expect(renderErrorMessage(toDisplayError(held))).toBe(expected);
     },
   );
 
@@ -522,7 +526,9 @@ describe("displayError", () => {
       new AppServerError(redactForClient(serializeError(thrown))),
     );
 
-    expect(displayError(held)).toBe("メモは10,000文字以内で入力してください");
+    expect(renderErrorMessage(toDisplayError(held))).toBe(
+      "メモは10,000文字以内で入力してください",
+    );
   });
 
   // The topic fields' transport ceilings (400 / 2,000) sit above the
@@ -555,7 +561,7 @@ describe("displayError", () => {
         new AppServerError(redactForClient(serializeError(thrown))),
       );
 
-      expect(displayError(held)).toBe(expected);
+      expect(renderErrorMessage(toDisplayError(held))).toBe(expected);
     },
   );
 
@@ -603,12 +609,69 @@ describe("displayError", () => {
         new AppServerError(redactForClient(serializeError(thrown))),
       );
 
-      const rendered = displayError(held);
+      const rendered = renderErrorMessage(toDisplayError(held));
 
       expect(rendered).toBe(expected);
       expect(rendered).not.toMatch(/[A-Za-z]/);
     },
   );
+});
+
+describe("displayFailure", () => {
+  const FAILED = "保存できませんでした。";
+  const failure = (payload: Omit<SerializedError, "message">) =>
+    new AppServerError({ message: "internal words", ...payload });
+
+  it.each([
+    ["a network failure", new TypeError("Failed to fetch")],
+    ["a system error", failure({ kind: "system", code: "DATABASE_ERROR" })],
+    [
+      "a lost write race",
+      failure({ kind: "conflict", code: "OPTIMISTIC_LOCK_FAILURE" }),
+    ],
+  ])("says only what did not happen for %s", (_, error) => {
+    expect(displayFailure(error, FAILED)).toBe(FAILED);
+  });
+
+  it.each([
+    [
+      failure({ kind: "business", code: MemoErrorCode.EmptyBody }),
+      "メモを入力してください",
+    ],
+    [failure({ kind: "notFound", code: null }), "対象が見つかりません"],
+    [failure({ kind: "unauthorized", code: null }), "認証が必要です"],
+    [
+      failure({ kind: "conflict", code: "EMAIL_ALREADY_REGISTERED" }),
+      "このメールアドレスは登録済みです",
+    ],
+    [
+      failure({ kind: "system", code: "EXPORT_TOO_LARGE" }),
+      "データ量が上限を超えているためエクスポートできません。サポートに連絡してください",
+    ],
+  ])("gives the reason the user can act on: %#", (error, reason) => {
+    expect(displayFailure(error, FAILED)).toBe(reason);
+  });
+});
+
+describe("isOptimisticLockFailure", () => {
+  it("tells the lost write race from every other failure", () => {
+    const conflict = (code: string) =>
+      new AppServerError({ kind: "conflict", code, message: "x" });
+    expect(isOptimisticLockFailure(conflict("OPTIMISTIC_LOCK_FAILURE"))).toBe(
+      true,
+    );
+    expect(isOptimisticLockFailure(conflict("UNIQUE_VIOLATION"))).toBe(false);
+    expect(
+      isOptimisticLockFailure(
+        new AppServerError({
+          kind: "system",
+          code: "OPTIMISTIC_LOCK_FAILURE",
+          message: "x",
+        }),
+      ),
+    ).toBe(false);
+    expect(isOptimisticLockFailure(new Error("x"))).toBe(false);
+  });
 });
 
 describe("reportRouteError", () => {

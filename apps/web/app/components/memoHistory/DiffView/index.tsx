@@ -1,91 +1,91 @@
+import { Icon } from "@/components/ui/Icon";
 import { type DiffLine, toDiffLines } from "@/presentation/diff";
 
-const MARK: Record<DiffLine["kind"], string> = {
-  added: "+",
-  removed: "−",
-  context: "",
-  note: "",
-};
+/** One side of a comparison. A memo has no title. */
+export type RevisionContent = Readonly<{ title?: string; body: string }>;
 
-const SPOKEN: Record<DiffLine["kind"], string> = {
-  added: "追加: ",
-  removed: "削除: ",
-  context: "",
-  note: "",
-};
+const LINE_TEXT_CLASS =
+  "min-w-[0] flex-1 pt-2xs whitespace-pre-wrap wrap-anywhere no-underline";
 
-const LINE_CLASS: Record<DiffLine["kind"], string> = {
-  added: "bg-success-bg",
-  removed: "bg-error-bg",
-  context: "",
-  note: "",
-};
+const MARK_CLASS =
+  "flex size-2xl shrink-0 items-center justify-center rounded-sm";
 
-const MARK_CLASS: Record<DiffLine["kind"], string> = {
-  added: "text-success-dark",
-  removed: "text-error-dark",
-  context: "text-neutral-500",
-  note: "text-neutral-500",
-};
-
-const TEXT_CLASS = "min-w-[0] flex-1 whitespace-pre-wrap wrap-break-word";
-
-function LineText({ line }: Readonly<{ line: DiffLine }>) {
+function Line({ line }: Readonly<{ line: DiffLine }>) {
   switch (line.kind) {
     case "added":
       return (
-        <ins className={`${TEXT_CLASS} text-success-dark no-underline`}>
-          {line.text}
-        </ins>
+        <>
+          <span className={`${MARK_CLASS} bg-done`}>
+            <Icon name="plus" size="lg" />
+          </span>
+          <span className="sr-only">追加: </span>
+          <ins className={LINE_TEXT_CLASS}>{line.text}</ins>
+        </>
       );
     case "removed":
       return (
-        <del className={`${TEXT_CLASS} text-error-dark no-underline`}>
-          {line.text}
-        </del>
+        <>
+          <span className={`${MARK_CLASS} bg-canvas`}>
+            <Icon name="minus" size="lg" />
+          </span>
+          <span className="sr-only">削除: </span>
+          <del className={`${LINE_TEXT_CLASS} text-muted`}>{line.text}</del>
+        </>
       );
     case "context":
-      return (
-        <span className={`${TEXT_CLASS} text-neutral-900`}>{line.text}</span>
-      );
     case "note":
       return (
-        <span className={`${TEXT_CLASS} text-neutral-600`}>{line.text}</span>
+        <>
+          <span aria-hidden="true" className={MARK_CLASS} />
+          <span
+            className={`${LINE_TEXT_CLASS} ${line.kind === "note" ? "text-muted" : ""}`}
+          >
+            {line.text}
+          </span>
+        </>
       );
   }
 }
 
+function linesOf(base: RevisionContent, target: RevisionContent): DiffLine[] {
+  const title: DiffLine[] =
+    base.title === target.title
+      ? []
+      : [
+          { kind: "removed", text: base.title ?? "" },
+          { kind: "added", text: target.title ?? "" },
+        ];
+  const body =
+    base.body === target.body ? [] : toDiffLines(base.body, target.body);
+  return [...title, ...body];
+}
+
 /**
- * The line-level unified rendering of a memo's history: a bordered box that scrolls sideways on its own, one line
- * per row, removed and added lines tinted and marked. The changed text is an
- * `<del>` / `<ins>`, and the sign is spoken as a word, since the mark is
- * hidden and the tint is not read.
+ * What changed between two versions, line by line: the title's change first,
+ * when it has one. The sign is spoken as a word, since the mark is an icon and
+ * its colour is not read.
  */
-export function DiffView({ base, target }: { base: string; target: string }) {
-  const lines = toDiffLines(base, target);
+export function DiffView({
+  base,
+  target,
+}: Readonly<{ base: RevisionContent; target: RevisionContent }>) {
+  const lines = linesOf(base, target);
   return (
-    <div className="overflow-x-auto rounded-md border border-neutral-100 bg-bg-card">
-      <div className="p-lg font-base text-sm leading-normal">
-        {lines.map((line, index) => (
+    <div className="flex flex-col gap-md rounded-lg bg-surface p-xl font-base text-body font-medium">
+      {lines.length === 0 ? (
+        <p>選んだ2件の内容は同じです。</p>
+      ) : (
+        lines.map((line, index) => (
           <div
             // Lines carry no identity of their own; their position is it.
             // biome-ignore lint/suspicious/noArrayIndexKey: see above
             key={index}
-            className={`flex gap-sm py-xs ${LINE_CLASS[line.kind]}`}
+            className="flex items-start gap-md"
           >
-            <span
-              aria-hidden="true"
-              className={`w-icon-sm shrink-0 text-center ${MARK_CLASS[line.kind]}`}
-            >
-              {MARK[line.kind]}
-            </span>
-            {SPOKEN[line.kind] && (
-              <span className="sr-only">{SPOKEN[line.kind]}</span>
-            )}
-            <LineText line={line} />
+            <Line line={line} />
           </div>
-        ))}
-      </div>
+        ))
+      )}
     </div>
   );
 }

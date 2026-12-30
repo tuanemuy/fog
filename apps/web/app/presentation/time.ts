@@ -5,58 +5,80 @@
  */
 export const DISPLAY_TIME_ZONE = "Asia/Tokyo";
 
-const dayFormatter = new Intl.DateTimeFormat("ja-JP", {
+const partsFormatter = new Intl.DateTimeFormat("ja-JP", {
   year: "numeric",
-  month: "long",
+  month: "numeric",
   day: "numeric",
   weekday: "short",
-  timeZone: DISPLAY_TIME_ZONE,
-});
-
-const timeFormatter = new Intl.DateTimeFormat("ja-JP", {
   hour: "2-digit",
   minute: "2-digit",
+  hourCycle: "h23",
   timeZone: DISPLAY_TIME_ZONE,
 });
 
-// Every date is written in the Japanese form — 「2025年12月15日」,
-// 「2026年9月10日 14:30」 — and that is the shape of both of these. The weekday belongs to the timeline's day
-// headings alone, and the year is kept everywhere: a screen that drops it
-// (「7月20日 12:30」) would have to read the clock to know which
-// year it is showing, which SSR and hydration cannot agree on.
-const dateFormatter = new Intl.DateTimeFormat("ja-JP", {
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  timeZone: DISPLAY_TIME_ZONE,
-});
+type DateParts = Record<
+  "year" | "month" | "day" | "weekday" | "hour" | "minute",
+  string
+>;
 
-const dateTimeFormatter = new Intl.DateTimeFormat("ja-JP", {
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: DISPLAY_TIME_ZONE,
-});
-
-/** 「2026年7月22日(水)」 — the timeline's day headings. */
-export function formatDay(date: Date): string {
-  return dayFormatter.format(date);
+function partsOf(date: Date): DateParts {
+  const parts = Object.fromEntries(
+    partsFormatter.formatToParts(date).map(({ type, value }) => [type, value]),
+  );
+  return parts as DateParts;
 }
 
-/** 「2026年7月22日」 — a day with no weekday on it. */
-export function formatDate(date: Date): string {
-  return dateFormatter.format(date);
+/**
+ * 「6月18日」, with the year in front once it is not `today`'s. `today` is a
+ * parameter rather than the clock so that the server's rendering and the
+ * hydrated one agree (`useToday`).
+ */
+export function formatDate(date: Date, today: string): string {
+  const { year, month, day } = partsOf(date);
+  const monthDay = `${month}月${day}日`;
+  return today.startsWith(`${year}-`) ? monthDay : `${year}年${monthDay}`;
 }
 
+/** 「10:24」. */
 export function formatTime(date: Date): string {
-  return timeFormatter.format(date);
+  const { hour, minute } = partsOf(date);
+  return `${hour}:${minute}`;
 }
 
-/** 「2026年7月22日 12:42」. */
-export function formatDateTime(date: Date): string {
-  return dateTimeFormatter.format(date);
+/** 「6月18日 10:24」. */
+export function formatDateTime(date: Date, today: string): string {
+  return `${formatDate(date, today)} ${formatTime(date)}`;
+}
+
+/** 「6月18日　10:24」, the line over a memo being edited. */
+export function formatPostedAt(date: Date, today: string): string {
+  return `${formatDate(date, today)}　${formatTime(date)}`;
+}
+
+/** The timeline's day headings: 「今日　6月18日（木）」, 「6月12日（金）」. */
+export function formatDayHeading(ymd: string, today: string): string {
+  const date = dayRange(ymd).date;
+  const label = `${formatDate(date, today)}（${partsOf(date).weekday}）`;
+  if (ymd === today) return `今日　${label}`;
+  return ymd === shiftDate(today, -1) ? `昨日　${label}` : label;
+}
+
+/** `formatDate` for a `YYYY-MM-DD` of the display time zone. */
+export function formatCalendarDate(ymd: string, today: string): string {
+  return formatDate(dayRange(ymd).date, today);
+}
+
+/** The calendar date `days` after `ymd` (before it, when negative). */
+export function shiftDate(ymd: string, days: number): string {
+  return ymdOf(
+    new Date(
+      Date.UTC(
+        Number(ymd.slice(0, 4)),
+        Number(ymd.slice(5, 7)) - 1,
+        Number(ymd.slice(8, 10)) + days,
+      ),
+    ),
+  );
 }
 
 /**
@@ -94,16 +116,9 @@ function ymdOf(utc: Date): string {
 export function dayRange(ymd: string): { date: Date; dayEnd: Date } {
   if (!isCalendarDate(ymd)) throw new RangeError(`not a calendar date: ${ymd}`);
   const start = new Date(`${ymd}T00:00:00${DISPLAY_UTC_OFFSET}`);
-  const next = new Date(
-    Date.UTC(
-      Number(ymd.slice(0, 4)),
-      Number(ymd.slice(5, 7)) - 1,
-      Number(ymd.slice(8, 10)) + 1,
-    ),
-  );
   return {
     date: start,
-    dayEnd: new Date(`${ymdOf(next)}T00:00:00${DISPLAY_UTC_OFFSET}`),
+    dayEnd: new Date(`${shiftDate(ymd, 1)}T00:00:00${DISPLAY_UTC_OFFSET}`),
   };
 }
 
@@ -116,9 +131,4 @@ export function calendarDateOf(instant: Date): string {
     timeZone: DISPLAY_TIME_ZONE,
   }).format(instant);
   return parts;
-}
-
-/** `formatDay` for a `YYYY-MM-DD` of the display time zone. */
-export function formatCalendarDate(ymd: string): string {
-  return formatDay(dayRange(ymd).date);
 }

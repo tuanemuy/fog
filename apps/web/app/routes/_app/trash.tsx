@@ -2,7 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import { TrashSkeleton } from "@/components/trash/TrashSkeleton";
+import {
+  KnowledgeBody,
+  KnowledgeSkeleton,
+} from "@/components/knowledge/KnowledgeBody";
+import { RetentionRail } from "@/components/trash/RetentionRail";
 import { Deferred } from "@/components/ui/Deferred";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
@@ -17,7 +21,10 @@ const renderTrash = createServerFn({ method: "GET" })
 
 /** P-12. */
 export const Route = createFileRoute("/_app/trash")({
-  staticData: { header: { kind: "top", title: "ゴミ箱" } },
+  staticData: {
+    header: { kind: "back", title: "ゴミ箱", back: "/settings" },
+    rail: true,
+  },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
   loader: async () => {
@@ -26,16 +33,26 @@ export const Route = createFileRoute("/_app/trash")({
   },
   head: ({ match }) =>
     routeHead(match, { title: "ゴミ箱 — fog", path: "/trash" }),
+  pendingComponent: TrashPending,
   component: TrashPage,
 });
 
 function TrashPage() {
   const { Trash } = Route.useLoaderData();
   return (
-    <div className="pb-sheet-end">
-      <Suspense fallback={<TrashSkeleton />}>
+    <Suspense fallback={<TrashPending />}>
+      <KnowledgeBody>
         <Deferred promise={Trash} />
-      </Suspense>
-    </div>
+      </KnowledgeBody>
+    </Suspense>
+  );
+}
+
+function TrashPending() {
+  return (
+    <>
+      <RetentionRail days={null} />
+      <KnowledgeSkeleton />
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import type {
+  EditMemoView,
   TimelineItemView,
   TimelinePageView,
 } from "@repo/core/application/memo/view";
@@ -9,22 +10,26 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastRegion } from "@/components/__tests__/toastFrame";
 import { AppShell } from "@/components/layout/AppShell";
+import { SCREEN_SCROLL_SELECTOR } from "@/components/layout/screen";
 import type { TimelineSearch } from "@/components/timeline/search";
 import type { TimelineBoardInitial } from "@/components/timeline/TimelineBoard";
 import {
   groupByDay,
   mergeTimeline,
+  pruneToWindow,
   TimelineBoard,
+  windowCovers,
 } from "@/components/timeline/TimelineBoard";
+import { TimelineCalendar } from "@/components/timeline/TimelineCalendar";
+import { TimelineJumpProvider } from "@/components/timeline/TimelineJump";
 import { AppServerError } from "@/presentation/errorResponse";
-import { formatDay } from "@/presentation/time";
 
 const mocks = vi.hoisted(() => ({
-  postMemoFn: vi.fn<(input: { data: { body: string } }) => Promise<unknown>>(),
   loadTimelinePageFn:
     vi.fn<
       (input: {
@@ -38,6 +43,10 @@ const mocks = vi.hoisted(() => ({
     >(),
   softDeleteMemoFn:
     vi.fn<(input: { data: { memoId: string } }) => Promise<unknown>>(),
+  editMemoFn:
+    vi.fn<
+      (input: { data: { memoId: string; body: string } }) => Promise<unknown>
+    >(),
 }));
 
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
@@ -46,9 +55,9 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 }));
 
 vi.mock("@/components/timeline/actions", () => ({
-  postMemoFn: mocks.postMemoFn,
+  postMemoFn: vi.fn(),
   loadTimelinePageFn: mocks.loadTimelinePageFn,
-  editMemoFn: vi.fn(),
+  editMemoFn: mocks.editMemoFn,
   softDeleteMemoFn: mocks.softDeleteMemoFn,
 }));
 
@@ -131,6 +140,11 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/** The day the board is drawn on: `JAN_2_EARLY`'s, in Tokyo. */
+const TODAY = "2026-01-02";
+const JAN_1_HEADING = "昨日　1月1日（木）";
+const JAN_2_HEADING = "今日　1月2日（金）";
+
 /** The board as production draws it: inside the shell that hosts its parts. */
 function renderBoard(
   initial: TimelineBoardInitial,
@@ -138,35 +152,35 @@ function renderBoard(
   path?: `/?${string}`,
 ) {
   return renderWithRouter(
-    <AppShell>
+    <AppShell account={null} today={TODAY}>
       <TimelineBoard initial={initial} search={search} />
     </AppShell>,
     path === undefined ? {} : { path },
   );
 }
 
-function composer() {
-  const form = screen.getByRole("form", { name: "メモを投稿" });
+/** The board over a loader whose window can be refetched in place. */
+async function renderSwappable(
+  first: TimelineBoardInitial,
+  search: TimelineSearch = {},
+  path?: `/?${string}`,
+) {
+  let set: (next: TimelineBoardInitial) => void = () => {};
+  function Refetching() {
+    const [initial, setInitial] = useState(first);
+    set = setInitial;
+    return <TimelineBoard initial={initial} search={search} />;
+  }
+  const result = await renderWithRouter(
+    <AppShell account={null} today={TODAY}>
+      <Refetching />
+    </AppShell>,
+    path === undefined ? {} : { path },
+  );
   return {
-    form,
-    textarea: within(form).getByRole("textbox", {
-      name: "メモを入力",
-    }) as HTMLTextAreaElement,
-    submit: within(form).getByRole("button", {
-      name: "メモを追加",
-    }) as HTMLButtonElement,
+    ...result,
+    swap: (next: TimelineBoardInitial) => act(() => set(next)),
   };
-}
-
-/**
- * The keyword bar: the `<search>` landmark (jsdom's role table predates the
- * element, so it is found by its input) in the sheet.
- */
-function filterBar(): HTMLElement | null {
-  const inputs = within(screen.getByRole("main")).queryAllByRole("textbox", {
-    name: "キーワードで絞り込む",
-  });
-  return inputs[0]?.closest("search") ?? null;
 }
 
 const liveTargets = () =>
@@ -220,6 +234,80 @@ describe("mergeTimeline", () => {
   });
 });
 
+describe("mergeTimeline re-base", () => {
+  it("lets the higher version win on either side and the loader page win a tie", () => {
+    const v1 = { ...memo("a", "v1", JAN_1_LATE), version: 1 };
+    const v2 = { ...memo("a", "v2", JAN_1_LATE), version: 2 };
+    expect(mergeTimeline([v1], [v2])[0]?.body).toBe("v2");
+    expect(mergeTimeline([v2], [v1])[0]?.body).toBe("v2");
+    expect(
+      mergeTimeline(
+        [{ ...v1, body: "initial" }],
+        [{ ...v1, body: "loaded" }],
+      )[0]?.body,
+    ).toBe("initial");
+  });
+});
+
+describe("windowCovers", () => {
+  const newest = memo("n", "n", JAN_2_EARLY);
+  const middle = memo("m", "m", JAN_1_LATE);
+  const oldest = memo("o", "o", JAN_1_EARLIER);
+  const window = (
+    items: readonly TimelineItemView[],
+    olderCursor: string | null,
+    newerCursor: string | null,
+  ) => ({ items, olderCursor, newerCursor, pivotId: null });
+
+  it("covers what lies between the first and the last memo, the two included", () => {
+    const both = window([newest, oldest], "older", "newer");
+    for (const each of [newest, middle, oldest]) {
+      expect(windowCovers(both, each), each.id).toBe(true);
+    }
+  });
+
+  it("stops at an end with a cursor and runs past one without", () => {
+    const head = window([middle], "older", null);
+    expect(windowCovers(head, newest)).toBe(true);
+    expect(windowCovers(head, oldest)).toBe(false);
+    const tail = window([middle], null, "newer");
+    expect(windowCovers(tail, newest)).toBe(false);
+    expect(windowCovers(tail, oldest)).toBe(true);
+  });
+
+  it("breaks a tie on the time by id, as the order does", () => {
+    const sameTime = memo("l", "l", JAN_1_LATE);
+    expect(windowCovers(window([middle], "older", null), sameTime)).toBe(false);
+    expect(windowCovers(window([sameTime], "older", null), middle)).toBe(true);
+  });
+
+  it("covers everything when it is empty and leads nowhere", () => {
+    expect(windowCovers(window([], null, null), middle)).toBe(true);
+    expect(windowCovers(window([], "older", null), middle)).toBe(false);
+  });
+});
+
+describe("pruneToWindow", () => {
+  it("drops what the window covers and no longer carries, and keeps what is beyond it", () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute));
+    const kept = pruneToWindow(
+      {
+        items: [memo("w3", "x", at(30)), memo("w1", "x", at(10))],
+        pivotId: null,
+        olderCursor: "older",
+        newerCursor: "newer",
+      },
+      [
+        memo("newer", "x", at(40)),
+        memo("gone", "x", at(20)),
+        memo("w1", "x", at(10)),
+        memo("older", "x", at(0)),
+      ],
+    );
+    expect(kept.map((item) => item.id)).toEqual(["newer", "w1", "older"]);
+  });
+});
+
 describe("groupByDay", () => {
   it("answers no groups for no memos", () => {
     expect(groupByDay([])).toEqual([]);
@@ -231,7 +319,7 @@ describe("groupByDay", () => {
       memo("earlier", "y", JAN_1_EARLIER),
     ]);
     expect(groups).toHaveLength(1);
-    expect(groups[0]?.[0]).toBe(formatDay(JAN_1_LATE));
+    expect(groups[0]?.[0]).toBe("2026-01-01");
     expect(groups[0]?.[1].map((item) => item.id)).toEqual(["late", "earlier"]);
   });
 
@@ -240,26 +328,29 @@ describe("groupByDay", () => {
       memo("jan2", "x", JAN_2_EARLY),
       memo("jan1", "y", JAN_1_LATE),
     ]);
-    expect(groups.map(([day]) => day)).toEqual([
-      formatDay(JAN_2_EARLY),
-      formatDay(JAN_1_LATE),
-    ]);
-    expect(formatDay(JAN_2_EARLY)).not.toBe(formatDay(JAN_1_LATE));
+    expect(groups.map(([day]) => day)).toEqual(["2026-01-02", "2026-01-01"]);
   });
 });
 
 describe("TimelineBoard", () => {
-  it("draws the empty state as one sentence and enables posting once a body is typed", async () => {
+  it("invites a first memo with an example that opens in the editor, unsent", async () => {
     await renderBoard(page([]));
-    expect(screen.getByText("最初のメモを書いてみましょう")).toBeTruthy();
+    expect(screen.getByText("最初のメモを書いてみよう")).toBeTruthy();
     expect(screen.queryAllByRole("heading", { level: 2 })).toEqual([]);
-    const { textarea, submit } = composer();
-    expect(submit.disabled).toBe(true);
-    fireEvent.change(textarea, { target: { value: "   " } });
-    expect(submit.disabled).toBe(true);
-    fireEvent.change(textarea, { target: { value: "hello" } });
-    expect(submit.disabled).toBe(false);
     expect(liveTargets()).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "この例文で試す" }));
+    const editor = screen.getByRole("dialog", { name: "メモを書く" });
+    const body = within(editor).getByRole("textbox") as HTMLTextAreaElement;
+    expect(body.value).toBe("朝8時に鴨川を散歩して、喫茶 水音で朝ごはん。");
+    expect(screen.getByText(body.value, { selector: "p" })).toBeTruthy();
+    expect(
+      (
+        within(editor).getByRole("button", {
+          name: "投稿する",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
   });
 
   it("groups memos under newest-first day headings", async () => {
@@ -267,167 +358,50 @@ describe("TimelineBoard", () => {
       page([
         memo("m2", "second day", JAN_2_EARLY),
         memo("m1", "first day", JAN_1_LATE),
+        memo("m0", "first day, earlier", JAN_1_EARLIER),
       ]),
     );
     const headings = screen.getAllByRole("heading", { level: 2 });
     expect(headings.map((heading) => heading.textContent)).toEqual([
-      formatDay(JAN_2_EARLY),
-      formatDay(JAN_1_LATE),
+      JAN_2_HEADING,
+      JAN_1_HEADING,
     ]);
-    const days = screen.getAllByRole("article");
-    expect(days.map((article) => article.id)).toEqual(["memo-m2", "memo-m1"]);
-    expect(screen.queryByText("最初のメモを書いてみましょう")).toBeNull();
+    // Only today carries the star.
+    expect(
+      headings.map((heading) =>
+        heading.querySelector("svg")?.getAttribute("data-icon"),
+      ),
+    ).toEqual(["star", undefined]);
+    expect(screen.getAllByRole("article").map((a) => a.id)).toEqual([
+      "memo-m2",
+      "memo-m1",
+      "memo-m0",
+    ]);
+    expect(screen.queryByText("最初のメモを書いてみよう")).toBeNull();
   });
 
-  it("keeps same-day memos under one heading", async () => {
-    await renderBoard(
+  it("takes a refetched window over the one it had", async () => {
+    const { swap } = await renderSwappable(
+      page([memo("m1", "existing", JAN_1_LATE)]),
+    );
+    swap(
       page([
-        memo("m2", "late", JAN_1_LATE),
-        memo("m1", "earlier", JAN_1_EARLIER),
+        memo("m2", "posted since", JAN_2_EARLY),
+        { ...memo("m1", "edited since", JAN_1_LATE), version: 2 },
       ]),
     );
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
-    expect(screen.getAllByRole("article")).toHaveLength(2);
-  });
+    expect(screen.getAllByRole("article").map((a) => a.id)).toEqual([
+      "memo-m2",
+      "memo-m1",
+    ]);
+    expect(screen.getByText("edited since")).toBeTruthy();
+    expect(screen.queryByText("existing")).toBeNull();
 
-  it("docks the composer at the foot of the shell, outside the sheet", async () => {
-    await renderBoard(page([memo("m1", "existing", JAN_1_LATE)]));
-    const { form } = composer();
-    expect(screen.getByRole("main").contains(form)).toBe(false);
-    expect(
-      toastRegion().compareDocumentPosition(form) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it("shows the optimistic entry before the post settles, then clears the draft and toasts", async () => {
-    const post = deferred<unknown>();
-    mocks.postMemoFn.mockReturnValue(post.promise);
-    const { router } = await renderBoard(
-      page([memo("m1", "existing", JAN_1_LATE)]),
-    );
-    const invalidate = vi.spyOn(router, "invalidate");
-    const { textarea, submit } = composer();
-    fireEvent.change(textarea, { target: { value: "optimistic body" } });
-    fireEvent.click(submit);
-
-    const status = await screen.findByText("保存中…");
-    expect(status.getAttribute("role")).toBe("status");
-    const entry = status.closest("article");
-    expect(entry?.getAttribute("aria-busy")).toBe("true");
-    expect(entry?.textContent).toContain("optimistic body");
-    expect(screen.getAllByRole("article")[0]).toBe(entry);
-    await waitFor(() =>
-      expect(mocks.postMemoFn).toHaveBeenCalledWith({
-        data: { body: "optimistic body" },
-      }),
-    );
-    expect(invalidate).not.toHaveBeenCalled();
-    expect(toastRegion().textContent).toBe("");
-
-    post.resolve({ memo: memo("new", "optimistic body", JAN_2_EARLY) });
-    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(composer().textarea.value).toBe(""));
-    await waitFor(() => expect(screen.queryByText("保存中…")).toBeNull());
-    expect(toastRegion().textContent).toBe("メモを追加しました");
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("keeps the draft and shows the failure right above the composer", async () => {
-    mocks.postMemoFn.mockRejectedValue(
-      new AppServerError({
-        kind: "business",
-        code: "EMPTY_BODY",
-        message: "x",
-      }),
-    );
-    const { router } = await renderBoard(
-      page([memo("m1", "existing", JAN_1_LATE)]),
-    );
-    const invalidate = vi.spyOn(router, "invalidate");
-    const { textarea, submit } = composer();
-    fireEvent.change(textarea, { target: { value: "will fail" } });
-    fireEvent.click(submit);
-
-    const alert = await screen.findByRole("alert");
-    expect(within(alert).getByText("メモを入力してください")).toBeTruthy();
-    expect(screen.getByRole("main").contains(alert)).toBe(false);
-    expect(alert.nextElementSibling).toBe(composer().form);
-    await waitFor(() => expect(screen.queryByText("保存中…")).toBeNull());
-    expect(composer().textarea.value).toBe("will fail");
-    expect(screen.getAllByRole("article")).toHaveLength(1);
-    expect(invalidate).not.toHaveBeenCalled();
-    expect(toastRegion().textContent).toBe("");
-  });
-
-  it("posts the kept draft again from the failure's 再試行", async () => {
-    mocks.postMemoFn
-      .mockRejectedValueOnce(
-        new AppServerError({
-          kind: "system",
-          code: "DATABASE_ERROR",
-          message: "x",
-          retryable: true,
-        }),
-      )
-      .mockResolvedValueOnce({ memo: memo("new", "again", JAN_2_EARLY) });
-    await renderBoard(page([memo("m1", "existing", JAN_1_LATE)]));
-    const { textarea, submit } = composer();
-    fireEvent.change(textarea, { target: { value: "again" } });
-    fireEvent.click(submit);
-
-    const alert = await screen.findByRole("alert");
-    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
-    await waitFor(() => expect(mocks.postMemoFn).toHaveBeenCalledTimes(2));
-    expect(mocks.postMemoFn).toHaveBeenLastCalledWith({
-      data: { body: "again" },
-    });
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    await waitFor(() => expect(composer().textarea.value).toBe(""));
-  });
-
-  // A response that never went through `errorResponseMiddleware` — the
-  // platform answering a 500 as JSON — *resolves* on the client. The board
-  // must not read that as a write.
-  it("treats a resolved value of the wrong shape as a system error and keeps the draft", async () => {
-    mocks.postMemoFn.mockResolvedValue({ status: 500, unhandled: true });
-    const { router } = await renderBoard(
-      page([memo("m1", "existing", JAN_1_LATE)]),
-    );
-    const invalidate = vi.spyOn(router, "invalidate");
-    const { textarea, submit } = composer();
-    fireEvent.change(textarea, { target: { value: "not saved" } });
-    fireEvent.click(submit);
-
-    const alert = await screen.findByRole("alert");
-    expect(
-      within(alert).getByText("システムエラーが発生しました"),
-    ).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText("保存中…")).toBeNull());
-    expect(composer().textarea.value).toBe("not saved");
-    expect(screen.getAllByRole("article")).toHaveLength(1);
-    expect(invalidate).not.toHaveBeenCalled();
-    expect(mocks.postMemoFn).toHaveBeenCalledTimes(1);
-  });
-
-  it("posts once when the form is submitted twice in the same frame", async () => {
-    const post = deferred<unknown>();
-    mocks.postMemoFn.mockReturnValue(post.promise);
-    const { router } = await renderBoard(
-      page([memo("m1", "existing", JAN_1_LATE)]),
-    );
-    const invalidate = vi.spyOn(router, "invalidate");
-    const { textarea, form } = composer();
-    fireEvent.change(textarea, { target: { value: "twice" } });
-    fireEvent.submit(form);
-    fireEvent.submit(form);
-
-    await screen.findByText("保存中…");
-    post.resolve({ memo: memo("new", "twice", JAN_2_EARLY) });
-    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(composer().textarea.value).toBe(""));
-    expect(mocks.postMemoFn).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("alert")).toBeNull();
+    // With no page scrolled in, the window is all there is.
+    swap(page([memo("m3", "newest", JAN_2_EARLY)], "cursor-1"));
+    expect(screen.getAllByRole("article").map((a) => a.id)).toEqual([
+      "memo-m3",
+    ]);
   });
 });
 
@@ -435,15 +409,15 @@ describe("TimelineBoard infinite scroll", () => {
   const withOlderPage = () =>
     page([memo("m1", "existing", JAN_1_LATE)], "cursor-1");
 
-  it("watches the older sentinel against the shell's sheet, which is what scrolls", async () => {
-    await renderBoard(withOlderPage());
+  it("watches the older sentinel against the shell's frame, which is what scrolls", async () => {
+    const { container } = await renderBoard(withOlderPage());
     await waitFor(() => expect(sentinel("older")).toBeDefined());
-    const sheet = screen.getByRole("main");
+    const frame = container.querySelector(SCREEN_SCROLL_SELECTOR);
     const record = observers.find((r) =>
       r.targets.includes(sentinel("older") as Element),
     );
-    expect(sheet.contains(sentinel("older") as Element)).toBe(true);
-    expect(record?.root).toBe(sheet);
+    expect(frame?.contains(sentinel("older") as Element)).toBe(true);
+    expect(record?.root).toBe(frame);
   });
 
   it("loads the older page when its sentinel comes into view and appends it", async () => {
@@ -451,9 +425,14 @@ describe("TimelineBoard infinite scroll", () => {
     mocks.loadTimelinePageFn.mockReturnValue(older.promise);
     await renderBoard(withOlderPage());
     await waitFor(() => expect(sentinel("older")).toBeDefined());
-    expect(screen.queryByText("過去のメモを読み込み中")).toBeNull();
+    expect(screen.queryByText("読み込み中…")).toBeNull();
 
-    intersect(sentinel("older") as Element);
+    const target = sentinel("older") as Element;
+    act(() => {
+      intersect(target);
+      intersect(target);
+    });
+    expect(mocks.loadTimelinePageFn).toHaveBeenCalledTimes(1);
     expect(mocks.loadTimelinePageFn).toHaveBeenCalledWith({
       data: {
         cursor: "cursor-1",
@@ -462,7 +441,7 @@ describe("TimelineBoard infinite scroll", () => {
         keyword: null,
       },
     });
-    const loading = await screen.findByText("過去のメモを読み込み中");
+    const loading = await screen.findByText("読み込み中…");
     expect(loading.closest('[role="status"]')).not.toBeNull();
 
     older.resolve({
@@ -474,13 +453,11 @@ describe("TimelineBoard infinite scroll", () => {
       "memo-m1",
       "memo-older",
     ]);
-    await waitFor(() =>
-      expect(screen.queryByText("過去のメモを読み込み中")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByText("読み込み中…")).toBeNull());
     expect(sentinel("older")).toBeUndefined();
   });
 
-  it("puts 読み込めませんでした and 再試行 where the sentinel was when the older page fails", async () => {
+  it("puts the failure and 再試行 where the sentinel was when the older page fails", async () => {
     mocks.loadTimelinePageFn
       .mockResolvedValueOnce({
         status: 500,
@@ -495,7 +472,9 @@ describe("TimelineBoard infinite scroll", () => {
     intersect(sentinel("older") as Element);
 
     const alert = await screen.findByRole("alert");
-    expect(within(alert).getByText("読み込めませんでした")).toBeTruthy();
+    expect(
+      within(alert).getByText("続きを読み込めませんでした。"),
+    ).toBeTruthy();
     expect(alert.textContent).not.toContain("システムエラー");
     expect(screen.getByRole("main").contains(alert)).toBe(true);
     expect(
@@ -511,8 +490,55 @@ describe("TimelineBoard infinite scroll", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  // The window is a fixed number of memos from the newest one, so a new memo
+  // pushes its last one out. That one is before the page scrolled in, too.
+  it("leaves no hole between a refetched window and the pages already scrolled in", async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute));
+    const m = (minute: number) =>
+      memo(`m${minute}`, `memo ${minute}`, at(minute));
+    mocks.loadTimelinePageFn.mockResolvedValue({
+      items: [m(20), m(10)],
+      nextCursor: null,
+    });
+    const { swap } = await renderSwappable(page([m(40), m(30)], "cursor-1"));
+    await waitFor(() => expect(sentinel("older")).toBeDefined());
+    intersect(sentinel("older") as Element);
+    await screen.findByText("memo 10");
+
+    swap(page([m(50), m(40)], "cursor-2"));
+    swap(page([m(60), m(50)], "cursor-3"));
+    expect(screen.getAllByRole("article").map((a) => a.id)).toEqual(
+      [60, 50, 40, 30, 20, 10].map((minute) => `memo-m${minute}`),
+    );
+    // The way on from here is still the scrolled-in pages', which ended.
+    expect(sentinel("older")).toBeUndefined();
+
+    // A memo deleted elsewhere goes with the window that no longer has it.
+    swap(page([m(60), m(40)], "cursor-4"));
+    expect(document.getElementById("memo-m50")).toBeNull();
+  });
+
+  it("leaves no hole when the window is refetched while the next page is on its way", async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute));
+    const m = (minute: number) =>
+      memo(`m${minute}`, `memo ${minute}`, at(minute));
+    const older = deferred<TimelinePageView>();
+    mocks.loadTimelinePageFn.mockReturnValue(older.promise);
+    const { swap } = await renderSwappable(page([m(40), m(30)], "cursor-1"));
+    await waitFor(() => expect(sentinel("older")).toBeDefined());
+    intersect(sentinel("older") as Element);
+    swap(page([m(50), m(40)], "cursor-2"));
+    await act(async () =>
+      older.resolve({ items: [m(20), m(10)], nextCursor: null }),
+    );
+    await screen.findByText("memo 10");
+    expect(screen.getAllByRole("article").map((a) => a.id)).toEqual(
+      [50, 40, 30, 20, 10].map((minute) => `memo-m${minute}`),
+    );
+  });
+
   // A `?memo=` window has a cursor at both ends, and there are no
-  // 「もっと読む」 buttons: the failed end's only way back is its own 再試行,
+  // 「さらに表示」 buttons: the failed end's only way back is its own 再試行,
   // and the other end has nothing but its sentinel.
   it("stops only the end that failed, leaving the other end loading and the failed one its retry", async () => {
     mocks.loadTimelinePageFn
@@ -540,7 +566,9 @@ describe("TimelineBoard infinite scroll", () => {
 
     intersect(sentinel("older") as Element);
     const alert = await screen.findByRole("alert");
-    expect(within(alert).getByText("読み込めませんでした")).toBeTruthy();
+    expect(
+      within(alert).getByText("続きを読み込めませんでした。"),
+    ).toBeTruthy();
 
     const newer = await waitFor(() => {
       const found = sentinel("newer");
@@ -590,7 +618,7 @@ describe("TimelineBoard infinite scroll", () => {
         keyword: "memo",
       },
     });
-    await screen.findByText("新しいメモを読み込み中");
+    await screen.findByText("読み込み中…");
     newer.resolve({
       items: [memo("newer", "newer memo", JAN_2_EARLY)],
       nextCursor: null,
@@ -604,148 +632,240 @@ describe("TimelineBoard infinite scroll", () => {
   });
 });
 
-describe("mergeTimeline re-base", () => {
-  it("lets the higher version win on either side and the loader page win a tie", () => {
-    const v1 = { ...memo("a", "v1", JAN_1_LATE), version: 1 };
-    const v2 = { ...memo("a", "v2", JAN_1_LATE), version: 2 };
-    expect(mergeTimeline([v1], [v2])[0]?.body).toBe("v2");
-    expect(mergeTimeline([v2], [v1])[0]?.body).toBe("v2");
+/** An edit that the server saves as it was typed. */
+const savesEdits = (...items: TimelineItemView[]) =>
+  mocks.editMemoFn.mockImplementation(async ({ data: { memoId, body } }) => {
+    const known = items.find(({ id }) => id === memoId) as TimelineItemView;
+    const { sourceDocuments: _, ...view } = known;
+    return {
+      result: "saved",
+      memo: { ...view, body, version: known.version + 1 },
+      conflict: null,
+    } satisfies EditMemoView;
+  });
+const edited = (item: TimelineItemView, body: string): TimelineItemView => ({
+  ...item,
+  body,
+  version: item.version + 1,
+});
+
+/** Edits a memo and waits until it is saved; its window has not come yet. */
+async function editTo(id: string, body: string) {
+  const row = document.getElementById(`memo-${id}`) as HTMLElement;
+  fireEvent.click(within(row).getByRole("button", { name: "メモの操作" }));
+  fireEvent.click(within(row).getByRole("button", { name: "編集" }));
+  const editor = await screen.findByRole("dialog", { name: "メモを編集" });
+  fireEvent.change(within(editor).getByRole("textbox"), {
+    target: { value: body },
+  });
+  fireEvent.click(within(editor).getByRole("button", { name: "保存" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+
+const bodies = () =>
+  screen
+    .queryAllByRole("article")
+    .map((article) => article.querySelector("p:not(:has(time))")?.textContent);
+
+/** Loads the page after the window, and waits for the last memo of it. */
+async function loadOlder(
+  items: readonly TimelineItemView[],
+  nextCursor: string | null = null,
+) {
+  mocks.loadTimelinePageFn.mockResolvedValueOnce({ items, nextCursor });
+  await waitFor(() => expect(sentinel("older")).toBeDefined());
+  intersect(sentinel("older") as Element);
+  await screen.findByText(items.at(-1)?.body as string);
+}
+
+describe("TimelineBoard: a memo edited", () => {
+  const at = (hour: number) => new Date(Date.UTC(2026, 0, 1, hour));
+  const n = memo("n", "朝の新しいメモ", at(9));
+  const a = memo("a", "朝の散歩", at(8));
+  const b = memo("b", "朝の市場", at(7));
+  const c = memo("c", "朝の喫茶", at(6));
+  const d = memo("d", "朝の電車", at(5));
+  const filtered = (initial: TimelineBoardInitial) =>
+    renderSwappable(initial, { q: "朝" }, "/?q=朝");
+
+  // spec/pages/index.md P-04: the filter shows the memos that match.
+  it.each([
+    ["first", a, [b, c]],
+    ["middle", b, [a, c]],
+    ["last", c, [a, b]],
+  ])(
+    "leaves the filter with the window that no longer carries it: the %s match",
+    async (_which, target, rest) => {
+      savesEdits(a, b, c);
+      const { swap } = await filtered(page([a, b, c]));
+      await editTo(target.id, "夜の雨");
+      // Until the window is there, what was saved is what is shown.
+      expect(bodies()).toEqual(
+        [a, b, c].map((each) => (each === target ? "夜の雨" : each.body)),
+      );
+      swap(page(rest));
+      expect(bodies()).toEqual(rest.map(({ body }) => body));
+    },
+  );
+
+  it("leaves the no-match state behind when it was the only match", async () => {
+    savesEdits(a);
+    const { swap } = await filtered(page([a]));
+    await editTo("a", "夜の雨");
+    swap(page([]));
+    expect(screen.getByText("「朝」は見つかりませんでした")).toBeTruthy();
+    expect(bodies()).toEqual([]);
+  });
+
+  it("stays, with what was saved, while it still matches", async () => {
+    savesEdits(a, b, c);
+    const { swap } = await filtered(page([a, b, c]));
+    await editTo("a", "朝の長い散歩");
+    await editTo("c", "朝の静かな喫茶");
+    const saved = ["朝の長い散歩", "朝の市場", "朝の静かな喫茶"];
+    expect(bodies()).toEqual(saved);
+    swap(page([edited(a, "朝の長い散歩"), b, edited(c, "朝の静かな喫茶")]));
+    expect(bodies()).toEqual(saved);
+  });
+
+  it("leaves a page scrolled in as well, whose other memos stay", async () => {
+    savesEdits(a, b, c);
+    const { swap } = await filtered(page([a, b], "cursor-1"));
+    await loadOlder([c, d]);
+    // The window reaches one further down each time, into the page.
+    await editTo("b", "夜の雨");
+    swap(page([a, c], "cursor-2"));
+    expect(bodies()).toEqual([a.body, c.body, d.body]);
+    await editTo("c", "夜の風");
+    swap(page([a, d], "cursor-3"));
+    expect(bodies()).toEqual([a.body, d.body]);
+  });
+
+  it("does not come back with a later window that ends short of it", async () => {
+    savesEdits(b);
+    const { swap } = await filtered(page([a, b], "cursor-1"));
+    await loadOlder([c, d]);
+    await editTo("b", "夜の雨");
+    swap(page([a, c], "cursor-2"));
+    swap(page([n, a], "cursor-3"));
+    expect(bodies()).toEqual([n.body, a.body, c.body, d.body]);
+  });
+
+  it("stays on a page scrolled in that the window does not reach", async () => {
+    savesEdits(d);
+    const { swap } = await filtered(page([a, b], "cursor-1"));
+    await loadOlder([c, d]);
+    await editTo("d", "朝の遅い電車");
+    swap(page([a, b], "cursor-1"));
+    expect(bodies()).toEqual([a.body, b.body, c.body, "朝の遅い電車"]);
+  });
+
+  it("leaves a filtered day too, which then says that it has none", async () => {
+    const on = memo("on", "朝の一枚", JAN_2_EARLY);
+    savesEdits(on);
+    const day = (items: readonly TimelineItemView[], pivotId: string) => ({
+      ...page(items, "cursor-1"),
+      pivotId,
+    });
+    const { swap } = await renderSwappable(
+      day([on, a], "on"),
+      { date: "2026-01-02", q: "朝" },
+      "/?date=2026-01-02&q=朝",
+    );
+    expect(screen.queryByText(/にメモがないため/)).toBeNull();
+    await editTo("on", "夜の一枚");
+    swap(day([a], "a"));
+    expect(bodies()).toEqual([a.body]);
     expect(
-      mergeTimeline(
-        [{ ...v1, body: "initial" }],
-        [{ ...v1, body: "loaded" }],
-      )[0]?.body,
-    ).toBe("initial");
+      screen.getByText("1月2日にメモがないため、前日の投稿を表示中です。"),
+    ).toBeTruthy();
+  });
+
+  // The window then ends short of the memo and says nothing about it.
+  it.each<[string, TimelineSearch, `/?${string}` | undefined]>([
+    ["under a filter", { q: "朝" }, "/?q=朝"],
+    ["without one", {}, undefined],
+  ])(
+    "stays when a memo posted meanwhile pushes it out of the window, %s",
+    async (_how, search, path) => {
+      savesEdits(b);
+      const { swap } = await renderSwappable(
+        page([a, b], "cursor-1"),
+        search,
+        path,
+      );
+      await loadOlder([c]);
+      await editTo("b", "朝の大きな市場");
+      swap(page([n, a], "cursor-2"));
+      expect(bodies()).toEqual([n.body, a.body, "朝の大きな市場", c.body]);
+    },
+  );
+
+  it("shows what was saved at once for every memo, whatever was edited before", async () => {
+    savesEdits(a, b, c, d);
+    await renderSwappable(page([a, b, c], "cursor-1"));
+    await loadOlder([d]);
+    await editTo("a", "一つめ");
+    await editTo("b", "二つめ");
+    expect(bodies()).toEqual(["一つめ", "二つめ", c.body, d.body]);
   });
 });
 
 describe("TimelineBoard: filter", () => {
-  it("opens the keyword bar from the header and filters by the submitted keyword", async () => {
-    const { router } = await renderBoard(page([]));
-    const toggle = within(screen.getByRole("banner")).getByRole("button", {
-      name: "キーワードで絞り込む",
-    });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(filterBar()).toBeNull();
-
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    const bar = filterBar() as HTMLElement;
-    expect(toggle.getAttribute("aria-controls")).toBe(bar.id);
-    expect(screen.getByRole("main").contains(bar)).toBe(true);
-    const input = within(bar).getByRole("textbox", {
-      name: "キーワードで絞り込む",
-    });
-    expect(document.activeElement).toBe(input);
+  it("says that nothing matched, and invites no first memo", async () => {
+    await renderBoard(page([]), { q: "雪景色" }, "/?q=雪景色");
+    expect(screen.getByText("「雪景色」は見つかりませんでした")).toBeTruthy();
     expect(
-      within(bar).queryByRole("button", { name: "絞り込みを解除" }),
-    ).toBeNull();
-
-    fireEvent.change(input, { target: { value: " abc " } });
-    fireEvent.submit(input.closest("form") as HTMLFormElement);
-    await waitFor(() =>
-      expect(router.state.location.search).toMatchObject({ q: "abc" }),
-    );
-  });
-
-  it("shows the no-match state with a clear action that drops q", async () => {
-    const { router } = await renderBoard(
-      page([]),
-      { q: "買い物" },
-      "/?q=買い物",
-    );
-    expect(
-      screen.getByText("「買い物」に一致するメモは見つかりませんでした"),
+      screen.getByText("別のキーワードで検索してみてください。"),
     ).toBeTruthy();
-    expect(screen.queryByText("最初のメモを書いてみましょう")).toBeNull();
-    const bar = filterBar() as HTMLElement;
-    const input = within(bar).getByRole("textbox", {
-      name: "キーワードで絞り込む",
-    }) as HTMLInputElement;
-    expect(input.value).toBe("買い物");
-    expect(document.activeElement).not.toBe(input);
-    // Two clear affordances: the × in the bar and the empty state's button.
-    const clears = screen.getAllByRole("button", { name: "絞り込みを解除" });
-    expect(clears).toHaveLength(2);
-    expect(bar.contains(clears[0] as HTMLElement)).toBe(true);
-    fireEvent.click(clears[1] as HTMLElement);
-    await waitFor(() =>
-      expect(router.state.location.search).not.toHaveProperty("q"),
-    );
-  });
-
-  it("still posts under a filter and then returns to the plain timeline", async () => {
-    mocks.postMemoFn.mockResolvedValue({ memo: memo("new", "x", JAN_2_EARLY) });
-    const { router } = await renderBoard(
-      page([]),
-      { q: "買い物" },
-      "/?q=買い物",
-    );
-    const { textarea, submit } = composer();
-    fireEvent.change(textarea, { target: { value: "posted under filter" } });
-    fireEvent.click(submit);
-    await waitFor(() => expect(mocks.postMemoFn).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(router.state.location.search).not.toHaveProperty("q"),
-    );
-    expect(router.state.location.pathname).toBe("/");
+    expect(screen.queryByText("最初のメモを書いてみよう")).toBeNull();
   });
 });
 
 describe("TimelineBoard: date jump", () => {
-  it("opens the date card from the header and jumps to the picked day", async () => {
-    const { router } = await renderBoard(page([memo("m1", "x", JAN_1_LATE)]));
-    const calendar = within(screen.getByRole("banner")).getByRole("button", {
-      name: "日付を指定して移動",
-    });
-    expect(calendar.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(calendar.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("dialog")).toBeNull();
+  const NOTE = /にメモがないため/;
 
-    fireEvent.click(calendar);
-    const card = screen.getByRole("dialog", { name: "日付を指定して移動" });
-    expect(calendar.getAttribute("aria-expanded")).toBe("true");
-    const input = within(card).getByLabelText("日付を指定して移動");
-    expect(document.activeElement).toBe(input);
-
-    fireEvent.change(input, { target: { value: "2026-01-01" } });
-    fireEvent.click(within(card).getByRole("button", { name: "移動" }));
-    await waitFor(() =>
-      expect(router.state.location.search).toMatchObject({
-        date: "2026-01-01",
-      }),
-    );
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("closes the date card on Escape and hands focus back to the calendar", async () => {
-    await renderBoard(page([]));
-    const calendar = screen.getByRole("button", {
-      name: "日付を指定して移動",
-    });
-    fireEvent.click(calendar);
-    const card = screen.getByRole("dialog", { name: "日付を指定して移動" });
-    fireEvent.keyDown(within(card).getByLabelText("日付を指定して移動"), {
-      key: "Escape",
-    });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(calendar);
-  });
-
-  it("notes the asked-for day on the heading it lands under when that day is empty", async () => {
-    await renderBoard(
-      {
-        ...page([memo("m1", "other day", JAN_2_EARLY)]),
-        pivotId: "m1",
-      },
-      { date: "2026-01-01" },
-      "/?date=2026-01-01",
-    );
-    const heading = screen.getByRole("heading", { level: 2 });
-    expect(heading.textContent).toBe(
-      `${formatDay(JAN_2_EARLY)}2026年1月1日(木)のメモはありません`,
-    );
-  });
+  it.each([
+    [
+      "the day before",
+      "2026-01-03",
+      JAN_2_EARLY,
+      "1月3日にメモがないため、前日の投稿を表示中です。",
+    ],
+    [
+      "the day after",
+      "2025-12-31",
+      JAN_1_LATE,
+      "2025年12月31日にメモがないため、翌日の投稿を表示中です。",
+    ],
+    [
+      "a day further off",
+      "2025-12-01",
+      JAN_1_LATE,
+      "2025年12月1日にメモがないため、最も近い日の投稿を表示中です。",
+    ],
+  ])(
+    "says that it shows %s when the day asked for is empty",
+    async (_, date, postedAt, note) => {
+      await renderBoard(
+        { ...page([memo("m1", "other day", postedAt)]), pivotId: "m1" },
+        { date },
+        `/?date=${date}`,
+      );
+      const shown = screen.getByText(NOTE);
+      expect(shown.textContent).toBe(note);
+      // Right under the heading of the day it landed on.
+      expect(
+        screen
+          .getByRole("heading", { level: 2 })
+          .compareDocumentPosition(shown) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        shown.compareDocumentPosition(screen.getByRole("article")) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
 
   it("adds no note when the day holds memos", async () => {
     await renderBoard(
@@ -754,9 +874,9 @@ describe("TimelineBoard: date jump", () => {
       "/?date=2026-01-01",
     );
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
-      formatDay(JAN_1_LATE),
+      JAN_1_HEADING,
     );
-    expect(screen.queryByText(/のメモはありません/)).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 
   // The viewport starts at the memo the day resolved to, not at the newest
@@ -782,7 +902,7 @@ describe("TimelineBoard: date jump", () => {
     expect(scrolled.tagName).toBe("SECTION");
     expect(
       within(scrolled).getByRole("heading", { level: 2 }).textContent,
-    ).toBe(formatDay(JAN_1_LATE));
+    ).toBe(JAN_1_HEADING);
     expect(scrolled.querySelector("article")?.id).toBe("memo-pivot");
     expect(
       document.querySelectorAll('article[aria-current="true"]'),
@@ -824,6 +944,71 @@ describe("TimelineBoard: date jump", () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
+  /** The board beside the rail's calendar, over a day that has two around it. */
+  const drawBesideCalendar = async (pivotId: string, date: string) => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo;
+    const result = await renderWithRouter(
+      <AppShell account={null} today={TODAY}>
+        <TimelineJumpProvider>
+          <TimelineBoard
+            initial={{
+              ...page([
+                memo("newest", "next day", JAN_2_EARLY),
+                memo("onDay", "on the day", JAN_1_LATE),
+              ]),
+              pivotId,
+            }}
+            search={{ date }}
+          />
+          <TimelineCalendar search={{ date }} />
+        </TimelineJumpProvider>
+      </AppShell>,
+      { path: `/?date=${date}` },
+    );
+    return { ...result, scrollIntoView, scrollTo };
+  };
+  const pick = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+
+  it("scrolls back to the day when it is picked again", async () => {
+    const { scrollIntoView, router } = await drawBesideCalendar(
+      "onDay",
+      "2026-01-01",
+    );
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    const { href, state } = router.state.location;
+    for (const times of [2, 3]) {
+      pick("1月1日");
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(times));
+      expect(scrollIntoView.mock.instances.at(-1)).toBe(
+        document.getElementById("memo-onDay")?.closest("[data-day-group]"),
+      );
+    }
+    // Nothing went through the router, which would skip the next restoration.
+    expect(router.state.location).toMatchObject({ href, state });
+    expect(router.resetNextScroll).toBe(true);
+    // Not for another day: the list of that one scrolls itself.
+    pick("1月2日");
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ date: "2026-01-02" }),
+    );
+    expect(scrollIntoView).toHaveBeenCalledTimes(3);
+  });
+
+  it("scrolls back to the top when the day picked again heads the list", async () => {
+    const { scrollIntoView, scrollTo } = await drawBesideCalendar(
+      "newest",
+      "2026-01-02",
+    );
+    expect(scrollTo).not.toHaveBeenCalled();
+    pick("1月2日");
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 0 }));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("does not scroll on the plain list or on a filter", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
@@ -862,8 +1047,8 @@ describe("TimelineBoard: position-specified visit", () => {
   });
 
   it.each([
-    ["notFound", "メモが見つかりませんでした"],
-    ["trashed", "メモはゴミ箱にあります"],
+    ["notFound", "指定されたメモが見つかりません"],
+    ["trashed", "指定されたメモはゴミ箱にあります"],
   ] as const)(
     "toasts a %s target once and shows the plain list",
     async (state, text) => {
@@ -884,10 +1069,12 @@ describe("TimelineBoard: position-specified visit", () => {
   );
 });
 
+const QUESTION = "このメモをゴミ箱に移動しますか？";
+
 async function openDeleteDialog() {
   fireEvent.click(screen.getByRole("button", { name: "メモの操作" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "削除" }));
-  return screen.findByRole("dialog", { name: "メモを削除しますか？" });
+  fireEvent.click(screen.getByRole("button", { name: "削除" }));
+  return screen.findByRole("dialog", { name: QUESTION });
 }
 
 describe("TimelineBoard: delete is owned by the board", () => {
@@ -896,6 +1083,9 @@ describe("TimelineBoard: delete is owned by the board", () => {
     const dialog = await openDeleteDialog();
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "メモの操作" }),
+    );
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(mocks.softDeleteMemoFn).not.toHaveBeenCalled();
   });
@@ -909,11 +1099,13 @@ describe("TimelineBoard: delete is owned by the board", () => {
     const invalidate = vi.spyOn(router, "invalidate");
     const m1 = document.getElementById("memo-m1") as HTMLElement;
     fireEvent.click(within(m1).getByRole("button", { name: "メモの操作" }));
-    fireEvent.click(within(m1).getByRole("menuitem", { name: "削除" }));
+    fireEvent.click(within(m1).getByRole("button", { name: "削除" }));
     const confirm = await screen.findByRole("dialog", {
-      name: "メモを削除しますか？",
+      name: QUESTION,
     });
-    fireEvent.click(within(confirm).getByRole("button", { name: "削除" }));
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "ゴミ箱に移動" }),
+    );
 
     await waitFor(() => expect(document.getElementById("memo-m1")).toBeNull());
     expect(mocks.softDeleteMemoFn).toHaveBeenCalledWith({
@@ -929,8 +1121,12 @@ describe("TimelineBoard: delete is owned by the board", () => {
     expect(screen.getAllByRole("article").map((a) => a.id)).toEqual([
       "memo-m2",
     ]);
-    expect(toastRegion().textContent).toBe("メモを削除しました");
+    expect(toastRegion().textContent).toBe("メモをゴミ箱に移動しました");
     expect(screen.queryByRole("alert")).toBeNull();
+    // The memo took its `…` along, so the list has the focus.
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "メモ一覧" }),
+    );
   });
 
   it("brings the memo back with the failure under it and a retry", async () => {
@@ -944,9 +1140,11 @@ describe("TimelineBoard: delete is owned by the board", () => {
     );
     await renderBoard(page([memo("m1", "flaky", JAN_1_LATE)]));
     const dialog = await openDeleteDialog();
-    fireEvent.click(within(dialog).getByRole("button", { name: "削除" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "ゴミ箱に移動" }),
+    );
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("システムエラーが発生しました");
+    expect(alert.textContent).toBe("削除できませんでした。再試行");
     await waitFor(() =>
       expect(document.getElementById("memo-m1")).not.toBeNull(),
     );
@@ -956,38 +1154,85 @@ describe("TimelineBoard: delete is owned by the board", () => {
     expect(toastRegion().textContent).toBe("");
 
     mocks.softDeleteMemoFn.mockResolvedValueOnce({ deleted: true });
-    // A row says 「リトライ」; a surface says 「再試行」.
-    fireEvent.click(within(alert).getByRole("button", { name: "リトライ" }));
+    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
     await waitFor(() =>
       expect(mocks.softDeleteMemoFn).toHaveBeenCalledTimes(2),
     );
     await waitFor(() => expect(document.getElementById("memo-m1")).toBeNull());
   });
-});
 
-describe("TimelineBoard: N-1", () => {
-  it("does not re-send the body when the first of two same-frame submits fails", async () => {
-    mocks.postMemoFn.mockRejectedValue(
+  it("says why when the reason is one to act on", async () => {
+    mocks.softDeleteMemoFn.mockRejectedValueOnce(
+      new AppServerError({
+        kind: "unauthorized",
+        code: "UNAUTHENTICATED",
+        message: "x",
+      }),
+    );
+    await renderBoard(page([memo("m1", "flaky", JAN_1_LATE)]));
+    const dialog = await openDeleteDialog();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "ゴミ箱に移動" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "認証が必要です再試行",
+    );
+  });
+
+  it("lets go of a memo somebody else has deleted already, and says so", async () => {
+    mocks.softDeleteMemoFn.mockRejectedValueOnce(
+      new AppServerError({
+        kind: "notFound",
+        code: "MEMO_NOT_FOUND",
+        message: "x",
+      }),
+    );
+    const { router } = await renderBoard(
+      page([memo("m2", "stays", JAN_2_EARLY), memo("m1", "gone", JAN_1_LATE)]),
+    );
+    const invalidate = vi.spyOn(router, "invalidate");
+    const m1 = document.getElementById("memo-m1") as HTMLElement;
+    fireEvent.click(within(m1).getByRole("button", { name: "メモの操作" }));
+    fireEvent.click(within(m1).getByRole("button", { name: "削除" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: QUESTION })).getByRole(
+        "button",
+        { name: "ゴミ箱に移動" },
+      ),
+    );
+    await waitFor(() =>
+      expect(toastRegion().textContent).toBe("メモはすでに削除されています"),
+    );
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getAllByRole("article").map((a) => a.id)).toEqual([
+      "memo-m2",
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the focus in the list when a retry takes its own button away", async () => {
+    const failure = () =>
       new AppServerError({
         kind: "system",
         code: "DATABASE_ERROR",
         message: "x",
-        retryable: true,
-      }),
+      });
+    mocks.softDeleteMemoFn.mockRejectedValueOnce(failure());
+    await renderBoard(page([memo("m1", "flaky", JAN_1_LATE)]));
+    const dialog = await openDeleteDialog();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "ゴミ箱に移動" }),
     );
-    await renderBoard(page([memo("m1", "existing", JAN_1_LATE)]));
-    const { textarea, form } = composer();
-    fireEvent.change(textarea, { target: { value: "twice failing" } });
-    fireEvent.submit(form);
-    fireEvent.submit(form);
-
-    const alert = await screen.findByRole("alert");
-    expect(
-      within(alert).getByText("システムエラーが発生しました"),
-    ).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText("保存中…")).toBeNull());
-    expect(mocks.postMemoFn).toHaveBeenCalledTimes(1);
-    expect(composer().textarea.value).toBe("twice failing");
-    expect(screen.getAllByRole("article")).toHaveLength(1);
+    const retry = await screen.findByRole("button", { name: "再試行" });
+    retry.focus();
+    mocks.softDeleteMemoFn.mockRejectedValueOnce(failure());
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("region", { name: "メモ一覧" }),
+      ),
+    );
+    expect(await screen.findByRole("alert")).toBeTruthy();
   });
 });

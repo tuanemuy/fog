@@ -1,10 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { CatchBoundary, createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
-import { TopicsSkeleton } from "@/components/topics/TopicsSkeleton";
-import { Deferred } from "@/components/ui/Deferred";
+import {
+  LoadedTopics,
+  TopicsBoard,
+  TopicsHeader,
+} from "@/components/topics/TopicsBoard";
+import { RouteError } from "@/components/ui/RouteError";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
+import { reportRouteError } from "@/presentation/errorDisplay";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
+import { markLoadFailed, unawaited } from "@/presentation/failedLoads";
 import { routeHead } from "@/presentation/head";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 
@@ -20,22 +27,56 @@ export const Route = createFileRoute("/_app/topics")({
   staticData: { header: { kind: "top", title: "トピック" } },
   staleTime: import.meta.env.DEV ? 0 : Number.POSITIVE_INFINITY,
   ...streamingRouteOptions,
-  loader: async () => {
-    const { Topics } = await renderTopics();
-    return { Topics };
+  // Not awaited, so that a slow or failed call waits and fails where the cards
+  // stand, under a header that already works.
+  loader: () => {
+    const Topics = renderTopics().then(({ Topics }) => Topics);
+    // `loadId` is when it began, which tells one load from the next: a new one
+    // clears the last one's failure, and carries what was changed before it
+    // (`TopicsBoard`).
+    return unawaited({ Topics, loadId: Date.now() });
   },
   head: ({ match }) =>
     routeHead(match, { title: "トピック — fog", path: "/topics" }),
+  pendingComponent: TopicsPending,
   component: TopicsPage,
 });
 
 function TopicsPage() {
-  const { Topics } = Route.useLoaderData();
+  const load = Route.useLoaderData();
+  const { Topics, loadId } = load;
   return (
-    <div className="pb-sheet-end">
-      <Suspense fallback={<TopicsSkeleton />}>
-        <Deferred promise={Topics} />
-      </Suspense>
+    <TopicsBoard loadId={loadId}>
+      <CatchBoundary
+        getResetKey={() => loadId}
+        errorComponent={RouteError}
+        onCatch={(error) => {
+          markLoadFailed(load);
+          reportRouteError(error);
+        }}
+      >
+        <Suspense fallback={<TopicsSkeleton />}>
+          <LoadedTopics promise={Topics} loadId={loadId} />
+        </Suspense>
+      </CatchBoundary>
+    </TopicsBoard>
+  );
+}
+
+/** The layouts' checks run before the loader: a slow one waits here. */
+function TopicsPending() {
+  return (
+    <>
+      <TopicsHeader create="waiting" />
+      <TopicsSkeleton />
+    </>
+  );
+}
+
+function TopicsSkeleton() {
+  return (
+    <div className="mt-md lg:mt-xs">
+      <SkeletonCards close />
     </div>
   );
 }

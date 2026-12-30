@@ -83,6 +83,8 @@ export function toAiMemoView(memo: ActiveMemo): AiMemoView {
 
 export type MemoRevisionsView = Readonly<{
   memoId: string;
+  /** The memo as it stands; the history screen reads a trashed one as absent. */
+  memo: Readonly<{ body: string; postedAt: Date; isTrashed: boolean }>;
   latestRevisionNumber: number;
   /** Ascending by `revisionNumber`; never empty for an existing memo. */
   revisions: readonly RevisionSummaryView[];

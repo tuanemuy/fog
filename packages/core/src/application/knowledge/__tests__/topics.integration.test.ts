@@ -3,21 +3,24 @@ import {
   createTestContainer,
   registerTestUser,
 } from "@repo/core/adapters/cloudflare/__tests__/testContainer";
+import { createTopicRepository } from "@repo/core/adapters/cloudflare/stores/topicRepository";
 import {
   isConflictError,
   isNotFoundError,
   isValidationError,
 } from "@repo/core/application/errors";
 import { getTopic } from "@repo/core/application/knowledge/getTopic";
-import { getTopicName } from "@repo/core/application/knowledge/getTopicName";
 import { listTopics } from "@repo/core/application/knowledge/listTopics";
 import { trashTopic } from "@repo/core/application/knowledge/trashTopic";
 import { updateTopic } from "@repo/core/application/knowledge/updateTopic";
 import { softDeleteMemo } from "@repo/core/application/memo/softDeleteMemo";
+import { hardDeleteTrashItem } from "@repo/core/application/trash/hardDeleteTrashItem";
 import { isBusinessRuleError } from "@repo/core/domain/error";
+import { TopicId } from "@repo/core/domain/knowledge/valueObject";
 import { describe, expect, it } from "vitest";
 import {
   document,
+  editDocumentAsAiClient,
   expectCode,
   post,
   readTopicRow,
@@ -153,7 +156,7 @@ describe("createTopic / updateTopic", () => {
   });
 });
 
-describe("listTopics / getTopic / getTopicName", () => {
+describe("listTopics / getTopic", () => {
   it("(d) lists live topics by name with their active documents grouped, archived on request only", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
@@ -238,7 +241,30 @@ describe("listTopics / getTopic / getTopicName", () => {
       input: { userId, topicId: t.id },
     });
     expect(detail.topic).toMatchObject({ id: t.id, name: "読書メモ" });
-    expect(detail.documents.map((d) => d.id)).toEqual([newer.id, older.id]);
+    // The trashed source still counts; the hard-deleted one left with its link.
+    expect(detail.documents).toEqual([
+      {
+        id: newer.id,
+        title: "newer",
+        updatedAt: newer.updatedAt,
+        sourceMemoCount: 1,
+      },
+      {
+        id: older.id,
+        title: "older",
+        updatedAt: older.updatedAt,
+        sourceMemoCount: 2,
+      },
+    ]);
+    expect(detail.lastUpdate).toEqual({
+      documentId: newer.id,
+      revision: {
+        revisionNumber: 1,
+        actor: { kind: "user" },
+        changeReason: "作成",
+        createdAt: newer.createdAt,
+      },
+    });
     expect(
       detail.relatedMemos.map((m) => [m.memoId, m.deleted, m.snippet]),
     ).toEqual([
@@ -254,9 +280,6 @@ describe("listTopics / getTopic / getTopicName", () => {
       (await getTopic({ container, input: { userId, topicId: t.id } })).topic
         .status,
     ).toBe(archived.status);
-    expect(
-      await getTopicName({ container, input: { userId, topicId: t.id } }),
-    ).toEqual({ topicId: t.id, name: "読書メモ" });
 
     await trashTopic({ container, input: { userId, topicId: t.id } });
     await expectCode(
@@ -265,14 +288,116 @@ describe("listTopics / getTopic / getTopicName", () => {
       "TOPIC_NOT_FOUND",
     );
     await expectCode(
-      getTopicName({ container, input: { userId, topicId: t.id } }),
-      isNotFoundError,
-      "TOPIC_NOT_FOUND",
-    );
-    await expectCode(
       getTopic({ container, input: { userId, topicId: " " } }),
       isBusinessRuleError,
       "INVALID_TOPIC_ID",
+    );
+  });
+
+  it("(f) names the last change of the most recently updated document, and none for a topic without one", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const t = await topic(container, userId);
+    expect(
+      await getTopic({ container, input: { userId, topicId: t.id } }),
+    ).toMatchObject({ documents: [], relatedMemos: [], lastUpdate: null });
+
+    const edited = await document(container, userId, t.id, { title: "a" });
+    const untouched = await document(container, userId, t.id, { title: "b" });
+    await editDocumentAsAiClient(
+      userId,
+      edited.id,
+      "AI wrote this",
+      "Claude Desktop",
+      "要約を追加",
+    );
+    const detail = await getTopic({
+      container,
+      input: { userId, topicId: t.id },
+    });
+    expect(detail.documents.map((d) => [d.id, d.sourceMemoCount])).toEqual([
+      [edited.id, 0],
+      [untouched.id, 0],
+    ]);
+    expect(detail.lastUpdate).toEqual({
+      documentId: edited.id,
+      revision: {
+        revisionNumber: 2,
+        actor: { kind: "aiClient", clientName: "Claude Desktop" },
+        changeReason: "要約を追加",
+        createdAt: detail.documents[0]?.updatedAt,
+      },
+    });
+  });
+
+  it("(g) keeps the source-memo count out of the listing the AI tools hand on", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const t = await topic(container, userId);
+    const doc = await document(container, userId, t.id, { title: "doc" });
+    const listed = await listTopics({
+      container,
+      input: { userId, includeArchived: false },
+    });
+    expect(listed.topics[0]?.documents).toEqual([
+      { id: doc.id, title: "doc", updatedAt: doc.updatedAt },
+    ]);
+  });
+
+  it("(h) counts a trashed source, and stops counting one that is hard deleted", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const t = await topic(container, userId);
+    const m1 = await post(container, userId, "one");
+    const m2 = await post(container, userId, "two");
+    await document(container, userId, t.id, { sourceMemoIds: [m1.id, m2.id] });
+    const read = async () => {
+      const { documents, relatedMemos } = await getTopic({
+        container,
+        input: { userId, topicId: t.id },
+      });
+      return {
+        count: documents[0]?.sourceMemoCount,
+        related: relatedMemos.map((memo) => [memo.memoId, memo.deleted]),
+      };
+    };
+
+    await softDeleteMemo({ container, input: { userId, memoId: m1.id } });
+    const trashed = await read();
+    expect(trashed.count).toBe(2);
+    expect(trashed.related).toHaveLength(2);
+
+    await softDeleteMemo({ container, input: { userId, memoId: m2.id } });
+    await hardDeleteTrashItem({
+      container,
+      input: { userId, kind: "memo", id: m2.id },
+    });
+    expect(await read()).toEqual({ count: 1, related: [[m1.id, true]] });
+  });
+
+  it("(i) summarizes the live topics among the ids asked, archived ones included", async () => {
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const active = await topic(container, userId, "進行中");
+    const archived = await topic(container, userId, "完了済み");
+    await updateTopic({
+      container,
+      input: { userId, topicId: archived.id, archived: true },
+    });
+    const trashed = await topic(container, userId, "ゴミ箱");
+    await trashTopic({ container, input: { userId, topicId: trashed.id } });
+    const summaries = await inUserDataStorage(userId, (sql) =>
+      createTopicRepository(sql, userId)
+        .listSummariesByIds(
+          [active.id, archived.id, trashed.id, "nope"].map(TopicId.create),
+        )
+        .map(({ id, name, status }) => [id as string, name as string, status]),
+    );
+    expect(new Map(summaries.map(([id, ...rest]) => [id, rest]))).toEqual(
+      new Map([
+        [active.id, ["進行中", "active"]],
+        [archived.id, ["完了済み", "archived"]],
+      ]),
     );
   });
 });

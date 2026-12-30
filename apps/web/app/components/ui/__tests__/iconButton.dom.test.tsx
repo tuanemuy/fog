@@ -10,7 +10,7 @@ import {
 import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
 
-const SIZES: readonly IconSize[] = ["lg", "md", "sm", "xs"];
+const SIZES: readonly IconSize[] = ["dock", "lg", "sm"];
 
 const glyph = (element: Element) => {
   const svg = element.querySelector("svg");
@@ -23,7 +23,7 @@ describe("Icon", () => {
     const { container } = render(
       <div>
         {ICON_NAMES.map((name) => (
-          <Icon key={name} name={name} size="md" />
+          <Icon key={name} name={name} size="lg" />
         ))}
       </div>,
     );
@@ -52,18 +52,18 @@ describe("Icon", () => {
   it("spins the spinner and nothing else", () => {
     const { container } = render(
       <>
-        <Icon name="spinner" size="xs" />
-        <Icon name="restore" size="xs" />
+        <Icon name="spinner" size="sm" />
+        <Icon name="history" size="sm" />
       </>,
     );
-    const [spinner, restore] = [...container.querySelectorAll("svg")];
+    const [spinner, history] = [...container.querySelectorAll("svg")];
     expect(spinner?.classList.contains("animate-spin")).toBe(true);
-    expect(restore?.classList.contains("animate-spin")).toBe(false);
+    expect(history?.classList.contains("animate-spin")).toBe(false);
   });
 
   // Held by `pnpm typecheck`, not at run time.
   it("takes a name and a size from closed sets", () => {
-    expectTypeOf<"star">().not.toExtend<IconName>();
+    expectTypeOf<"heart">().not.toExtend<IconName>();
     expectTypeOf<"xl">().not.toExtend<IconSize>();
   });
 });
@@ -75,89 +75,55 @@ describe("IconButton", () => {
       <IconButton
         icon="delete"
         label="完全に削除"
-        size="md"
-        placement="row"
-        tone="danger"
+        placement="bare"
         onClick={onClick}
       />,
     );
     const button = screen.getByRole("button", { name: "完全に削除" });
     expect(button.textContent).toBe("");
+    expect(glyph(button).getAttribute("data-icon")).toBe("delete");
     expect(button.getAttribute("type")).toBe("button");
-    const svg = glyph(button);
-    expect(svg.getAttribute("data-icon")).toBe("delete");
-    expect(svg.classList.contains("size-icon-md")).toBe(true);
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("gives the header placement a hover surface and the row placement none", () => {
+  it("stands on a white disc in a header and bare beside text, in grey over a field", () => {
     render(
       <>
-        <IconButton icon="edit" label="編集" size="md" placement="header" />
-        <IconButton icon="restore" label="復元" size="md" placement="row" />
+        <IconButton icon="search" label="検索" placement="round" />
+        <IconButton icon="more" label="操作" placement="bare" />
+        <IconButton icon="eye" label="表示" placement="field" />
       </>,
     );
-    const header = screen.getByRole("button", { name: "編集" });
-    const row = screen.getByRole("button", { name: "復元" });
-    expect(header.classList.contains("not-disabled:hover:bg-bg-hover")).toBe(
-      true,
-    );
-    expect(row.classList.contains("not-disabled:hover:bg-bg-hover")).toBe(
-      false,
-    );
-    expect(header.classList.contains("p-sm")).toBe(true);
-    expect(row.classList.contains("p-xs")).toBe(true);
-  });
-
-  it("colors by tone and keeps the red focus ring for danger", () => {
-    render(
-      <>
-        <IconButton
-          icon="restore"
-          label="復元"
-          size="md"
-          placement="row"
-          tone="primary"
-        />
-        <IconButton
-          icon="delete"
-          label="削除"
-          size="md"
-          placement="row"
-          tone="danger"
-        />
-        <IconButton icon="more" label="操作" size="sm" placement="row" />
-      </>,
-    );
-    const primary = screen.getByRole("button", { name: "復元" });
-    const danger = screen.getByRole("button", { name: "削除" });
-    const neutral = screen.getByRole("button", { name: "操作" });
-    expect(primary.classList.contains("text-primary")).toBe(true);
-    expect(
-      danger.classList.contains("focus-visible:outline-focus-danger"),
-    ).toBe(true);
-    expect(neutral.classList.contains("text-neutral-500")).toBe(true);
-    expect(
-      neutral.classList.contains("focus-visible:outline-focus-danger"),
-    ).toBe(false);
+    const round = screen.getByRole("button", { name: "検索" });
+    const bare = screen.getByRole("button", { name: "操作" });
+    expect(round.classList.contains("bg-surface")).toBe(true);
+    expect(round.classList.contains("size-action")).toBe(true);
+    expect(bare.classList.contains("bg-surface")).toBe(false);
+    // The press reaches past the glyph without moving the line it is in.
+    expect(bare.classList.contains("p-sm")).toBe(true);
+    expect(bare.classList.contains("-m-sm")).toBe(true);
+    const field = screen.getByRole("button", { name: "表示" });
+    expect(field.classList.contains("text-muted")).toBe(true);
+    for (const inInk of [round, bare]) {
+      expect(inInk.classList.contains("text-ink")).toBe(true);
+    }
   });
 
   it("passes aria state and disabled through", () => {
     render(
       <IconButton
-        icon="menu"
-        label="メニュー"
-        size="md"
-        placement="header"
+        icon="calendar"
+        label="日付を指定"
+        placement="round"
         aria-expanded={false}
-        aria-controls="nav"
+        aria-haspopup="dialog"
         disabled
       />,
     );
-    const button = screen.getByRole("button", { name: "メニュー" });
+    const button = screen.getByRole("button", { name: "日付を指定" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
-    expect(button.getAttribute("aria-controls")).toBe("nav");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -165,9 +131,9 @@ describe("IconButton", () => {
   it("cannot be written without a name or with content of its own", () => {
     const refused = [
       // @ts-expect-error — an icon-only control needs its accessible name
-      <IconButton key="a" icon="close" size="sm" placement="row" />,
+      <IconButton key="a" icon="close" placement="bare" />,
       // @ts-expect-error — the glyph is the only content
-      <IconButton key="b" icon="plus" label="追加" size="sm" placement="row">
+      <IconButton key="b" icon="plus" label="追加" placement="bare">
         ＋
       </IconButton>,
     ];
@@ -180,8 +146,7 @@ describe("IconButton", () => {
         <IconButton
           icon="back"
           label="戻る"
-          size="lg"
-          placement="header"
+          placement="round"
           // @ts-expect-error — no className on a primitive
           className="p-md"
         />
@@ -189,15 +154,14 @@ describe("IconButton", () => {
         <IconButton
           icon="plus"
           label="追加"
-          size="sm"
-          placement="row"
+          placement="bare"
           aria-label="別の名前"
         />
       </>,
     );
     const button = screen.getByRole("button", { name: "戻る" });
     expect(button.classList.contains("p-md")).toBe(false);
-    expect(button.classList.contains("p-sm")).toBe(true);
+    expect(button.classList.contains("size-action")).toBe(true);
     expect(screen.getByRole("button", { name: "追加" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "別の名前" })).toBeNull();
   });
@@ -211,8 +175,7 @@ describe("IconButtonLink", () => {
         params={{ documentId: "d1" }}
         icon="history"
         label="履歴を表示"
-        size="md"
-        placement="header"
+        placement="round"
       />,
     );
     const link = screen.getByRole("link", { name: "履歴を表示" });
@@ -229,14 +192,13 @@ describe("IconButtonLink", () => {
         params={{ documentId: "d1" }}
         icon="edit"
         label="編集"
-        size="md"
-        placement="header"
+        placement="round"
         // @ts-expect-error — no className on a primitive
         className="p-md"
       />,
     );
     const link = screen.getByRole("link", { name: "編集" });
     expect(link.classList.contains("p-md")).toBe(false);
-    expect(link.classList.contains("p-sm")).toBe(true);
+    expect(link.classList.contains("size-action")).toBe(true);
   });
 });

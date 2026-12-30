@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/ui/EmptyState";
+import { Card } from "@/components/ui/Card";
 import { LogoutButton } from "../LogoutButton";
 
 /**
@@ -12,8 +12,13 @@ import { LogoutButton } from "../LogoutButton";
  */
 export function SettingsUnavailable() {
   return (
-    <div role="alert">
-      <EmptyState message="読み込めませんでした" action={<LogoutButton />} />
+    <div className="flex flex-col gap-lg">
+      <div role="alert">
+        <Card>
+          <p className="text-label font-medium">読み込めませんでした</p>
+        </Card>
+      </div>
+      <LogoutButton />
     </div>
   );
 }

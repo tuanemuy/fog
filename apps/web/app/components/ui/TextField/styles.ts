@@ -1,15 +1,25 @@
-// The field box both text controls share: the input border, the card surface, the
-// primary border and ring on focus, the error border while invalid. The
-// focus border steps aside for an invalid field so the red stays.
 const FIELD_BOX =
-  "w-full min-w-[0] rounded-md bg-bg-card font-base text-base text-neutral-900 [border:var(--border-input)] transition-colors placeholder:text-neutral-400 focus:not-aria-invalid:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-invalid:border-error read-only:text-neutral-600 disabled:text-neutral-600";
+  "w-full min-w-[0] bg-surface font-base text-field font-medium text-ink placeholder:text-muted";
 
-/** One line: the input box of the form (`--pad-input`). */
-export const TEXT_INPUT_CLASS = `${FIELD_BOX} p-(--pad-input) leading-tight`;
+// The line of a field is inside its edge, where no sheet or neighbour can cut
+// it; a shadow, because an outline is rounded down to a whole pixel, with a
+// transparent outline that forced colors draw.
 
 /**
- * Several lines (`.edit-field` / `.memo-edit` in `topics.html` /
- * `timeline.html`): the reading leading, at least two lines tall, growing
- * with its content where the browser sizes a field by its content.
+ * On a page. The line of a refused field is red and stays so in focus, which a
+ * refused submit gives it: the ring outside is then what tells the focus.
  */
-export const TEXT_AREA_CLASS = `${FIELD_BOX} block min-h-[calc(2lh+2*var(--space-sm))] resize-none px-md py-sm leading-normal field-sizing-content`;
+export const TEXT_INPUT_CLASS = `${FIELD_BOX} rounded-field p-(--pad-input) not-aria-invalid:focus-visible:inset-ring-(length:--border-field) not-aria-invalid:focus-visible:inset-ring-dock not-aria-invalid:focus-visible:outline-hidden aria-invalid:inset-ring-(length:--border-field) aria-invalid:inset-ring-urgent aria-invalid:focus-visible:outline-2 aria-invalid:focus-visible:outline-offset-2 aria-invalid:focus-visible:outline-focus`;
+
+/**
+ * In a sheet, where the field is a card like the options are. A refused one is
+ * told by the error under it alone.
+ */
+export const SHEET_TEXT_INPUT_CLASS = `${FIELD_BOX} rounded-lg p-xl focus-visible:inset-ring-(length:--border-field) focus-visible:inset-ring-dock focus-visible:outline-hidden`;
+
+/**
+ * The line of the focus around a box that holds the control and more: its label,
+ * its toolbar, an icon. The control in it draws no focus of its own.
+ */
+export const FIELD_AROUND_CLASS =
+  "has-[:is(input,textarea):focus-visible]:inset-ring-(length:--border-field) has-[:is(input,textarea):focus-visible]:inset-ring-dock has-[:is(input,textarea):focus-visible]:outline-hidden";

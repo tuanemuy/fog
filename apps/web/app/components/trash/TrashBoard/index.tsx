@@ -6,17 +6,15 @@ import type {
 } from "@repo/core/application/trash/view";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useOptimistic, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { LoadingRow } from "@/components/ui/LoadingRow";
-import { Row, type RowLevel } from "@/components/ui/Row";
-import { RowError } from "@/components/ui/RowError";
-import { RowList } from "@/components/ui/RowList";
+import { LoadMore } from "@/components/ui/LoadMore";
+import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useToast } from "@/components/ui/Toast";
-import { displayError, toDisplayError } from "@/presentation/errorDisplay";
+import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
   emptyTrashFn,
@@ -28,9 +26,9 @@ import {
 } from "../actions";
 import {
   type RestoreDestination,
-  RestoreDestinationDialog,
-  type RestoreDestinationError,
-} from "../RestoreDestinationDialog";
+  RestoreDestinationSheet,
+} from "../RestoreDestinationSheet";
+import { RetentionRail } from "../RetentionRail";
 import {
   isEmptyTrashResult,
   isHardDeleteResult,
@@ -38,125 +36,70 @@ import {
   isRestoreMemoResult,
   isRestoreTopicResult,
   isTrashList,
-  TRASH_PAGE_LIMIT,
 } from "../schema";
-import {
-  KindPill,
-  RemainingDays,
-  RowStatus,
-  TrashHeader,
-  TrashRowActions,
-  TrashTags,
-} from "../TrashParts";
+import { TrashRow, titleOf } from "../TrashRow";
 
-const DAY_MS = 86_400_000;
+type DocumentItem = Extract<TrashItemView, { kind: "document" }>;
 
-/** Days left until the stored deadline, rounded up; a passed one is imminent (decision △-3). */
-export function remainingLabel(expiresAt: Date, now: Date): string {
-  const days = Math.ceil((expiresAt.getTime() - now.getTime()) / DAY_MS);
-  return days <= 0 ? "まもなく削除" : `残り${days}日`;
-}
+type Failure = Readonly<{ message: ReactNode; retry: () => void }>;
 
-const KIND_LABELS = {
-  memo: "メモ",
-  document: "ドキュメント",
-  topic: "トピック",
-} as const;
+/** What stands above the list: a failure no row is there to carry. */
+type Notice = Failure &
+  Readonly<{
+    /** How many an emptying left behind. */
+    left?: number;
+  }>;
 
-function titleOf(item: TrashItemView): string {
-  switch (item.kind) {
-    case "memo":
-      return item.excerpt;
-    case "document":
-      return item.title;
-    case "topic":
-      return item.name;
-  }
-}
-
-type Group = Readonly<{
-  item: TrashItemView;
-  children: readonly TrashItemView[];
-}>;
-
-/**
- * Groups the flat page: a document trashed with a topic that is on the same
- * page sits under it, and the indent is the set relation. One whose topic is
- * not loaded stays a row of its own (decision △-2).
- */
-export function groupRows(items: readonly TrashItemView[]): Group[] {
-  const topics = new Set(
-    items.filter((i) => i.kind === "topic").map((i) => i.id),
-  );
-  const rows: Group[] = [];
-  const childrenOf = new Map<string, TrashItemView[]>();
-  for (const item of items) {
-    if (
-      item.kind === "document" &&
-      item.deletedWithTopic &&
-      topics.has(item.topicId)
-    ) {
-      const list = childrenOf.get(item.topicId) ?? [];
-      list.push(item);
-      childrenOf.set(item.topicId, list);
-    }
-  }
-  for (const item of items) {
-    if (
-      item.kind === "document" &&
-      item.deletedWithTopic &&
-      topics.has(item.topicId)
-    )
-      continue;
-    rows.push({
-      item,
-      children: item.kind === "topic" ? (childrenOf.get(item.id) ?? []) : [],
-    });
-  }
-  return rows;
-}
-
-type RowFailure = Readonly<{
-  key: string;
-  message: string;
-  retry: () => void;
-  retryLabel: string;
-}>;
-
-/** What a row action left behind: the rows it took away, and the toast to raise. */
-type Outcome = Readonly<{ gone: readonly string[]; toast: string | null }>;
-
-const NOTHING_DONE: Outcome = { gone: [], toast: null };
-
-// Failures that belong to the list rather than to one row: 空にする, and a
-// row that vanished under this tab (its row is already gone).
-const LIST_FAILURE = "list";
-type Pending =
-  | Readonly<{
-      kind: "confirmSet";
-      item: TrashItemView;
-      topicName: string;
-      /** The set's size, when the topic is on the loaded page. */
-      documentCount: number | null;
-    }>
-  | Readonly<{
-      kind: "destination";
-      item: TrashItemView;
-      error: RestoreDestinationError | null;
-    }>
-  | Readonly<{ kind: "hardDelete"; item: TrashItemView; children: number }>
+type OpenDialog =
+  | Readonly<{ kind: "restoreSet"; item: DocumentItem; topicName: string }>
+  | Readonly<{ kind: "destination"; item: DocumentItem }>
+  | Readonly<{ kind: "hardDelete"; item: TrashItemView }>
   | Readonly<{ kind: "empty" }>;
 
-const keyOf = (item: TrashItemView) => `${item.kind}:${item.id}`;
+type RowAction = "復元" | "削除";
 
-const HARD_DELETE_TEXT = "履歴ごと消え、元に戻せません。";
+const WHAT_FAILED = {
+  復元: "復元できませんでした。",
+  削除: "完全に削除できませんでした。",
+} as const satisfies Record<RowAction, string>;
+
+const RESTORED = "元の位置に復元しました";
+const FOREVER = "履歴も含めて完全に削除します。元に戻せません。";
+
+const keyOf = (item: Readonly<{ kind: string; id: string }>) =>
+  `${item.kind}:${item.id}`;
+
+/** The topic whose set the item is of: deleted together, brought back together. */
+function setOf(item: TrashItemView): string | null {
+  switch (item.kind) {
+    case "memo":
+      return null;
+    case "topic":
+      return item.id;
+    case "document":
+      return item.deletedWithTopic ? item.topicId : null;
+  }
+}
+
+/** What 「完全に削除」 will erase, by name and count. */
+function hardDeleteDescription(item: TrashItemView): string {
+  if (item.kind === "memo") return `このメモを${FOREVER}`;
+  const count = item.kind === "topic" ? item.setDocumentIds.length : 0;
+  return count === 0
+    ? `「${titleOf(item)}」を、${FOREVER}`
+    : `「${titleOf(item)}」と、その中のドキュメント${count}件を、${FOREVER}`;
+}
+
+/** The item left the trash without this screen: erased, expired or restored. */
+function isVanished(error: unknown): boolean {
+  return toDisplayError(error).kind === "notFound";
+}
 
 /**
- * P-12, the owner of the list: restore, hard delete and empty all change
- * membership, so the rows are removed here optimistically and put back on a
- * failure with the message and a retry under the row. A row being acted on
- * is busy, says what is in flight in place of its days left, and has its
- * buttons disabled (P-12 状態「操作中」). A success is a toast.
+ * P-12, the owner of the list. A row being acted on keeps its place without
+ * its actions and says what is in flight where its days left stood; it leaves
+ * when that is done, or shows the failure and a retry under itself. What no
+ * row can carry stands above the list, and a success is a toast.
  */
 export function TrashBoard({ initial }: { initial: TrashListView }) {
   const router = useRouter();
@@ -181,527 +124,448 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
     setPage(initial.page);
     setTotalCount(initial.totalCount);
   }
-  const base = [...initial.items, ...extra].filter(
-    (i) => !removed.has(keyOf(i)),
+  // Row key → what is in flight on it, and what failed on it.
+  const [busy, setBusy] = useState<ReadonlyMap<string, RowAction>>(new Map());
+  const [failures, setFailures] = useState<ReadonlyMap<string, Failure>>(
+    new Map(),
   );
-  // Row key → what is in flight on it (「復元中…」).
-  const [busy, markBusy] = useOptimistic<
-    ReadonlyMap<string, string>,
-    readonly [string, string]
-  >(new Map(), (current, [key, label]) => new Map([...current, [key, label]]));
-  const [, startAction] = useTransition();
-  const [pendingDialog, setPendingDialog] = useState<Pending | null>(null);
-  const [dialogBusy, setDialogBusy] = useState(false);
-  const [failure, setFailure] = useState<RowFailure | null>(null);
-  const [loadingMore, startMore] = useTransition();
-  const [moreError, setMoreError] = useState<string | null>(null);
-  const now = new Date();
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [emptying, setEmptying] = useState(false);
+  const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
+  const section = useRef<HTMLElement>(null);
+  const list = useRef<HTMLUListElement>(null);
 
-  const dropRows = (keys: readonly string[]) =>
-    setRemoved((current) => new Set([...current, ...keys]));
+  const items = [
+    ...new Map(
+      [...initial.items, ...extra].map((item) => [keyOf(item), item] as const),
+    ).values(),
+  ].filter((item) => !removed.has(keyOf(item)));
 
-  const settle = async () => {
-    await router.invalidate();
+  // The control that was pressed goes away with its row; the focus it leaves
+  // behind goes to the list rather than to the top of the page.
+  const acted = useRef(false);
+  useEffect(() => {
+    if (dialog !== null) acted.current = true;
+    else if (
+      (acted.current || removed.size > 0) &&
+      document.activeElement === document.body
+    ) {
+      section.current?.focus({ preventScroll: true });
+    }
+  }, [dialog, removed]);
+
+  const settle = () => router.invalidate();
+
+  /** For the retries above the list, which leave with what they stood in. */
+  const focusList = () => section.current?.focus({ preventScroll: true });
+
+  const drop = (keys: readonly string[]) => {
+    const gone = new Set(keys);
+    setRemoved((current) => new Set([...current, ...gone]));
+    setTotalCount((n) => Math.max(0, n - gone.size));
+    // The counts it told are no longer the list's.
+    setNotice(null);
   };
 
-  const reload = () => {
-    setFailure(null);
-    startAction(settle);
+  // The answer is the same for a restored item and an erased one.
+  const vanished = (item: TrashItemView) => {
+    drop([keyOf(item)]);
+    setNotice({
+      message: "項目は別の画面で復元されたか、完全に削除されました。",
+      retry: () => {
+        focusList();
+        setNotice(null);
+        void settle();
+      },
+    });
+    void settle();
   };
 
-  /** Runs one row action optimistically; on a rejection the row returns with its message. */
-  const act = (
+  const without = <T,>(map: ReadonlyMap<string, T>, key: string) =>
+    new Map([...map].filter(([other]) => other !== key));
+
+  /** Runs one row action; `run` answers with the rows it took out of the trash. */
+  const act = async (
     item: TrashItemView,
-    label: "復元" | "削除",
-    run: () => Promise<Outcome>,
+    action: RowAction,
+    success: string,
+    run: () => Promise<readonly string[]>,
   ) => {
     const key = keyOf(item);
-    setFailure(null);
-    startAction(async () => {
-      markBusy([key, `${label}中…`]);
-      try {
-        const outcome = await run();
-        dropRows(outcome.gone);
-        setTotalCount((n) => Math.max(0, n - outcome.gone.length));
-        if (outcome.toast !== null) toast(outcome.toast);
-        await settle();
-      } catch (error) {
-        const serialized = toDisplayError(error);
-        if (serialized.kind === "notFound") {
-          // The row left the trash elsewhere — hard-deleted in another tab
-          // or by the purge job, or restored there — so this tab cannot tell
-          // which. Say it failed, name both outcomes, and resync the list.
-          dropRows([key]);
-          setFailure({
-            key: LIST_FAILURE,
-            message: `「${titleOf(item)}」はゴミ箱に見つかりません。完全に削除されたか、別の画面で復元されています`,
-            retry: reload,
-            retryLabel: "一覧を読み直す",
-          });
-          await settle();
-          return;
-        }
-        setFailure({
-          key,
-          message: `${label}できませんでした: ${displayError(error)}`,
-          retry: () => act(item, label, run),
-          retryLabel: "リトライ",
-        });
+    setFailures((current) => without(current, key));
+    setBusy((current) => new Map([...current, [key, action]]));
+    try {
+      const gone = await run();
+      if (gone.length === 0) return;
+      drop(gone);
+      toast(success);
+      void settle();
+    } catch (error) {
+      if (isVanished(error)) {
+        vanished(item);
+        return;
       }
-    });
-  };
-
-  const setKeys = (item: TrashItemView, restoredTopicId: string | null) => {
-    const keys = [keyOf(item)];
-    if (item.kind === "topic") {
-      for (const id of item.setDocumentIds) keys.push(`document:${id}`);
-    }
-    if (restoredTopicId !== null) {
-      keys.push(`topic:${restoredTopicId}`);
-      for (const other of base) {
-        if (
-          other.kind === "document" &&
-          other.deletedWithTopic &&
-          other.topicId === restoredTopicId
-        ) {
-          keys.push(keyOf(other));
-        }
-      }
-    }
-    return [...new Set(keys)];
-  };
-
-  const setSizeOf = (topicId: string): number | null => {
-    const topic = base.find((i) => i.kind === "topic" && i.id === topicId);
-    return topic?.kind === "topic" ? topic.setDocumentIds.length : null;
-  };
-
-  const restore = (item: TrashItemView) => {
-    if (item.kind === "memo") {
-      act(item, "復元", async () => {
-        readServerFnResult(
-          await restoreMemo({ data: { memoId: item.id } }),
-          isRestoreMemoResult,
-          "restoreMemoFn",
-        );
-        return { gone: [keyOf(item)], toast: "メモを復元しました" };
-      });
-      return;
-    }
-    if (item.kind === "topic") {
-      act(item, "復元", async () => {
-        readServerFnResult(
-          await restoreTopic({ data: { topicId: item.id } }),
-          isRestoreTopicResult,
-          "restoreTopicFn",
-        );
-        return { gone: setKeys(item, null), toast: "トピックを復元しました" };
-      });
-      return;
-    }
-    restoreDocumentWith(item, {});
-  };
-
-  const restoreDocumentWith = (
-    item: Extract<TrashItemView, { kind: "document" }>,
-    options: { confirmSetRestore?: boolean; destination?: RestoreDestination },
-  ) => {
-    act(item, "復元", async () => {
-      const result = readServerFnResult(
-        await restoreDocument({
-          data: {
-            documentId: item.id,
-            ...(options.confirmSetRestore === undefined
-              ? {}
-              : { confirmSetRestore: options.confirmSetRestore }),
-            ...(options.destination === undefined
-              ? {}
-              : { destination: options.destination }),
-          },
-        }),
-        isRestoreDocumentResult,
-        "restoreDocumentFn",
+      setFailures(
+        (current) =>
+          new Map([
+            ...current,
+            [
+              key,
+              {
+                message: displayFailure(error, WHAT_FAILED[action]),
+                retry: () => void act(item, action, success, run),
+              },
+            ],
+          ]),
       );
-      setDialogBusy(false);
-      switch (result.result) {
-        case "restored":
-          setPendingDialog(null);
-          return {
-            gone: setKeys(item, result.restoredTopicId),
-            toast:
-              options.confirmSetRestore === true
-                ? "トピックごと復元しました"
-                : "ドキュメントを復元しました",
-          };
-        case "setRestoreConfirmationRequired":
-          setPendingDialog({
-            kind: "confirmSet",
-            item,
-            topicName: result.topicName,
-            documentCount: setSizeOf(result.topicId),
-          });
-          return NOTHING_DONE;
-        case "destinationSelectionRequired":
-          setPendingDialog({ kind: "destination", item, error: null });
-          return NOTHING_DONE;
-      }
-    });
+    } finally {
+      setBusy((current) => without(current, key));
+    }
   };
 
-  const chooseDestination = (destination: RestoreDestination) => {
-    if (
-      pendingDialog?.kind !== "destination" ||
-      pendingDialog.item.kind !== "document"
-    )
-      return;
-    const item = pendingDialog.item;
-    setDialogBusy(true);
-    setFailure(null);
-    startAction(async () => {
-      try {
-        const result = readServerFnResult(
-          await restoreDocument({ data: { documentId: item.id, destination } }),
-          isRestoreDocumentResult,
-          "restoreDocumentFn",
-        );
-        setDialogBusy(false);
-        if (result.result === "restored") {
-          setPendingDialog(null);
-          dropRows(setKeys(item, result.restoredTopicId));
-          setTotalCount((n) => Math.max(0, n - 1));
-          toast("ドキュメントを復元しました");
-          await settle();
-        } else if (result.result === "setRestoreConfirmationRequired") {
-          setPendingDialog({
-            kind: "confirmSet",
-            item,
-            topicName: result.topicName,
-            documentCount: setSizeOf(result.topicId),
-          });
-        } else {
-          setPendingDialog({ kind: "destination", item, error: null });
-        }
-      } catch (error) {
-        setDialogBusy(false);
-        const serialized = toDisplayError(error);
-        setPendingDialog({
-          kind: "destination",
-          item,
-          error:
-            serialized.kind === "notFound"
-              ? {
-                  message: "そのトピックは選べません。候補を読み直してください",
-                  stale: true,
-                }
-              : { message: displayError(error), stale: false },
-        });
+  /** The item's own key, with those of the set that leaves the trash with it. */
+  const withSet = (item: TrashItemView, topicId: string | null) => {
+    const keys = [keyOf(item)];
+    if (topicId === null) return keys;
+    keys.push(keyOf({ kind: "topic", id: topicId }));
+    for (const other of items) {
+      if (setOf(other) !== topicId) continue;
+      keys.push(keyOf(other));
+      if (other.kind !== "topic") continue;
+      for (const id of other.setDocumentIds) {
+        keys.push(keyOf({ kind: "document", id }));
       }
-    });
+    }
+    return keys;
   };
 
-  const confirmHardDelete = () => {
-    if (pendingDialog?.kind !== "hardDelete") return;
-    const item = pendingDialog.item;
-    setPendingDialog(null);
-    act(item, "削除", async () => {
+  /**
+   * Asks for the document back. The server judges its topic's state at that
+   * moment, whatever this screen was told before, so each answer may lead to
+   * another question; then nothing has left the trash yet.
+   */
+  const requestDocument = async (
+    item: DocumentItem,
+    options: Readonly<{
+      confirmSetRestore?: true;
+      destination?: RestoreDestination;
+    }>,
+  ): Promise<readonly string[]> => {
+    const answer = readServerFnResult(
+      await restoreDocument({ data: { documentId: item.id, ...options } }),
+      isRestoreDocumentResult,
+      "restoreDocumentFn",
+    );
+    switch (answer.result) {
+      case "restored":
+        return options.destination === undefined
+          ? withSet(item, answer.restoredTopicId)
+          : [keyOf(item)];
+      case "setRestoreConfirmationRequired":
+        setDialog({ kind: "restoreSet", item, topicName: answer.topicName });
+        return [];
+      case "destinationSelectionRequired":
+        setDialog({ kind: "destination", item });
+        return [];
+    }
+  };
+
+  const restore = (item: TrashItemView) =>
+    act(item, "復元", RESTORED, async () => {
+      switch (item.kind) {
+        case "memo":
+          readServerFnResult(
+            await restoreMemo({ data: { memoId: item.id } }),
+            isRestoreMemoResult,
+            "restoreMemoFn",
+          );
+          return withSet(item, null);
+        case "topic":
+          readServerFnResult(
+            await restoreTopic({ data: { topicId: item.id } }),
+            isRestoreTopicResult,
+            "restoreTopicFn",
+          );
+          return withSet(item, item.id);
+        case "document":
+          return requestDocument(item, {});
+      }
+    });
+
+  const restoreTo = async (
+    item: DocumentItem,
+    destination: RestoreDestination,
+  ) => {
+    try {
+      const gone = await requestDocument(item, { destination });
+      if (gone.length === 0) return;
+      setDialog(null);
+      drop(gone);
+      toast("復元しました");
+      void settle();
+    } catch (error) {
+      // The topic that was chosen may be gone as well: that one is the sheet's.
+      if (
+        !isVanished(error) ||
+        toDisplayError(error).code === "TOPIC_NOT_FOUND"
+      )
+        throw error;
+      setDialog(null);
+      vanished(item);
+    }
+  };
+
+  const erase = (item: TrashItemView) =>
+    act(item, "削除", "完全に削除しました", async () => {
       readServerFnResult(
         await hardDelete({ data: { kind: item.kind, id: item.id } }),
         isHardDeleteResult,
         "hardDeleteTrashItemFn",
       );
-      return { gone: setKeys(item, null), toast: "完全に削除しました" };
+      return withSet(item, item.kind === "topic" ? item.id : null);
     });
-  };
 
-  // The confirmation stays up while the trash empties — it is the one place
-  // the wait is shown, and closing it first would leave the screen unchanged
-  // with nothing running on it.
-  const confirmEmpty = () => {
-    setFailure(null);
-    setDialogBusy(true);
-    startAction(async () => {
-      try {
-        const result = readServerFnResult(
-          await empty({}),
-          isEmptyTrashResult,
-          "emptyTrashFn",
-        );
-        setDialogBusy(false);
-        setPendingDialog(null);
-        // Mixed outcomes split: what was erased is a
-        // toast, what was not stays on the list with its retry.
-        if (result.failedCount > 0) {
-          if (result.deletedCount > 0) {
-            toast(`${result.deletedCount}件を完全に削除しました`);
-          }
-          setFailure({
-            key: LIST_FAILURE,
-            message: `${result.failedCount}件は削除できませんでした`,
-            retry: confirmEmpty,
-            retryLabel: "再試行",
-          });
-        } else {
-          toast("ゴミ箱を空にしました");
-        }
-        setTotalCount((n) => Math.max(0, n - result.deletedCount));
-        await settle();
-      } catch (error) {
-        setDialogBusy(false);
-        setPendingDialog(null);
-        setFailure({
-          key: LIST_FAILURE,
-          message: `空にできませんでした: ${displayError(error)}`,
-          retry: confirmEmpty,
-          retryLabel: "再試行",
+  const emptyAll = async () => {
+    focusList();
+    setNotice(null);
+    setFailures(new Map());
+    setEmptying(true);
+    try {
+      const { deletedCount, failedCount } = readServerFnResult(
+        await empty({}),
+        isEmptyTrashResult,
+        "emptyTrashFn",
+      );
+      setTotalCount(failedCount);
+      if (failedCount === 0) {
+        setRemoved(new Set(items.map(keyOf)));
+        toast("ゴミ箱を空にしました");
+      } else {
+        if (deletedCount > 0) toast(`${deletedCount}件を完全に削除しました`);
+        setNotice({
+          // Each sentence keeps to a line of its own where both do not fit.
+          message: (
+            <>
+              <span className="inline-block">
+                {`${deletedCount + failedCount}件中${deletedCount}件を削除しました。`}
+              </span>
+              <span className="inline-block">
+                {`残り${failedCount}件は削除できませんでした。`}
+              </span>
+            </>
+          ),
+          retry: () => void emptyAll(),
+          left: failedCount,
         });
       }
-    });
+      // Which ones are left only the list can tell.
+      await settle();
+    } catch (error) {
+      setNotice({
+        message: displayFailure(error, "ゴミ箱を空にできませんでした。"),
+        retry: () => void emptyAll(),
+      });
+    } finally {
+      setEmptying(false);
+    }
   };
 
-  const loadMore = () => {
-    setMoreError(null);
-    startMore(async () => {
-      try {
-        const next = readServerFnResult(
-          await listMore({ data: { page: page + 1, limit: TRASH_PAGE_LIMIT } }),
-          isTrashList,
-          "listTrashFn",
-        );
-        setExtra((current) => [...current, ...next.items]);
-        setPage(next.page);
-        setTotalCount(next.totalCount);
-      } catch (error) {
-        setMoreError(`続きを読み込めませんでした: ${displayError(error)}`);
-      }
-    });
+  const loadMore = async () => {
+    setMore("loading");
+    try {
+      const next = readServerFnResult(
+        await listMore({ data: { page: page + 1, limit: initial.limit } }),
+        isTrashList,
+        "listTrashFn",
+      );
+      setExtra((current) => [...current, ...next.items]);
+      setPage(next.page);
+      setTotalCount(next.totalCount);
+      setMore("idle");
+    } catch {
+      setMore("failed");
+    }
   };
 
-  const rows = groupRows(base);
-  const loaded = initial.items.length + extra.length;
-  const listFailure =
-    failure !== null && failure.key === LIST_FAILURE ? failure : null;
-  const rowFailure = (item: TrashItemView) =>
-    failure !== null && failure.key === keyOf(item) ? failure : null;
-  const askHardDelete = (item: TrashItemView) =>
-    setPendingDialog({
-      kind: "hardDelete",
-      item,
-      children: item.kind === "topic" ? item.setDocumentIds.length : 0,
-    });
+  const now = new Date();
+  const busySets = new Set(
+    items.filter((item) => busy.has(keyOf(item))).map(setOf),
+  );
+  const isEmpty = items.length === 0 && totalCount === 0;
+  const acting = emptying || busy.size > 0;
 
   return (
-    <div>
-      <TrashHeader
-        action={
-          <Button
-            variant="danger-text"
-            disabled={totalCount === 0 || dialogBusy}
-            onClick={() => setPendingDialog({ kind: "empty" })}
+    <section
+      ref={section}
+      aria-label="削除した項目"
+      tabIndex={-1}
+      className="flex flex-col gap-lg font-base outline-none"
+    >
+      <RetentionRail days={initial.retentionDays} />
+      {notice === null ? null : (
+        <InlineAlert retry={{ label: "再試行", onRetry: notice.retry }}>
+          {notice.message}
+        </InlineAlert>
+      )}
+      {isEmpty ? (
+        <>
+          <EmptyState
+            title="ゴミ箱は空です"
+            description={`削除した項目はここに${initial.retentionDays}日間残ります。`}
+          />
+          <div className="flex flex-col">
+            <Button variant="primary" disabled>
+              空にする
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <SectionHeading
+            action={
+              <Button
+                variant="text-sm"
+                disabled={acting}
+                onClick={() => setDialog({ kind: "empty" })}
+              >
+                {emptying ? "削除中…" : "空にする"}
+              </Button>
+            }
           >
-            {totalCount === 0 ? "空にする" : `空にする（${totalCount}）`}
-          </Button>
-        }
-      />
-      <div>
-        {listFailure === null ? null : (
-          <InlineAlert
-            tone="error"
-            retry={{
-              label: listFailure.retryLabel,
-              onRetry: listFailure.retry,
-            }}
-          >
-            {listFailure.message}
-          </InlineAlert>
-        )}
-        {base.length === 0 ? (
-          <EmptyState message="ゴミ箱は空です" />
-        ) : (
-          <RowList aria-label="ゴミ箱の項目">
-            {rows.map(({ item, children }) => {
-              const groupBusy = busy.get(keyOf(item)) ?? null;
+            {notice?.left === undefined
+              ? "削除した項目"
+              : `残り ${notice.left}件`}
+          </SectionHeading>
+          <ul ref={list} className="flex flex-col gap-lg">
+            {items.map((item) => {
+              const key = keyOf(item);
+              const failure = failures.get(key);
+              const set = setOf(item);
               return (
-                <li key={keyOf(item)}>
-                  <TrashRow
-                    item={item}
-                    level="item"
-                    now={now}
-                    busyLabel={groupBusy}
-                    disabled={groupBusy !== null}
-                    failure={rowFailure(item)}
-                    onRestore={() => restore(item)}
-                    onDelete={() => askHardDelete(item)}
-                  />
-                  {children.length > 0 && (
-                    <ul aria-label="セットで削除されたドキュメント">
-                      {children.map((child) => {
-                        const childBusy = busy.get(keyOf(child)) ?? null;
-                        return (
-                          <li key={keyOf(child)}>
-                            <TrashRow
-                              item={child}
-                              level="nested"
-                              now={now}
-                              busyLabel={childBusy}
-                              disabled={
-                                childBusy !== null || groupBusy !== null
-                              }
-                              failure={rowFailure(child)}
-                              onRestore={() => restore(child)}
-                              onDelete={() => askHardDelete(child)}
-                            />
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </li>
+                <TrashRow
+                  key={key}
+                  item={item}
+                  now={now}
+                  busy={busy.get(key) ?? null}
+                  emptying={emptying}
+                  disabled={set !== null && busySets.has(set)}
+                  failure={
+                    failure === undefined ? null : (
+                      <InlineAlert
+                        retry={{ label: "再試行", onRetry: failure.retry }}
+                      >
+                        {failure.message}
+                      </InlineAlert>
+                    )
+                  }
+                  onRestore={() => void restore(item)}
+                  onDelete={() => setDialog({ kind: "hardDelete", item })}
+                />
               );
             })}
-          </RowList>
-        )}
-        {totalCount > loaded &&
-          (moreError !== null ? (
-            <div className="pt-lg">
-              <InlineAlert
-                tone="error"
-                retry={{ label: "再試行", onRetry: loadMore }}
-              >
-                {moreError}
-              </InlineAlert>
-            </div>
-          ) : loadingMore ? (
-            <LoadingRow label="読み込み中" />
-          ) : (
-            <div className="flex justify-center pt-lg">
-              <Button variant="outline" onClick={loadMore}>
-                もっと読む
-              </Button>
-            </div>
-          ))}
-      </div>
-
-      <ConfirmDialog
-        open={pendingDialog?.kind === "hardDelete"}
-        title="完全に削除しますか？"
-        description={
-          pendingDialog?.kind === "hardDelete" && pendingDialog.children > 0
-            ? `${HARD_DELETE_TEXT}このトピックのドキュメント（${pendingDialog.children}件）も一緒に削除されます。`
-            : HARD_DELETE_TEXT
-        }
-        confirmLabel="完全に削除"
-        danger
-        onConfirm={confirmHardDelete}
-        onCancel={() => setPendingDialog(null)}
-      />
-      <ConfirmDialog
-        open={pendingDialog?.kind === "empty"}
-        title="ゴミ箱を空にしますか？"
-        description={`全件（${totalCount}件）が完全に削除され、元に戻せません。`}
-        confirmLabel="空にする"
-        pendingLabel="空にしています…"
-        danger
-        pending={dialogBusy}
-        onConfirm={confirmEmpty}
-        onCancel={() => setPendingDialog(null)}
-      />
-      <ConfirmDialog
-        open={pendingDialog?.kind === "confirmSet"}
-        title="トピックごと復元しますか？"
-        description={
-          pendingDialog?.kind === "confirmSet"
-            ? `トピック「${pendingDialog.topicName}」もゴミ箱にあります。${
-                pendingDialog.documentCount === null
-                  ? "トピックとそのドキュメントも一緒に復元されます。"
-                  : `トピックとそのドキュメント（${pendingDialog.documentCount}件）も一緒に復元されます。`
-              }`
-            : ""
-        }
-        confirmLabel="トピックごと復元"
-        onConfirm={() => {
-          if (
-            pendingDialog?.kind !== "confirmSet" ||
-            pendingDialog.item.kind !== "document"
-          )
-            return;
-          const item = pendingDialog.item;
-          setPendingDialog(null);
-          restoreDocumentWith(item, { confirmSetRestore: true });
-        }}
-        onCancel={() => setPendingDialog(null)}
-      />
-      {pendingDialog?.kind === "destination" && (
-        <RestoreDestinationDialog
-          pending={dialogBusy}
-          error={pendingDialog.error}
-          onChoose={chooseDestination}
-          onCancel={() => {
-            if (!dialogBusy) setPendingDialog(null);
-          }}
-        />
+          </ul>
+          <LoadMore
+            list={list}
+            status={
+              more === "idle" && page * initial.limit >= totalCount
+                ? "done"
+                : more
+            }
+            disabled={emptying}
+            onLoad={() => void loadMore()}
+          />
+        </>
       )}
-    </div>
+      <TrashDialogs
+        dialog={dialog}
+        totalCount={totalCount}
+        onClose={() => setDialog(null)}
+        onRestoreSet={(item) => {
+          setDialog(null);
+          void act(item, "復元", RESTORED, () =>
+            requestDocument(item, { confirmSetRestore: true }),
+          );
+        }}
+        onRestoreTo={restoreTo}
+        onHardDelete={(item) => {
+          setDialog(null);
+          void erase(item);
+        }}
+        onEmpty={() => {
+          setDialog(null);
+          void emptyAll();
+        }}
+      />
+    </section>
   );
 }
 
-function TrashRow({
-  item,
-  level,
-  now,
-  busyLabel,
-  disabled,
-  failure,
-  onRestore,
-  onDelete,
+function TrashDialogs({
+  dialog,
+  totalCount,
+  onClose,
+  onRestoreSet,
+  onRestoreTo,
+  onHardDelete,
+  onEmpty,
 }: Readonly<{
-  item: TrashItemView;
-  level: RowLevel;
-  now: Date;
-  /** What is in flight on this row itself; `null` when nothing is. */
-  busyLabel: string | null;
-  /** Also true while the topic a nested row belongs to is being acted on. */
-  disabled: boolean;
-  failure: RowFailure | null;
-  onRestore: () => void;
-  onDelete: () => void;
+  dialog: OpenDialog | null;
+  totalCount: number;
+  onClose: () => void;
+  onRestoreSet: (item: DocumentItem) => void;
+  onRestoreTo: (
+    item: DocumentItem,
+    destination: RestoreDestination,
+  ) => Promise<void>;
+  onHardDelete: (item: TrashItemView) => void;
+  onEmpty: () => void;
 }>) {
-  const title = titleOf(item);
-  return (
-    <Row
-      level={level}
-      busy={busyLabel !== null}
-      actions={
-        <TrashRowActions
-          title={title}
-          disabled={disabled}
-          onRestore={onRestore}
-          onDelete={onDelete}
+  switch (dialog?.kind) {
+    case undefined:
+      return null;
+    case "restoreSet":
+      return (
+        <ConfirmDialog
+          open
+          title="トピックも一緒に復元しますか？"
+          description={`「${dialog.item.title}」を復元するには、元のトピック「${dialog.topicName}」も復元する必要があります。`}
+          confirmLabel="一緒に復元"
+          pendingLabel="復元中…"
+          onConfirm={() => onRestoreSet(dialog.item)}
+          onCancel={onClose}
         />
-      }
-      error={
-        failure === null ? null : (
-          <RowError
-            message={failure.message}
-            retry={{ label: failure.retryLabel, onRetry: failure.retry }}
-          />
-        )
-      }
-    >
-      <p className="wrap-anywhere">{title}</p>
-      {level === "item" ? (
-        <TrashTags>
-          <KindPill>{KIND_LABELS[item.kind]}</KindPill>
-          {busyLabel === null ? (
-            <RemainingDays>{remainingLabel(item.expiresAt, now)}</RemainingDays>
-          ) : (
-            <RowStatus label={busyLabel} />
-          )}
-        </TrashTags>
-      ) : busyLabel === null ? null : (
-        <p className="mt-xs">
-          <RowStatus label={busyLabel} />
-        </p>
-      )}
-    </Row>
-  );
+      );
+    case "destination":
+      return (
+        <RestoreDestinationSheet
+          onRestore={(destination) => onRestoreTo(dialog.item, destination)}
+          onClose={onClose}
+        />
+      );
+    case "hardDelete":
+      return (
+        <ConfirmDialog
+          open
+          title="完全に削除しますか？"
+          description={hardDeleteDescription(dialog.item)}
+          confirmLabel="完全に削除"
+          pendingLabel="削除中…"
+          onConfirm={() => onHardDelete(dialog.item)}
+          onCancel={onClose}
+        />
+      );
+    case "empty":
+      return (
+        <ConfirmDialog
+          open
+          title={`ゴミ箱の${totalCount}件を完全に削除しますか？`}
+          description="履歴も削除され、元に戻せません。"
+          confirmLabel="完全に削除"
+          pendingLabel="削除中…"
+          onConfirm={onEmpty}
+          onCancel={onClose}
+        />
+      );
+  }
 }

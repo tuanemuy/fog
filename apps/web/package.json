@@ -35,6 +35,8 @@
     "secrets:push": "tsx scripts/stage-secrets.ts push"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource-variable/noto-sans-jp": "^6.0.0",
     "@repo/core": "workspace:*",
     "@tanstack/react-router": "^1.169.2",
     "@tanstack/react-start": "^1.167.65",

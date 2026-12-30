@@ -87,12 +87,23 @@ describe("search — hits and their shape", () => {
     expect(byId.get(doc.id)).toEqual({
       type: "document",
       id: doc.id,
+      title: "資料",
       snippet: "資料 fogsearch 検索Aの資料本文",
+      bodySnippet: "fogsearch 検索Aの資料本文",
       timestamp: doc.updatedAt,
       topicId: t.id,
       topicName: "検索テストA",
       sourceMemoIds: [cited.id],
     });
+  });
+
+  it("(a2) answers an empty body excerpt for a document found by its title alone", async () => {
+    const { container, userId, find } = await setUp();
+    const t = await topic(container, userId, "A");
+    await document(container, userId, t.id, { title: "fogtitle", body: "" });
+    expect((await find("fogtitle")).items).toMatchObject([
+      { type: "document", title: "fogtitle", bodySnippet: "" },
+    ]);
   });
 
   it("(b) names every topic the documents belong to, and keeps a long body to an excerpt", async () => {

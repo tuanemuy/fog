@@ -1,22 +1,19 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
-import { buttonClassName } from "@/components/ui/Button/styles";
 import { NotFound } from "@/components/ui/NotFound";
 import { PageHeadingOwnerProvider } from "@/components/ui/PageHeading";
 import { RouteError } from "@/components/ui/RouteError";
 import { RoutePendingFallback } from "@/components/ui/RoutePendingFallback";
 
 describe("RouteError", () => {
-  it("is one alert: the sentence and 再試行 as the empty state's one filled control", async () => {
+  it("is one alert: the sentence, what to check and 再試行", async () => {
     await renderWithRouter(<RouteError />);
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("読み込めませんでした再試行");
-    const sentence = within(alert).getByText("読み込めませんでした");
-    expect(sentence.tagName).toBe("P");
-    const retry = within(alert).getByRole("button", { name: "再試行" });
-    expect(retry.className).toBe(buttonClassName("fill"));
-    expect(sentence.nextElementSibling?.contains(retry)).toBe(true);
+    expect(alert.textContent).toBe(
+      "読み込めませんでした通信環境を確認してください。再試行",
+    );
+    expect(within(alert).getByRole("button", { name: "再試行" })).toBeTruthy();
     expect(screen.queryByRole("heading")).toBeNull();
   });
 
@@ -35,6 +32,7 @@ describe("RouteError", () => {
 
     expect(invalidate).toHaveBeenCalledTimes(1);
     expect(retry.hasAttribute("disabled")).toBe(true);
+    expect(retry.getAttribute("aria-busy")).toBe("true");
     fireEvent.click(retry);
     expect(invalidate).toHaveBeenCalledTimes(1);
     await act(async () => settle());
@@ -62,8 +60,6 @@ describe("NotFound", () => {
     expect(sentence.tagName).toBe("P");
     const back = screen.getByRole("link", { name: "タイムラインへ" });
     expect(back.getAttribute("href")).toBe("/");
-    expect(back.className).toBe(buttonClassName("fill"));
-    expect(sentence.nextElementSibling?.contains(back)).toBe(true);
     expect(container.textContent).toBe("ページが見つかりませんタイムラインへ");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("heading")).toBeNull();
@@ -90,31 +86,13 @@ describe("RoutePendingFallback", () => {
     expect(region.getAttribute("aria-live")).toBe("polite");
     const label = within(region).getByText("読み込み中");
     expect(label.classList.contains("sr-only")).toBe(true);
-    const shown = [...region.querySelectorAll("p")];
-    expect(shown.length).toBeGreaterThan(0);
-    for (const line of shown) {
-      const [stand, ...rest] = [...line.children];
-      expect(rest).toEqual([]);
-      expect(stand?.textContent).toBe(line.textContent);
-      expect(stand?.getAttribute("aria-hidden")).toBe("true");
-      expect(stand?.classList.contains("text-transparent")).toBe(true);
-    }
+    expect(region.textContent).toBe("読み込み中");
   });
 
-  it("lays text over real lines and does not animate", () => {
+  it("stands four cards in for the screen and does not animate", () => {
     const { container } = render(<RoutePendingFallback />);
-    const all = [...container.querySelectorAll("*")];
-    expect(
-      all.filter((element) =>
-        [...element.classList].some((name) => name.startsWith("animate-")),
-      ),
-    ).toEqual([]);
-    const hidden = all.filter(
-      (element) => element.getAttribute("aria-hidden") === "true",
-    );
-    expect(hidden.length).toBeGreaterThan(0);
-    for (const element of hidden) {
-      expect(element.textContent).not.toBe("");
-    }
+    const cards = container.querySelector("[data-skeleton]");
+    expect(cards?.children).toHaveLength(4);
+    expect(container.querySelector('[class*="animate-"]')).toBeNull();
   });
 });

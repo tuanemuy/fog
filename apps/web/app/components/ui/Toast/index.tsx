@@ -24,23 +24,22 @@ const ShowToastContext = createContext<ShowToast | null>(null);
 const ToastListContext = createContext<readonly ToastEntry[] | null>(null);
 
 const TOAST_CLASS =
-  "max-w-full rounded-full bg-neutral-900 px-lg py-md text-center font-base text-sm font-medium leading-tight text-text-inverse shadow-md wrap-anywhere";
+  "w-full rounded-xl bg-dock px-xl py-lg font-base text-body font-medium text-surface wrap-anywhere";
 
 export type ToastProps = Readonly<{ message: string }>;
 
 /**
- * One toast: a dark pill with
- * one sentence and nothing else. It holds no control — it leaves on its own
- * after a few seconds, and anything that has to be acted on stays on the
- * screen instead. Drawn by `ToastRegion`; a screen
- * raises one through `useToast`, never by drawing this.
+ * One toast: a dark bar with one sentence and nothing else. It holds no
+ * control — it leaves on its own after a few seconds, and anything that has
+ * to be acted on stays on the screen instead. Drawn by `ToastRegion`; a
+ * screen raises one through `useToast`, never by drawing this.
  */
 export function Toast({ message }: ToastProps) {
   return <p className={TOAST_CLASS}>{message}</p>;
 }
 
 /**
- * Holds the frame's toasts. The frame (`AppShell` / `AuthSheet`) wraps its
+ * Holds the frame's toasts. The frame (`AppShell` / `AuthFrame`) wraps its
  * content in this and places one `ToastRegion` where toasts belong on it, so
  * a toast outlives the screen that raised it — the list lives here, not in
  * the component that called `useToast`, and its timer keeps running after
@@ -104,7 +103,7 @@ export function ToastRegion() {
       role="status"
       aria-live="polite"
       aria-atomic="false"
-      className="pointer-events-none flex flex-col items-center gap-sm"
+      className="pointer-events-none flex w-full max-w-toast flex-col gap-sm"
     >
       {toasts.map((toast) => (
         <Toast key={toast.id} message={toast.message} />
@@ -124,7 +123,7 @@ export function useToast(): ShowToast {
   const show = useContext(ShowToastContext);
   if (show === null) {
     throw new Error(
-      "useToast must be called inside a ToastProvider (the AppShell / AuthSheet frame hosts one)",
+      "useToast must be called inside a ToastProvider (the AppShell / AuthFrame frame hosts one)",
     );
   }
   return show;

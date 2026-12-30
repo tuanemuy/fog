@@ -19,28 +19,30 @@ export type FormGroupProps = Readonly<{
   helper?: string | undefined;
   /** The field's own failure; it turns the control invalid and describes it. */
   error?: string | null | undefined;
+  /** The lighter label and the wider gap of a form in a sheet. */
+  inSheet?: boolean | undefined;
   children: (control: FieldControlProps) => ReactNode;
 }>;
 
-const LABEL_CLASS =
-  "font-base text-sm font-medium leading-tight text-neutral-900";
-const HELPER_CLASS =
-  "font-base text-sm font-regular leading-tight text-neutral-600";
+const LABEL_CLASS = "font-base text-body text-ink";
+// Drawn inside a `Card`, the sheet's label is a step larger.
+const SHEET_LABEL_CLASS = "font-medium in-data-card:text-label";
+const HELPER_CLASS = "font-base text-meta font-regular text-muted";
 
 /**
- * One field of a form: label,
- * the requirement under it, the control, and the field's error under the
- * control. The group owns the ids, so the wiring cannot be half done: the
- * control is drawn by `children`, which receives the `id` the label points at
- * and the `aria-describedby` / `aria-invalid` that name the error and the
- * helper. `TextField` / `TextAreaField` are this group around the two text
- * controls; anything else (a select, a number with its unit) goes in here.
+ * One field of a form: label, the requirement under it, the control, and the
+ * field's error under the control. The group owns the ids, so the wiring cannot
+ * be half done: the control is drawn by `children`, which receives the `id` the
+ * label points at and the `aria-describedby` / `aria-invalid` that name the
+ * error and the helper. `TextField` is this group around a text input; anything
+ * else (a password with its eye, a body with its toolbar) goes in here.
  */
 export function FormGroup({
   label,
   hideLabel = false,
   helper,
   error,
+  inSheet = false,
   children,
 }: FormGroupProps) {
   const id = useId();
@@ -58,7 +60,7 @@ export function FormGroup({
     </p>
   ) : null;
   return (
-    <div className="flex flex-col gap-sm">
+    <div className={`flex flex-col ${inSheet ? "gap-md" : "gap-sm"}`}>
       {hideLabel ? (
         <>
           <label htmlFor={id} className="sr-only">
@@ -68,7 +70,10 @@ export function FormGroup({
         </>
       ) : (
         <div className="flex flex-col items-start gap-xs">
-          <label htmlFor={id} className={LABEL_CLASS}>
+          <label
+            htmlFor={id}
+            className={`${LABEL_CLASS} ${inSheet ? SHEET_LABEL_CLASS : "font-semibold tracking-latin"}`}
+          >
             {label}
           </label>
           {helperText}

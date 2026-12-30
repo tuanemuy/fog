@@ -1,6 +1,7 @@
 import { runDurableObjectAlarm } from "cloudflare:test";
 import {
   inUserDataStorage,
+  nextUserId,
   userDataStubOf,
 } from "@repo/core/adapters/cloudflare/__tests__/helpers";
 import {
@@ -11,6 +12,7 @@ import { createUserDataUnitOfWorkProvider } from "@repo/core/adapters/cloudflare
 import {
   isConflictError,
   isNotFoundError,
+  isSystemError,
   isValidationError,
 } from "@repo/core/application/errors";
 import { changeTrashRetentionDays } from "@repo/core/application/identity/changeTrashRetentionDays";
@@ -27,6 +29,7 @@ import { UuidV7Generator } from "@repo/core/application/ports/idGenerator";
 import { ConsoleLogger } from "@repo/core/application/ports/logger";
 import { search } from "@repo/core/application/search/search";
 import { emptyTrash } from "@repo/core/application/trash/emptyTrash";
+import { getTrashItem } from "@repo/core/application/trash/getTrashItem";
 import { hardDeleteTrashItem } from "@repo/core/application/trash/hardDeleteTrashItem";
 import { listTrash } from "@repo/core/application/trash/listTrash";
 import { pruneExpiredTrashItems } from "@repo/core/application/trash/pruneExpiredTrashItems";
@@ -189,6 +192,110 @@ describe("listTrash", () => {
     expect((await list(9, 4)).items).toEqual([]);
     await expectCode(list(0, 10), isValidationError, "INVALID_PAGE");
     await expectCode(list(1, 101), isValidationError, "INVALID_LIMIT");
+  });
+
+  it("(a2) names the topic a document came from while it lives, is trashed or is gone, and the documents of a set", async () => {
+    const ctx = await setUp();
+    const { container, userId, list } = ctx;
+    const s = await seed(ctx);
+    await trashDocument({ container, input: { userId, documentId: s.d1.id } });
+    await trashDocument({ container, input: { userId, documentId: s.d3.id } });
+    await trashDocument({ container, input: { userId, documentId: s.d4.id } });
+    await trashTopic({ container, input: { userId, topicId: s.t2.id } });
+    await trashTopic({ container, input: { userId, topicId: s.t3.id } });
+    await hardDeleteTrashItem({
+      container,
+      input: { userId, kind: "topic", id: s.t3.id },
+    });
+
+    const byId = new Map((await list()).items.map((i) => [i.id, i]));
+    expect(byId.get(s.d1.id)).toMatchObject({
+      topic: { state: "live", name: "ゴミ箱テストT1" },
+    });
+    expect(byId.get(s.d2a.id)).toMatchObject({
+      topic: { state: "trashed", name: "ゴミ箱テストT2" },
+    });
+    expect(byId.get(s.d3.id)).toHaveProperty("topic", { state: "gone" });
+
+    const set = byId.get(s.t2.id) as {
+      setDocumentIds: readonly string[];
+      firstSetDocumentTitle: string | null;
+    };
+    const titles = new Map([
+      [s.d2a.id, "セット削除用D2a"],
+      [s.d2b.id, "セット削除用D2b"],
+    ]);
+    expect(set.setDocumentIds).toHaveLength(2);
+    expect(set.firstSetDocumentTitle).toBe(
+      titles.get(set.setDocumentIds[0] as string),
+    );
+
+    await updateTopic({
+      container,
+      input: { userId, topicId: s.t1.id, archived: true },
+    });
+    expect((await list()).items.find((i) => i.id === s.d1.id)).toMatchObject({
+      topic: { state: "live" },
+    });
+  });
+
+  it("(a5) puts a topic before the documents that left at the same instant", async () => {
+    const ctx = await setUp();
+    const { container, userId, list } = ctx;
+    const s = await seed(ctx);
+    await trashTopic({ container, input: { userId, topicId: s.t2.id } });
+    expect((await list()).items.map((i) => i.kind)).toEqual([
+      "topic",
+      "document",
+      "document",
+      "document",
+    ]);
+  });
+
+  it("(a3) names no document for a topic whose documents were all deleted on their own", async () => {
+    const ctx = await setUp();
+    const { container, userId, list } = ctx;
+    const s = await seed(ctx);
+    await trashDocument({ container, input: { userId, documentId: s.d3.id } });
+    await trashTopic({ container, input: { userId, topicId: s.t3.id } });
+    expect((await list()).items.find((i) => i.id === s.t3.id)).toMatchObject({
+      setDocumentIds: [],
+      firstSetDocumentTitle: null,
+    });
+  });
+
+  it("(a4) carries the retention setting, the default before it was ever changed", async () => {
+    const { container, userId, list } = await setUp();
+    expect((await list()).retentionDays).toBe(30);
+    await changeTrashRetentionDays({
+      container,
+      input: { userId, retentionDays: 7 },
+    });
+    expect((await list()).retentionDays).toBe(7);
+  });
+});
+
+describe("getTrashItem", () => {
+  it("(r) answers one trashed document with where its topic stands, and NotFound for a live or unknown one", async () => {
+    const ctx = await setUp();
+    const { container, userId } = ctx;
+    const s = await seed(ctx);
+    const get = (id: string) =>
+      getTrashItem({
+        container,
+        input: { userId, kind: "document", id },
+      });
+    await expectCode(get(s.d1.id), isNotFoundError, "TRASH_ITEM_NOT_FOUND");
+    await expectCode(get("nope"), isNotFoundError, "TRASH_ITEM_NOT_FOUND");
+    await trashDocument({ container, input: { userId, documentId: s.d1.id } });
+    expect(await get(s.d1.id)).toMatchObject({
+      kind: "document",
+      id: s.d1.id,
+      topicId: s.t1.id,
+      topic: { state: "live", name: "ゴミ箱テストT1" },
+    });
+    await trashTopic({ container, input: { userId, topicId: s.t1.id } });
+    expect(await get(s.d1.id)).toMatchObject({ topic: { state: "trashed" } });
   });
 });
 
@@ -834,4 +941,39 @@ describe("changeTrashRetentionDays", () => {
     ).toBe(3);
     expect(await jobRow(userId)).toBeNull();
   });
+});
+
+describe("an uninitialised Durable Object", () => {
+  it.each([
+    [
+      "listTrash",
+      (container: Ctx["container"], userId: string) =>
+        listTrash({ container, input: { userId, page: 1, limit: 100 } }),
+    ],
+    [
+      "emptyTrash",
+      (container: Ctx["container"], userId: string) =>
+        emptyTrash({ container, input: { userId } }),
+    ],
+  ] as const)(
+    "(s) refuses %s at the gate and is left uninitialised",
+    async (_name, run) => {
+      const container = createTestContainer();
+      const userId = nextUserId();
+      await expectCode(
+        run(container, userId),
+        isSystemError,
+        "NOT_INITIALIZED",
+      );
+      expect(
+        await inUserDataStorage(userId, (sql) =>
+          sql
+            .exec<{ name: string }>(
+              "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('_meta', 'user_settings', 'memos')",
+            )
+            .toArray(),
+        ),
+      ).toEqual([]);
+    },
+  );
 });

@@ -1,30 +1,24 @@
 "use client";
 
-import type { TimelineItemView } from "@repo/core/application/memo/view";
 import { snippetOf } from "@repo/core/lib/text";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  type KeyboardEvent,
-  useCallback,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { loadTimelinePageFn } from "@/components/timeline/actions";
 import { isTimelinePageResult } from "@/components/timeline/schema";
 import { Button } from "@/components/ui/Button";
+import { opensDialogOn } from "@/components/ui/Dialog/autofocus";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Icon } from "@/components/ui/Icon";
-import { IconButton } from "@/components/ui/IconButton";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { Row } from "@/components/ui/Row";
-import { RowList } from "@/components/ui/RowList";
-import { SearchPill } from "@/components/ui/SearchPill";
-import { displayError } from "@/presentation/errorDisplay";
+import { SearchField } from "@/components/ui/SearchField";
+import { SheetDialog } from "@/components/ui/SheetDialog";
+import { SkeletonCards } from "@/components/ui/SkeletonCards";
+import { useToday } from "@/components/ui/Today";
+import { useFocusKept } from "@/components/ui/useFocusKept";
+import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
-import { SourceMemoLine } from "../SourceMemoLine";
+import { formatDateTime } from "@/presentation/time";
 
-/** A memo chosen as a source, as the editor keeps it until the save. */
+/** A memo chosen as a source, as the form keeps it until the save. */
 export type PickedMemo = Readonly<{
   memoId: string;
   snippet: string;
@@ -34,46 +28,44 @@ export type PickedMemo = Readonly<{
 /** How many candidates one search shows. */
 export const PICKER_PAGE_LIMIT = 20;
 
+type Search =
+  | Readonly<{ kind: "loading" }>
+  | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "found"; memos: readonly PickedMemo[] }>;
+
 /**
- * P-09's source-memo picker (出典の検索と選択): 「出典を追加」 turns into the search box in its place, which
- * lists the most recent memos at once and a keyword's matches on Enter — the
- * timeline's keyword filter re-used as the search (a substring match over
- * the user's own memos, 20 at most). Only active memos come back,
- * so the trash never offers itself as a source. Closing the box brings the
- * button back.
+ * P-09's 「メモを選ぶ」: the latest memos at once, a keyword's on Enter — the
+ * timeline's own filter, so only memos outside the trash come back. What is
+ * chosen is kept across searches and joins the form with the confirmation;
+ * memos the form already has are marked and cannot be chosen twice.
  */
 export function SourceMemoPicker({
   picked,
-  onPick,
-}: {
+  onAdd,
+  onClose,
+}: Readonly<{
   picked: readonly PickedMemo[];
-  onPick: (memo: PickedMemo) => void;
-}) {
+  onAdd: (memos: readonly PickedMemo[]) => void;
+  onClose: () => void;
+}>) {
+  const today = useToday();
   const fetchPage = useServerFn(loadTimelinePageFn);
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [candidates, setCandidates] = useState<TimelineItemView[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [searching, startSearch] = useTransition();
-  const pickedIds = new Set(picked.map((memo) => memo.memoId));
+  const [search, setSearch] = useState<Search>({ kind: "loading" });
+  const [chosen, setChosen] = useState<readonly PickedMemo[]>([]);
+  const input = useRef<HTMLInputElement | null>(null);
+  // Only the latest search may answer: a slow one must not replace what a
+  // later one found.
+  const latest = useRef(0);
 
-  // The focus follows the swap both ways: into the box that replaced the
-  // button, and back onto the button when the box closes — but not onto the
-  // button as the editor first draws it.
-  const returnFocus = useRef(false);
-  const focusInput = useCallback((node: HTMLInputElement | null) => {
-    node?.focus();
-  }, []);
-  const focusButton = useCallback((node: HTMLButtonElement | null) => {
-    if (node === null || !returnFocus.current) return;
-    returnFocus.current = false;
-    node.focus();
-  }, []);
-
-  const search = (keyword: string) => {
-    const trimmed = keyword.trim();
-    setError(null);
-    startSearch(async () => {
+  const run = useCallback(
+    async (keyword: string) => {
+      latest.current += 1;
+      const current = latest.current;
+      const answer = (next: Search) => {
+        if (latest.current === current) setSearch(next);
+      };
+      setSearch({ kind: "loading" });
       try {
         const page = readServerFnResult(
           await fetchPage({
@@ -81,117 +73,130 @@ export function SourceMemoPicker({
               cursor: null,
               direction: "older",
               limit: PICKER_PAGE_LIMIT,
-              keyword: trimmed.length > 0 ? trimmed : null,
+              keyword: keyword === "" ? null : keyword,
             },
           }),
           isTimelinePageResult,
           "loadTimelinePageFn",
         );
-        setCandidates([...page.items]);
+        answer({
+          kind: "found",
+          memos: page.items.map((memo) => ({
+            memoId: memo.id,
+            snippet: snippetOf(memo.body),
+            postedAt: memo.postedAt,
+          })),
+        });
       } catch (failure) {
-        setError(displayError(failure));
+        answer({
+          kind: "failed",
+          message: displayFailure(failure, "メモを読み込めませんでした。"),
+        });
       }
-    });
-  };
+    },
+    [fetchPage],
+  );
+  useEffect(() => {
+    void run("");
+  }, [run]);
 
-  // Not a <form>: the picker sits inside the editor's form, and a form may
-  // not nest another. Enter searches instead of saving the document, except
-  // while an input method is still composing the word.
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    if (!searching) search(query);
-  };
+  const area = useFocusKept<HTMLDivElement>(search.kind === "loading");
 
-  if (!open) {
-    return (
-      <div className="mt-md">
-        <Button
-          ref={focusButton}
-          variant="outline"
-          onClick={() => {
-            setOpen(true);
-            search("");
-          }}
-        >
-          <Icon name="plus" size="xs" />
-          出典を追加
-        </Button>
-      </div>
+  const has = (memos: readonly PickedMemo[], memoId: string) =>
+    memos.some((memo) => memo.memoId === memoId);
+  const toggle = (memo: PickedMemo) =>
+    setChosen((current) =>
+      has(current, memo.memoId)
+        ? current.filter(({ memoId }) => memoId !== memo.memoId)
+        : [...current, memo],
     );
-  }
 
+  const found = search.kind === "found" ? search.memos : [];
   return (
-    <div className="mt-md">
-      <SearchPill
-        label="メモを検索"
-        placeholder="メモを検索"
-        type="text"
-        value={query}
-        ref={focusInput}
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={onKeyDown}
+    <SheetDialog title="メモを選ぶ" onClose={onClose}>
+      <div
+        ref={area}
+        tabIndex={-1}
+        className="flex flex-col gap-md font-base outline-none"
       >
-        <IconButton
-          icon="close"
-          label="検索を閉じる"
-          size="sm"
-          placement="row"
-          onClick={() => {
-            returnFocus.current = true;
-            setOpen(false);
-            setQuery("");
-            setCandidates(null);
-            setError(null);
+        <SearchField
+          ref={(node) => {
+            input.current = node;
+            opensDialogOn(node);
           }}
+          label="メモを検索"
+          placeholder="言葉で検索"
+          value={query}
+          onChange={setQuery}
+          onClear={() => {
+            setQuery("");
+            input.current?.focus();
+            void run("");
+          }}
+          onSubmit={() => void run(query.trim())}
         />
-      </SearchPill>
-      <div className="mt-sm" aria-busy={searching || undefined}>
-        {error !== null ? (
+        {search.kind === "loading" ? <SkeletonCards count={1} /> : null}
+        {search.kind === "failed" ? (
           <InlineAlert
-            tone="error"
-            retry={{ label: "再試行", onRetry: () => search(query) }}
+            retry={{ label: "再試行", onRetry: () => void run(query.trim()) }}
           >
-            {error}
+            {search.message}
           </InlineAlert>
-        ) : candidates === null ? null : candidates.length === 0 ? (
-          <EmptyState message="一致するメモはありません" />
-        ) : (
-          <RowList aria-label="候補のメモ">
-            {candidates.map((memo) => {
-              const added = pickedIds.has(memo.id);
+        ) : null}
+        {search.kind === "found" && found.length === 0 ? (
+          <EmptyState
+            title="見つかりません"
+            description="別の言葉で検索してください。"
+          />
+        ) : null}
+        {found.length === 0 ? null : (
+          <ul aria-label="候補のメモ" className="flex flex-col gap-md">
+            {found.map((memo) => {
+              const added = has(picked, memo.memoId);
+              const on = added || has(chosen, memo.memoId);
               return (
-                <li key={memo.id}>
-                  <Row
-                    actions={
-                      <IconButton
-                        icon={added ? "check" : "plus"}
-                        label={added ? "出典に追加済み" : "出典に追加"}
-                        size="sm"
-                        placement="row"
-                        tone="primary"
-                        disabled={added}
-                        onClick={() =>
-                          onPick({
-                            memoId: memo.id,
-                            snippet: snippetOf(memo.body),
-                            postedAt: memo.postedAt,
-                          })
-                        }
-                      />
-                    }
+                <li key={memo.memoId}>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    disabled={added}
+                    onClick={() => toggle(memo)}
+                    className="block w-full cursor-pointer rounded-lg bg-surface p-xl text-left transition-colors not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-default"
                   >
-                    <SourceMemoLine
-                      postedAt={memo.postedAt}
-                      snippet={snippetOf(memo.body)}
-                    />
-                  </Row>
+                    <span className="flex items-center gap-md text-label font-medium">
+                      <span>
+                        {on ? <span aria-hidden="true">{"✓　"}</span> : null}
+                        <time dateTime={memo.postedAt.toISOString()}>
+                          {formatDateTime(memo.postedAt, today)}
+                        </time>
+                      </span>
+                      {added ? (
+                        <span className="text-control text-muted">
+                          追加済み
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="mt-md block text-body font-medium text-muted wrap-anywhere">
+                      {memo.snippet}
+                    </span>
+                  </button>
                 </li>
               );
             })}
-          </RowList>
+          </ul>
+        )}
+        {found.length === 0 && chosen.length === 0 ? null : (
+          <div className="sticky -bottom-xl -mb-xl flex flex-col bg-sheet pb-xl">
+            <Button
+              variant="primary"
+              disabled={chosen.length === 0}
+              onClick={() => onAdd(chosen)}
+            >
+              {chosen.length === 0 ? "追加" : `${chosen.length}件を追加`}
+            </Button>
+          </div>
         )}
       </div>
-    </div>
+    </SheetDialog>
   );
 }
