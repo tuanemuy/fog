@@ -287,7 +287,7 @@ export interface MemoRepository {
       cursor: TimelineCursor | null;   // null なら先頭（最新）から。direction: "newer" では非 null 必須
       direction: "older" | "newer";    // カーソル位置から過去方向 / 新しい方向のどちらへ読むか
       limit: number;                   // 1〜100
-      keyword: string | null;          // 本文の部分一致絞り込み（S-TL-03）
+      keyword: string | null;          // 本文の部分一致絞り込み（P-09 の「メモを選ぶ」）
     }>,
   ): Readonly<{ items: readonly ActiveMemo[]; nextCursor: TimelineCursor | null }>;
 
@@ -356,7 +356,7 @@ export interface MemoRepository {
 |---|---|---|
 | postMemo | メモを投稿する（初版リビジョンを伴う） | S-TL-01 |
 | getTimeline | タイムラインをカーソルページングで閲覧する（`findTimelinePage`。初期表示は先頭から過去方向、以降は `direction: "older" / "newer"` で両方向の無限スクロールに対応）。表示用に knowledge の `listSourceLinksByMemos` へ1ページ分のメモ ID 群を渡して出典リンクを一括逆引き照会する | S-TL-02, S-TL-07 |
-| filterTimeline / jumpToDate | キーワード絞り込み・日付ジャンプ。日付ジャンプは `findTimelineAround(anchor: { kind: "date" })` で前後を含む初期ページを取得し、以降は `olderCursor` / `newerCursor` から `findTimelinePage` で両方向に閲覧を継続する | S-TL-03 |
+| filterTimeline / jumpToDate | キーワード絞り込み（P-09 の「メモを選ぶ」）・日付ジャンプ。日付ジャンプは `findTimelineAround(anchor: { kind: "date" })` で前後を含む初期ページを取得し、以降は `olderCursor` / `newerCursor` から `findTimelinePage` で両方向に閲覧を継続する | S-DT-04, S-TL-03 |
 | showMemoInTimeline | 他画面（P-05 / P-07 / P-08 / P-11）からの「タイムラインの該当位置へ」遷移の受け口。`findTimelineAround(anchor: { kind: "memo" })` で対象メモを含む前後ページを取得し、スクロール＋ハイライト表示する（対象が不在・trashed なら案内表示）。以降の両方向閲覧は jumpToDate と同様 | P-04（指定メモ位置の表示） |
 | editMemo | 本文を編集する（同一本文なら何もしない。OCC 競合は警告 → 再適用） | S-TL-04 |
 | listMemoRevisions | 履歴（誰が・いつ）を閲覧する | S-TL-05 |

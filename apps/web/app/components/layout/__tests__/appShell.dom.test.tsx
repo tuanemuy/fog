@@ -14,7 +14,6 @@ import {
   HeaderTakeover,
   Rail,
   useHiddenRail,
-  useHiddenWriteEntry,
   useScreenScrollContainer,
 } from "@/components/layout/ShellSlots";
 import type { ShellAccount } from "@/components/layout/Sidebar";
@@ -191,26 +190,6 @@ describe("AppShell: 「メモを書く」", () => {
     unmount();
     await draw("x", { path: "/search" });
     expect(writeEntries()).toEqual([]);
-  });
-
-  it("goes with the dock while the screen hides them, and comes back", async () => {
-    function Searching() {
-      const [hidden, setHidden] = useState(false);
-      useHiddenWriteEntry(hidden);
-      return (
-        <button type="button" onClick={() => setHidden(!hidden)}>
-          切り替え
-        </button>
-      );
-    }
-    await draw(<Searching />);
-    const toggle = screen.getByRole("button", { name: "切り替え" });
-    fireEvent.click(toggle);
-    expect(writeEntries()).toEqual([]);
-    expect(dock()).toBeNull();
-    fireEvent.click(toggle);
-    expect(writeEntries()).toHaveLength(2);
-    expect(dock()).not.toBeNull();
   });
 });
 
@@ -390,7 +369,6 @@ describe("AppShell: the slots", () => {
       );
     }
     function Parts() {
-      useHiddenWriteEntry(true);
       return (
         <>
           <HeaderTakeover>
@@ -410,8 +388,6 @@ describe("AppShell: the slots", () => {
     fireEvent.change(field, { target: { value: "喫茶" } });
     const title = screen.getByRole("heading", { level: 1, name: "ゴミ箱" });
     expect(title.closest(".sr-only")).not.toBeNull();
-    const write = () => screen.queryByRole("button", { name: "メモを書く" });
-    expect(write()).toBeNull();
 
     await act(async () => leave());
     expect(screen.getByText("読み込み中")).toBeTruthy();
@@ -419,7 +395,6 @@ describe("AppShell: the slots", () => {
     expect(screen.queryByRole("button", { name: "操作" })).toBeNull();
     expect(screen.queryByText("最近のドキュメント")).toBeNull();
     expect(title.closest(".sr-only")).toBeNull();
-    expect(write()).not.toBeNull();
 
     await act(async () => arrive());
     expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(
