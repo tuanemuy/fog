@@ -924,7 +924,7 @@ Partial failure is normal and is handled by the job's own retry, not by an opera
 
 ### 11.3 Point-in-time recovery
 
-**Reality: the restore itself is a platform operation; the four mandatory steps below have their storage and no operator entry that writes it.** Every table and column they name exists in the v1 schemas; what does not exist is a maintenance entry that advances an epoch, revokes connections, deletes tokens or clears a lockout, so the steps are done locally with `sqlite3` (chapter 6) and in production not at all — no entry for them exists (tracked in [#6](https://github.com/tuanemuy/fog/issues/6)). **Running a restore today would leave revoked sessions, revoked connections and consumed reset tokens alive** — the default below, cutting everything, is not yet executable in production.
+**Reality: the restore itself is a platform operation; the four mandatory steps below have their storage and no operator entry that writes it.** Every table and column they name exists in the schemas; what does not exist is a maintenance entry that advances an epoch, revokes connections, deletes tokens or clears a lockout, so the steps are done locally with `sqlite3` (chapter 6) and in production not at all — no entry for them exists (tracked in [#6](https://github.com/tuanemuy/fog/issues/6)). **Running a restore today would leave revoked sessions, revoked connections and consumed reset tokens alive** — the default below, cutting everything, is not yet executable in production.
 
 - **Retention: 30 days**, per Durable Object.
 - **The unit of recovery is one DO.** There is no way to restore several objects to a common instant.
@@ -935,7 +935,7 @@ Partial failure is normal and is handled by the job's own retry, not by an opera
 | # | Object | Step | Why |
 | - | ------ | ---- | --- |
 | 1 | User Data DO — the `account.session_epoch` **column** | advance it to a monotonic value derived from the current time | restoring rolls it back and revoked sessions become valid again |
-| 2 | User Data DO — the `ai_client_connections` **table** | set every row to `revoked` | same — revoked connections come back alive |
+| 2 | User Data DO — the `ai_client_connections` **table**, and `ai_client_connections_v1` where it exists (6, Lazy migration) | set every row of both to `revoked` | same — revoked connections come back alive |
 | 3 | Identity Directory bucket — the `password_reset_tokens` **table** | delete every row | consumed and deleted reset tokens reappear |
 | 4 | Identity Directory bucket — the `credential_mappings.failed_attempts` and `.next_attempt_allowed_at` **columns** | set the first to 0 and clear the second | the restore may reinstate a lockout the user has already served |
 
