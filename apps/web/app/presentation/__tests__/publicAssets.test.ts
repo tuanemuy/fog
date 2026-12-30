@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { content } from "@repo/core/config";
@@ -20,7 +21,6 @@ type ManifestIcon = Readonly<{
 }>;
 
 const INK: Rgb = [0x19, 0x1a, 0x1d];
-const ACCENT: Rgb = [0xe8, 0x59, 0x0c];
 
 const publicPath = (path: string) =>
   fileURLToPath(new URL(`../../../public/${path}`, import.meta.url));
@@ -57,64 +57,38 @@ function distance(a: Rgb, b: Rgb): number {
   );
 }
 
-/** How far `color` is from every colour an edge of `fg` over `bg` can take. */
-function distanceFromBlend(color: Rgb, bg: Rgb, fg: Rgb): number {
-  const d: Rgb = [fg[0] - bg[0], fg[1] - bg[1], fg[2] - bg[2]];
-  const dot =
-    (color[0] - bg[0]) * d[0] +
-    (color[1] - bg[1]) * d[1] +
-    (color[2] - bg[2]) * d[2];
-  const share = Math.min(
-    1,
-    Math.max(0, dot / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)),
-  );
-  return distance(color, [
-    bg[0] + share * d[0],
-    bg[1] + share * d[1],
-    bg[2] + share * d[2],
-  ]);
-}
+/** The box the logo and the wordmark are drawn in. */
+const LOCKUP = { left: 389, top: 250, right: 828, bottom: 393 } as const;
 
-/** `[left, top, right, bottom]` of the box around `pixels`. */
-function bounds(pixels: readonly Pixel[]) {
-  return pixels.reduce(
-    ([left, top, right, bottom], { x, y }) => [
-      Math.min(left, x),
-      Math.min(top, y),
-      Math.max(right, x),
-      Math.max(bottom, y),
-    ],
-    [
-      Number.POSITIVE_INFINITY,
-      Number.POSITIVE_INFINITY,
-      Number.NEGATIVE_INFINITY,
-      Number.NEGATIVE_INFINITY,
-    ],
-  );
-}
+const inLockup = ({ x, y }: Pixel) =>
+  x >= LOCKUP.left &&
+  x <= LOCKUP.right &&
+  y >= LOCKUP.top &&
+  y <= LOCKUP.bottom;
 
 describe("og-image.png", async () => {
   const image = await readImage("og-image.png");
-  const ground = parseHex(content.themeColor);
 
-  it("is 1200x630", () => {
+  it("is 1200x630 and opaque", () => {
     expect([image.width, image.height]).toEqual([1200, 630]);
+    expect(image.pixels.some(({ alpha }) => alpha !== 255)).toBe(false);
   });
 
-  it("draws the lockup and its dot in their places", () => {
-    const drawn = image.pixels.filter(({ rgb }) => distance(rgb, ground) > 4);
-    const dot = image.pixels.filter(({ rgb }) => distance(rgb, ACCENT) <= 4);
-    expect(bounds(drawn)).toEqual([389, 250, 828, 393]);
-    expect(bounds(dot)).toEqual([479, 261, 505, 287]);
-  });
-
-  it("holds the ground, the ink, the accent and their edges only", () => {
+  it("is the site's ground colour everywhere around the lockup", () => {
+    const ground = parseHex(content.themeColor);
     const strays = image.pixels.filter(
-      ({ rgb }) =>
-        distanceFromBlend(rgb, ground, INK) > 2 &&
-        distanceFromBlend(rgb, ground, ACCENT) > 2,
+      (pixel) => !inLockup(pixel) && distance(pixel.rgb, ground) !== 0,
     );
     expect(strays.slice(0, 5)).toEqual([]);
+  });
+
+  // The digest is of the decoded colours, so saving the image in another
+  // lossless form keeps it; a redrawn lockup or another ground needs a new one.
+  it("holds the lockup as it was drawn", () => {
+    const colours = image.pixels.filter(inLockup).flatMap(({ rgb }) => rgb);
+    expect(
+      createHash("sha256").update(Uint8Array.from(colours)).digest("hex"),
+    ).toBe("6580bcc472efb15325dea861cef65cbf4f10298c37710041999c9f02fe6619ff");
   });
 });
 
@@ -122,14 +96,17 @@ describe("site.webmanifest icons", () => {
   const { icons } = JSON.parse(
     readFileSync(publicPath("site.webmanifest"), "utf8"),
   ) as { icons: readonly ManifestIcon[] };
-  const maskable = icons.filter((icon) => icon.purpose === "maskable");
+  // `purpose` is a space-separated list, and `any` where it is left out.
+  const iconsFor = (purpose: string) =>
+    icons.filter((icon) =>
+      (icon.purpose ?? "any").split(" ").includes(purpose),
+    );
+  const maskable = iconsFor("maskable");
 
   it("offers both sizes as they are and for masking", () => {
-    const sizes = (list: readonly ManifestIcon[]) => list.map((i) => i.sizes);
-    expect(sizes(icons.filter((icon) => icon.purpose === undefined))).toEqual([
-      "192x192",
-      "512x512",
-    ]);
+    const sizes = (list: readonly ManifestIcon[]) =>
+      list.map((icon) => icon.sizes).sort();
+    expect(sizes(iconsFor("any"))).toEqual(["192x192", "512x512"]);
     expect(sizes(maskable)).toEqual(["192x192", "512x512"]);
   });
 
