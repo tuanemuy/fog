@@ -61,6 +61,7 @@ class Backend {
   nextPage: ConversationListItemView[] = [];
   sent: Call[] = [];
   readonly #failures = new Map<string, unknown[]>();
+  readonly #gates = new Map<string, Promise<void>>();
 
   reset() {
     this.conversation = new FakeConversationServer([]);
@@ -75,6 +76,22 @@ class Backend {
     this.nextPage = [];
     this.sent = [];
     this.#failures.clear();
+    this.#gates.clear();
+  }
+
+  /** Holds the answers of that name back until the returned function is called. */
+  hold(name: string): () => void {
+    let release = () => {};
+    this.#gates.set(
+      name,
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+    return () => {
+      this.#gates.delete(name);
+      release();
+    };
   }
 
   /** The next call of that name fails, once per call of this. */
@@ -90,6 +107,7 @@ class Backend {
 
   async answer<T>(name: string, data: unknown, act: () => T | Promise<T>) {
     this.sent.push({ name, data });
+    await this.#gates.get(name);
     const failure = this.#failures.get(name)?.shift();
     if (failure !== undefined) throw failure;
     return act();

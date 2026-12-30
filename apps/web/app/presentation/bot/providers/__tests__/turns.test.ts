@@ -205,4 +205,15 @@ describe("toTurns", () => {
 
     expect(turns[1]).toHaveProperty("text", expect.stringContaining("止め"));
   });
+
+  it("does not call a reply stopped that made calls without a text", () => {
+    const [, reply] = turnsOf({
+      messages: [
+        userMessage(1, "探して"),
+        botMessage(2, "", [{ tool: "search", state: completedWith("[]") }]),
+      ],
+    });
+
+    expect(reply).toMatchObject({ role: "assistant", text: "" });
+  });
 });

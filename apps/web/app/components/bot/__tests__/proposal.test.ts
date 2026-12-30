@@ -47,6 +47,17 @@ const proposalOf = (
   );
 
 describe("readProposal", () => {
+  it("reads only a call that waits", () => {
+    for (const state of [
+      { status: "requested" },
+      completedWith("{}"),
+    ] as const) {
+      expect(readProposal(callOf("post_memo", { body: "朝" }, state))).toBe(
+        null,
+      );
+    }
+  });
+
   it("shows a memo to post whole", () => {
     expect(proposalOf("post_memo", { body: "朝の散歩" })).toMatchObject({
       target: null,

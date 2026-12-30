@@ -1,3 +1,4 @@
+import { BotErrorCode } from "@repo/core/domain/bot/errorCode";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
@@ -85,6 +86,37 @@ describe("a new conversation", () => {
     expect(composer().value).toBe("消えないで");
     press("再送信");
     await waitFor(() => expect(pathOf(opened)).toBe("/bot/c1"));
+  });
+
+  it("is made once, however often it is sent", async () => {
+    const opened = await open();
+    const release = backend.hold("startConversation");
+    write("一度だけ");
+    press("送信");
+    await waitFor(() => expect(button("送信").disabled).toBe(true));
+    fireEvent.keyDown(composer(), { key: "Enter", ctrlKey: true });
+    release();
+    await waitFor(() => expect(pathOf(opened)).toBe("/bot/c1"));
+    expect(backend.inputsOf("startConversation")).toHaveLength(1);
+  });
+
+  it("finds out that the bot was disabled elsewhere when it is refused", async () => {
+    await open();
+    backend.botEnabled = false;
+    backend.fail(
+      "startConversation",
+      new AppServerError({
+        kind: "forbidden",
+        code: BotErrorCode.BotNotEnabled,
+        message: "disabled",
+      } as never),
+    );
+    write("まだ使える？");
+    press("送信");
+    expect(
+      await screen.findByRole("button", { name: "有効にし直す" }),
+    ).toBeDefined();
+    expect(composer().value).toBe("まだ使える？");
   });
 
   it("opens the one that was made when only the answer was lost, without a reply", async () => {

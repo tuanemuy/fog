@@ -76,7 +76,6 @@ async function* readEvents(
       if (line !== "" || data.length === 0) continue;
       const payload = data.join("\n");
       data = [];
-      if (payload === "[DONE]") continue;
       yield parsed(payload);
     }
   }

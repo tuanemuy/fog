@@ -1,3 +1,7 @@
+import {
+  createTestContainer,
+  registerTestUser,
+} from "@repo/core/adapters/cloudflare/__tests__/testContainer";
 import { currentGuidance } from "@repo/core/application/ai/guidance";
 import { isSystemError } from "@repo/core/application/errors";
 import { BotErrorCode } from "@repo/core/domain/bot/errorCode";
@@ -85,8 +89,9 @@ const read = ({ container, userId }: BotUser) =>
 
 describe("getBotSettings", () => {
   it("answers the defaults and makes no row", async () => {
-    const user = await botUser();
-    await revokeBot(user);
+    const container = createTestContainer();
+    const { userId } = await registerTestUser(container);
+    const user: BotUser = { container, userId, connectionId: "" };
 
     expect(await release(user, AT_FOUR).get()).toEqual({
       settings: {

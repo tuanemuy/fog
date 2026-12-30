@@ -19,6 +19,7 @@ import {
 } from "@repo/core/application/errors";
 import { PASSWORD_RESET_REQUESTED } from "@repo/core/domain/identity/passwordResetRequested";
 import { describe, expect, it } from "vitest";
+import { startConversation } from "../../bot/startConversation";
 import { changePassword } from "../changePassword";
 import { enableBot } from "../enableBot";
 import { executePasswordReset } from "../executePasswordReset";
@@ -333,7 +334,14 @@ describe("password reset — request, delivery guard, completion", () => {
         { id: bot.connectionId, status: "revoked" },
       ]),
     );
+    const talk = () =>
+      startConversation({
+        container,
+        input: { userId, text: "相談", attachedMemoId: null },
+      });
+    await expect(talk()).rejects.toMatchObject({ code: "BOT_NOT_ENABLED" });
     const reenabled = await enableBot({ container, input: { userId } });
+    await talk();
     expect(reenabled.result).toBe("enabled");
     expect(reenabled.connectionId).not.toBe(bot.connectionId);
     expect(

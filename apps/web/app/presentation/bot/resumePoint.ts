@@ -22,7 +22,7 @@ export const ResumePoint = {
     ) {
       return { kind: "awaitingApproval" };
     }
-    return last.completion === "complete" && last.toolCalls.length > 0
+    return last.toolCalls.length > 0
       ? { kind: "botTurn", next: "callModel" }
       : { kind: "userTurn" };
   },

@@ -11,7 +11,7 @@ import type {
   SessionActivity,
   SessionHalt,
 } from "@/presentation/bot/conversationSession";
-import { AgentLoopPolicy, ResumePoint } from "@/presentation/bot/resumePoint";
+import { AgentLoopPolicy } from "@/presentation/bot/resumePoint";
 import {
   displayFailure,
   isOptimisticLockFailure,
@@ -227,7 +227,6 @@ export function ResumeCard({
   disabled: boolean;
   onResume: () => void;
 }>) {
-  if (ResumePoint.of(last).kind !== "botTurn") return null;
   return (
     <NoticeCard
       title="会話を再開できます"

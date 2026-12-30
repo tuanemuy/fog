@@ -3,6 +3,7 @@ import type {
   ToolCallStateView,
 } from "@repo/core/application/bot/view";
 import { BotErrorCode } from "@repo/core/domain/bot/errorCode";
+import { ModelName } from "@repo/core/domain/bot/valueObject";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
@@ -22,8 +23,10 @@ import {
   fails,
   M1,
   M2,
+  SMALL,
   says,
 } from "@/presentation/bot/__tests__/sessionScreen";
+import { browserApiKeyStore } from "@/presentation/bot/apiKeyStore";
 import type { ProviderErrorKind } from "@/presentation/bot/llmProviderClient";
 import { browserModelPreferenceStore } from "@/presentation/bot/modelPreferenceStore";
 import {
@@ -93,7 +96,7 @@ async function open(...messages: readonly MessageView[]) {
 
 const chooseFromMenu = async (name: string) => {
   press("会話の操作");
-  fireEvent.click(await screen.findByRole("button", { name }));
+  await waitFor(() => press(name));
 };
 /** The bot is done: the composer is back. */
 const settled = () => screen.findByRole("textbox", { name: "メッセージ" });
@@ -271,6 +274,89 @@ describe("talking", () => {
     ]);
   });
 
+  it("says which operation runs, and its place only among several", async () => {
+    await open(
+      userMessage(1, "探して"),
+      botMessage(2, "", [
+        { tool: "search", state: requested },
+        { tool: "search", state: requested },
+      ]),
+    );
+    const release = backend.hold("executeToolCall");
+    press("続ける");
+    expect(
+      await screen.findByText(/^メモとドキュメントを検索中\s1 \/ 2$/),
+    ).toBeDefined();
+    release();
+    expect(await screen.findByText("返事")).toBeDefined();
+
+    backend.providers.replies = [calls("search"), says("終わりです")];
+    const releaseOne = backend.hold("executeToolCall");
+    write("もう一度");
+    press("送信");
+    expect(await screen.findByText("メモとドキュメントを検索中")).toBeDefined();
+    releaseOne();
+    expect(await screen.findByText("終わりです")).toBeDefined();
+  });
+
+  it("holds the text as it is while it is being saved", async () => {
+    await open(...TALK);
+    const release = backend.hold("appendUserMessage");
+    write("質問です");
+    press("送信");
+    await waitFor(() => expect(composer().readOnly).toBe(true));
+    expect(composer().value).toBe("質問です");
+    expect(button("送信").disabled).toBe(true);
+    release();
+    expect(await screen.findByText("返事")).toBeDefined();
+  });
+
+  it("sends with ⌘ or Ctrl and Enter, and never while a word is being composed", async () => {
+    await open(...TALK);
+    write("　 \n");
+    expect(button("送信").disabled).toBe(true);
+    fireEvent.keyDown(composer(), { key: "Enter", ctrlKey: true });
+    write("質問です");
+    fireEvent.keyDown(composer(), { key: "Enter" });
+    fireEvent.keyDown(composer(), {
+      key: "Enter",
+      ctrlKey: true,
+      isComposing: true,
+    });
+    await browserRead();
+    expect(backend.sent).toEqual([]);
+    fireEvent.keyDown(composer(), { key: "Enter", metaKey: true });
+    expect(await screen.findByText("返事")).toBeDefined();
+    expect(backend.inputsOf("appendUserMessage")).toHaveLength(1);
+  });
+
+  it("records nothing of a reply that was left behind", async () => {
+    backend.providers.replies = [
+      { open: [{ type: "textDelta", text: "まず" }] },
+    ];
+    const { unmount } = await open(...TALK);
+    write("長い話");
+    press("送信");
+    expect(await screen.findByText("まず")).toBeDefined();
+    unmount();
+    expect(backend.providers.turns.at(-1)?.signal.aborted).toBe(true);
+    await browserRead();
+    expect(backend.inputsOf("appendAssistantMessage")).toEqual([]);
+    expect(backend.conversation.messages.at(-1)?.role).toBe("user");
+  });
+
+  it("records nothing of a reply that failed midway", async () => {
+    backend.providers.replies = [
+      [{ type: "textDelta", text: "途中まで" }, ...fails("invalidResponse")],
+    ];
+    await open(...TALK);
+    write("質問です");
+    press("送信");
+    await screen.findByText("返事を読み取って保存できませんでした。");
+    expect(screen.queryByText("途中まで")).toBeNull();
+    expect(backend.inputsOf("appendAssistantMessage")).toEqual([]);
+  });
+
   it("stops the bot and offers the reply again", async () => {
     backend.providers.replies = [
       { open: [{ type: "textDelta", text: "途中まで" }] },
@@ -314,6 +400,7 @@ describe("talking", () => {
     await open(
       userMessage(1, "作って"),
       botMessage(2, "", [
+        { tool: "search", state: completedWith("[]") },
         { tool: "create_document", state: requested },
         { tool: "search", state: requested },
       ]),
@@ -347,7 +434,8 @@ describe("talking", () => {
       screen.getByText("20,000文字以内に短くしてください。"),
     ).toBeDefined();
     expect(button("送信").disabled).toBe(true);
-    write("あ".repeat(20_000));
+    // Counted as fog counts them: one for each, however many units it takes.
+    write("🌫".repeat(20_000));
     expect(button("送信").disabled).toBe(false);
   });
 });
@@ -404,6 +492,63 @@ describe("what stopped the bot", () => {
     expect(
       screen.getByRole("link", { name: "新しい会話へ" }).getAttribute("href"),
     ).toBe("/bot/new");
+  });
+
+  it("offers a new conversation when a summary is too long to make, and records none", async () => {
+    backend.providers.helpers = [fails("contextTooLong")];
+    await open(...TALK, userMessage(3, "次"), botMessage(4, "はい"));
+    await chooseFromMenu("会話を要約する");
+    await inDialog("会話を要約する");
+    expect(
+      await screen.findByText("長すぎるため要約できませんでした。"),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("link", { name: "新しい会話へ" }).getAttribute("href"),
+    ).toBe("/bot/new");
+    expect(backend.inputsOf("compactConversation")).toEqual([]);
+    write("続きです");
+    expect(button("送信").disabled).toBe(false);
+  });
+
+  it("says that older messages no longer reach the model", async () => {
+    await browserModelPreferenceStore.put(USER, SMALL.provider, SMALL.model);
+    backend.providers.helpers = [fails("contextTooLong")];
+    const long = "あ".repeat(50_000);
+    await open(
+      ...[1, 3, 5].flatMap((seq) => [
+        userMessage(seq, long),
+        botMessage(seq + 1, long, [], { model: SMALL.model }),
+      ]),
+    );
+    expect(
+      screen.queryByText("古いメッセージの一部を省いて送信しています"),
+    ).toBeNull();
+    write("続きです");
+    press("送信");
+    expect(
+      await screen.findByText("古いメッセージの一部を省いて送信しています"),
+    ).toBeDefined();
+    expect(await screen.findByText("返事")).toBeDefined();
+    expect(
+      screen.getByRole("link", { name: /^新しい会話へ/ }).getAttribute("href"),
+    ).toBe("/bot/new");
+    expect(backend.inputsOf("compactConversation")).toEqual([]);
+  });
+
+  it("says that another screen changed the conversation while the bot replied", async () => {
+    await open(userMessage(1, "質問"));
+    backend.conversation.changeElsewhere(() => {
+      backend.conversation.title = "別の画面で付けた名前";
+    });
+    press("続ける");
+    expect(
+      await screen.findByText("別の画面で会話が更新されました。"),
+    ).toBeDefined();
+    expect(
+      await screen.findByRole("heading", { name: "別の画面で付けた名前" }),
+    ).toBeDefined();
+    expect(button("続ける").disabled).toBe(false);
+    expect(backend.inputsOf("appendAssistantMessage")).toHaveLength(1);
   });
 
   it("says that another screen changed the conversation, and shows it", async () => {
@@ -500,6 +645,12 @@ describe("a write that waits for an answer", () => {
 
   it("goes on once it is allowed, for this time", async () => {
     await open(userMessage(1, "投稿して"), botMessage(2, "", [post("一つめ")]));
+    expect(screen.getByText("確認待ち")).toBeDefined();
+    press("この会話ではメモの投稿を常に許可");
+    const dialog = await screen.findByRole("dialog");
+    expect(textOf(dialog)).not.toContain("確認待ちの投稿依頼");
+    await inDialog("キャンセル");
+    expect(backend.sent).toEqual([]);
     press("今回だけ許可");
     expect(await screen.findByText("返事")).toBeDefined();
     expect(backend.inputsOf("approveToolCall")).toEqual([
@@ -630,7 +781,11 @@ describe("changing what was said", () => {
     expect(textOf(await screen.findByRole("dialog"))).toContain(
       "返事を再生成しますか？",
     );
+    await inDialog("キャンセル");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(backend.inputsOf("rewindConversation")).toHaveLength(0);
+    expect(screen.getByText("以上です")).toBeDefined();
+    press("この返事を再生成");
     await inDialog("再生成");
     expect(await screen.findByText("返事")).toBeDefined();
     expect(backend.inputsOf("rewindConversation")).toHaveLength(1);
@@ -769,6 +924,32 @@ describe("who can talk to the bot", () => {
     expect(backend.providers.listed).toBe(0);
   });
 
+  it("does not go on by itself or when told to while the bot is disabled", async () => {
+    backend.botEnabled = false;
+    await open(
+      userMessage(1, "探して"),
+      botMessage(2, "", [{ tool: "search", state: requested }]),
+    );
+    expect(button("続ける").disabled).toBe(true);
+    press("続ける");
+    await browserRead();
+    expect(backend.sent).toEqual([]);
+    expect(backend.providers.turns).toHaveLength(0);
+  });
+
+  it("does not go on without a model", async () => {
+    await open(
+      userMessage(1, "質問"),
+      botMessage(2, "はい", [], { model: "claude-retired-1" }),
+      userMessage(3, "次の質問"),
+    );
+    expect(button("続ける").disabled).toBe(true);
+    press("続ける");
+    await browserRead();
+    expect(backend.sent).toEqual([]);
+    expect(backend.providers.turns).toHaveLength(0);
+  });
+
   it("finds out that the bot was disabled elsewhere when it is refused", async () => {
     await open(...TALK);
     backend.botEnabled = false;
@@ -781,6 +962,17 @@ describe("who can talk to the bot", () => {
     expect(await screen.findByText("bot は無効です")).toBeDefined();
     expect(composer().value).toBe("まだ使える？");
     expect(screen.queryByRole("button", { name: "再送信" })).toBeNull();
+    // Only logging out takes the key out of the browser.
+    expect(await browserApiKeyStore.listProviders(USER)).toEqual(["anthropic"]);
+  });
+
+  it("keeps the key when the session has ended", async () => {
+    await open(...TALK);
+    backend.fail("appendUserMessage", refusal("unauthorized", "UNAUTHORIZED"));
+    write("まだいる？");
+    press("送信");
+    expect(await screen.findByText("認証が必要です")).toBeDefined();
+    expect(await browserApiKeyStore.listProviders(USER)).toEqual(["anthropic"]);
   });
 
   const registerKey = async () => {
@@ -825,6 +1017,20 @@ describe("who can talk to the bot", () => {
     ).toBeDefined();
   });
 
+  it("says that a key reaches no model a conversation can use", async () => {
+    window.localStorage.clear();
+    backend.providers.models = {
+      ok: true,
+      models: [ModelName.create("not-allowed-1")],
+    };
+    await open(...TALK);
+    await registerKey();
+    expect(
+      await screen.findByText("会話に使えるモデルがありません。"),
+    ).toBeDefined();
+    expect(await browserApiKeyStore.listProviders(USER)).toEqual([]);
+  });
+
   it("is read only before the bot is begun, and leads to beginning", async () => {
     window.localStorage.clear();
     backend.botEnabled = false;
@@ -846,6 +1052,33 @@ describe("who can talk to the bot", () => {
     expect(
       button("モデルを変更（使用中: Anthropic / claude-sonnet-5）"),
     ).toBeDefined();
+  });
+
+  it("does not count the model it starts with as picked", async () => {
+    await keepKey("openai");
+    await browserModelPreferenceStore.put(USER, M2.provider, M2.model);
+    await open(...TALK);
+    expect(await browserModelPreferenceStore.get(USER)).toEqual(M2);
+  });
+
+  it("keeps the model that was picked when a key is registered again", async () => {
+    backend.providers.models = { ok: true, models: [M1.model, SMALL.model] };
+    await open(...TALK);
+    press(/^モデルを変更/);
+    const models = await screen.findByRole("dialog", { name: "モデルを選択" });
+    fireEvent.click(await within(models).findByText(/claude-haiku-4-5/));
+    await inDialog("適用する");
+    const inUse = "モデルを変更（使用中: Anthropic / claude-haiku-4-5）";
+    await waitFor(() => expect(button(inUse)).toBeDefined());
+
+    await chooseFromMenu("API キーを管理");
+    const keys = await screen.findByRole("dialog", { name: "API キーを管理" });
+    fireEvent.change(within(keys).getByLabelText("API キー"), {
+      target: { value: "sk-ant-renewed" },
+    });
+    fireEvent.click(within(keys).getByRole("button", { name: "確認して登録" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button(inUse)).toBeDefined();
   });
 
   it("asks for a model when the last one is not offered any more", async () => {

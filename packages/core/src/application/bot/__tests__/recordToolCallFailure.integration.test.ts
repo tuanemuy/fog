@@ -1,4 +1,4 @@
-import { isForbiddenError, isSystemError } from "@repo/core/application/errors";
+import { isSystemError } from "@repo/core/application/errors";
 import { softDeleteMemo } from "@repo/core/application/memo/softDeleteMemo";
 import { describe, expect, it } from "vitest";
 import { topic } from "../../knowledge/__tests__/knowledgeFixtures";
@@ -102,11 +102,11 @@ describe("recordToolCallFailure", () => {
     const { chat, id } = await updateCall(user);
     await revokeBot(user);
 
-    await expect(record(user, chat, id, false)).rejects.toSatisfy(
-      isForbiddenError,
+    await expectRefused(
+      user.userId,
+      () => record(user, chat, id, false),
+      "BOT_NOT_ENABLED",
     );
-
-    expect((await chat.toolCall(id)).state.status).toBe("requested");
   });
 
   it("holds a call that is not open for a caller's bug", async () => {

@@ -49,7 +49,7 @@ export function NewConversation({
   const { choice } = bot;
 
   const send = async () => {
-    if (!choice || sending) return;
+    if (!choice) return;
     setSending(true);
     setError(null);
     const start = await startConversation(

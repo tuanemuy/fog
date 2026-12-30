@@ -235,6 +235,15 @@ describe.each(Provider.names)("%s", (provider) => {
     ]);
   });
 
+  it("passes no empty text on", async () => {
+    respondWith(sse(...text(""), ...text("はい"), ...end));
+
+    expect(await turn(provider)).toEqual([
+      { type: "textDelta", text: "はい" },
+      { type: "finished", reason: "endTurn" },
+    ]);
+  });
+
   it("says when the output limit ended the turn", async () => {
     respondWith(sse(...text("途中"), ...maxTokens));
 
@@ -322,6 +331,8 @@ describe.each(Provider.names)("%s", (provider) => {
     });
 
     expect(await turn(provider, { signal: controller.signal })).toEqual([]);
+    // Nothing is asked why it failed: it did not.
+    expect(sent).toHaveLength(1);
   });
 
   it("ends without a failure when aborted midway, and stops reading", async () => {
@@ -516,6 +527,7 @@ describe("anthropic requests", () => {
 
   it.each<[ProviderErrorKind, number, unknown]>([
     ["quotaExceeded", 402, { type: "billing_error" }],
+    ["quotaExceeded", 402, {}],
     [
       "quotaExceeded",
       429,
@@ -525,6 +537,7 @@ describe("anthropic requests", () => {
       },
     ],
     ["contextTooLong", 413, { type: "request_too_large" }],
+    ["contextTooLong", 413, {}],
     [
       "contextTooLong",
       400,
@@ -580,6 +593,51 @@ describe("anthropic requests", () => {
       sse(
         ...DIALECTS.anthropic.call("search", { keyword: "散歩" }).slice(0, 3),
         ...DIALECTS.anthropic.maxTokens,
+      ),
+    );
+
+    expect(await turn("anthropic")).toEqual([failure("invalidResponse")]);
+  });
+});
+
+describe("anthropic requests that hold little", () => {
+  it("sends no empty text beside a call, and asks for the prefix to be cached", async () => {
+    respondWith(sse(...DIALECTS.anthropic.end));
+    await turn("anthropic", {
+      messages: [
+        userMessage(1, "探して"),
+        botMessage(2, "", [{ tool: "search", state: completedWith("[]") }]),
+      ],
+    });
+
+    expect(sent[0]?.body).toMatchObject({
+      cache_control: { type: "ephemeral" },
+      messages: [
+        {},
+        {
+          role: "assistant",
+          content: [{ type: "tool_use", id: "t2-0", name: "search" }],
+        },
+        {},
+      ],
+    });
+  });
+
+  it("reads a call whose input never came as one without arguments", async () => {
+    const [start, , , , stop] = DIALECTS.anthropic.call("list_topics", {});
+    respondWith(sse(start, stop, ...DIALECTS.anthropic.end));
+
+    expect(await turn("anthropic")).toEqual([
+      { type: "toolCall", tool: "list_topics", input: {} },
+      { type: "finished", reason: "toolUse" },
+    ]);
+  });
+
+  it("fails a turn that ends for a call that never came", async () => {
+    respondWith(
+      sse(
+        { type: "message_delta", delta: { stop_reason: "tool_use" } },
+        { type: "message_stop" },
       ),
     );
 
@@ -655,6 +713,7 @@ describe("openai requests", () => {
     ["quotaExceeded", 429, "billing_not_active"],
     ["rateLimited", 429, "rate_limit_exceeded"],
     ["contextTooLong", 400, "context_length_exceeded"],
+    ["invalidKey", 400, "invalid_api_key"],
   ])("reads as %s status %i with the code %s", async (kind, status, code) => {
     respondWith(json(status, { error: { code } }));
     expect(await turn("openai")).toEqual([failure(kind)]);
@@ -797,6 +856,23 @@ describe("google requests", () => {
   it("reads an error in the stream by its code", async () => {
     respondWith(sse({ error: { code: 429, message: "slow down" } }));
     expect(await turn("google")).toEqual([failure("rateLimited")]);
+  });
+
+  it("reads a call that names no arguments", async () => {
+    respondWith(
+      sse(
+        {
+          candidates: [
+            { content: { parts: [{ functionCall: { name: "list_topics" } }] } },
+          ],
+        },
+        ...DIALECTS.google.end,
+      ),
+    );
+    expect(await turn("google")).toEqual([
+      { type: "toolCall", tool: "list_topics", input: {} },
+      { type: "finished", reason: "toolUse" },
+    ]);
   });
 
   it("leaves out the model's thoughts", async () => {
