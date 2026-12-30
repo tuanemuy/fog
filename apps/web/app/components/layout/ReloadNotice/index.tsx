@@ -14,7 +14,8 @@ import { reloadStateOf } from "@/presentation/reloadState";
  * reload succeeds, so it is also there once a dialog over it is closed.
  *
  * The change that led to the reload has been made, so the words are only of what
- * could not be read.
+ * could not be read. A failure in the screen's own place (`data-load-failed`)
+ * says it already, with a 再試行 that loads the same: this one is hidden then.
  */
 export function ReloadNotice() {
   const router = useRouter();
@@ -44,7 +45,7 @@ export function ReloadNotice() {
   return (
     <div ref={place} tabIndex={-1} className="outline-none">
       {!failed ? null : (
-        <div className="pt-sm">
+        <div className="pt-sm [:root:has([data-load-failed])_&]:hidden">
           {retrying || reloading ? (
             <LoadingRow label="読み込み中…" />
           ) : (

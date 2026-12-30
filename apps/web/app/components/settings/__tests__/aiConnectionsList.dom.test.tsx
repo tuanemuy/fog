@@ -154,6 +154,20 @@ describe("AiConnectionsList", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("the row is gone after a reload that brought no new list, with nothing left on the last one", async () => {
+    mocks.revokeAiClientConnectionFn.mockImplementation(async () => ({
+      connectionId: "x",
+    }));
+    await drawList();
+    await revoke("Claude");
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(row(0).textContent).toContain("Cursor");
+    await revoke("Cursor");
+    expect(
+      await screen.findByText("接続中のAIアプリはありません"),
+    ).toBeTruthy();
+  });
+
   it("a failure stays under its own row, and 「再試行」 runs it again", async () => {
     mocks.revokeAiClientConnectionFn
       .mockRejectedValueOnce(

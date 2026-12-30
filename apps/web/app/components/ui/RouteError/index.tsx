@@ -44,7 +44,7 @@ export function RouteError() {
   return (
     <>
       {header}
-      <div role="alert">
+      <div role="alert" data-load-failed="">
         <ResultCard
           title="読み込めませんでした"
           description="通信環境を確認してください。"

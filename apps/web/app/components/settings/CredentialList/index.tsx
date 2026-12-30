@@ -65,7 +65,7 @@ export type CredentialListProps = Readonly<{
  * The login methods (P-13 / P-03), owned as a list because unlinking is a
  * membership change: once confirmed the row leaves optimistically, the server
  * function runs here, and a rejection puts the row back with the reason under
- * the list. A uniqueness hold (an email credential nobody can log in with) is
+ * the list; a failed reload does not. A uniqueness hold (an email credential nobody can log in with) is
  * not a login method and is not listed. The last login method offers no
  * unlink. Never shows a verifier or a provider subject: the view has none.
  */
@@ -85,8 +85,9 @@ export function CredentialList({
   const [failure, setFailure] = useState<
     (FormFailure & Readonly<{ credential: CredentialView }>) | null
   >(null);
+  const [unlinked, setUnlinked] = useState<ReadonlySet<string>>(new Set());
   const [shown, remove] = useOptimistic<readonly CredentialView[], string>(
-    credentials,
+    credentials.filter((c) => !unlinked.has(c.credentialId)),
     (current, credentialId) =>
       current.filter((c) => c.credentialId !== credentialId),
   );
@@ -111,6 +112,7 @@ export function CredentialList({
           isCredentialUnlinkedResult,
           "unlinkSsoCredentialFn",
         );
+        setUnlinked((current) => new Set(current).add(credential.credentialId));
         toast("連携を解除しました");
         await router.invalidate();
       } catch (error) {

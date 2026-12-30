@@ -20,7 +20,7 @@ type Loads = {
   settled: number;
   /** The one on the screen. */
   shown: number;
-  /** The last one that failed while something was kept in its place. */
+  /** The newest one that failed while something was kept in its place. */
   failed: number;
 };
 
@@ -157,7 +157,7 @@ export function withKeptScreens<TRouter extends AnyRouter>(
         Object.keys(there).length > 0 ||
         partsOf(now.loaderData).length === 0
       ) {
-        loads.failed = load;
+        loads.failed = Math.max(loads.failed, load);
         reportRouteError(error);
         change(held, withState);
       } else {
@@ -179,7 +179,7 @@ export function withKeptScreens<TRouter extends AnyRouter>(
       if (failures.length > 0) markLoadFailed(data);
       change(held, (match) => withState({ ...match, loaderData: data }));
     } else {
-      loads.failed = load;
+      loads.failed = Math.max(loads.failed, load);
       reportRouteError(errors[0]);
       // Nothing came: what is shown stays whole, with what it says of its load.
       const nothing = failures.length === partsOf(data).length;

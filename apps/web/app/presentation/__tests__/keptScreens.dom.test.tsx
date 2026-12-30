@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { MemoEntry } from "@/components/timeline/MemoEntry";
 import { AppServerError } from "@/presentation/errorResponse";
+import { useOpenChanged } from "@/presentation/useOpenChanged";
 import { getRouter } from "@/router";
 
 // The production router and route tree, over server functions that answer on
@@ -349,6 +350,22 @@ describe("a reload that fails", () => {
     expect(console.error).toHaveBeenCalledWith("Route error");
   });
 
+  // jsdom applies no CSS: that it is out of sight is a browser check.
+  it("gives way to a failure in the screen's own place, which has 再試行 too", async () => {
+    const router = await open("/trash");
+    await draft();
+    mocks.loadShell = () => Promise.reject(lost());
+    await reload(router);
+    expect(
+      (await notice()).closest("[class*=':has([data-load-failed])']"),
+    ).not.toBeNull();
+    expect(document.querySelector("[data-load-failed]")).toBeNull();
+    cut = "the call";
+    await act(() => router.navigate({ to: "/settings" }));
+    const failure = await routeError();
+    expect(failure.closest("[data-load-failed]")).not.toBeNull();
+  });
+
   it("does not read as if the change before it had failed", async () => {
     const router = await open("/trash");
     cut = "the call";
@@ -446,6 +463,61 @@ describe("what a failed reload left", () => {
     mocks.loadShell = async () => ({ account: null, today: "2026-06-18" });
     await act(() => router.navigate({ to: "/settings" }));
     await noNotice();
+  });
+});
+
+describe("the screen of what was just changed", () => {
+  function Save() {
+    const open = useOpenChanged();
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          void open({
+            to: "/documents/$documentId",
+            params: { documentId: "d1" },
+          })
+        }
+      >
+        保存
+      </button>
+    );
+  }
+
+  it("does not open as it was before the change when it cannot be loaded", async () => {
+    const content = page;
+    const router = await open("/documents/d1");
+    await screen.findByText("1回目の内容");
+    page = () => <Save />;
+    await act(() => router.navigate({ to: "/documents/d1/edit" }));
+    const save = await screen.findByRole("button", { name: "保存" });
+    page = content;
+    cut = "the call";
+    await act(async () => fireEvent.click(save));
+    await routeError();
+    expect(router.state.location.pathname).toBe("/documents/d1");
+    expect(screen.queryByText("1回目の内容")).toBeNull();
+    cut = null;
+    await retry();
+    expect(await screen.findByText(/回目の内容/)).toBeTruthy();
+  });
+
+  it("is what a screen left before is not: that one stays, with what is begun on it", async () => {
+    const router = await open("/documents/d1");
+    await draft();
+    await act(() => router.navigate({ to: "/trash" }));
+    await screen.findByText("2回目の内容");
+    await reload(router);
+    const answer = deferred();
+    arrival = () => answer.promise;
+    cut = "the promise";
+    await act(() => router.navigate({ to: "/documents/d1" }));
+    const field = await draft();
+    write(field);
+    await act(async () => answer.resolve());
+    await notice();
+    expect(await draft()).toBe(field);
+    expect(field.value).toBe("書きかけ");
   });
 });
 
@@ -614,6 +686,42 @@ describe("reloads that meet", () => {
     await pause();
     expect(screen.queryByText(NOTICE)).toBeNull();
     expect(screen.getByText("3回目の内容")).toBeTruthy();
+  });
+
+  it("shows an earlier one that comes after a later one has failed, and still says it is out of date", async () => {
+    const router = await open("/trash");
+    const field = await draft();
+    write(field);
+    const early = deferred();
+    arrival = (load) => (load === 2 ? early.promise : Promise.resolve());
+    await reload(router);
+    cut = "the promise";
+    await reload(router);
+    await waitFor(() => expect(loads).toBe(3));
+    await act(async () => early.resolve());
+    expect(await screen.findByText("2回目の内容")).toBeTruthy();
+    await notice();
+    expect(field.value).toBe("書きかけ");
+  });
+
+  it("still says so when an earlier one fails last and the one between comes", async () => {
+    const router = await open("/trash");
+    await draft();
+    const arrivals = [deferred(), deferred()];
+    arrival = (load) => arrivals[load - 2]?.promise ?? Promise.resolve();
+    cut = "the promise";
+    await reload(router);
+    cut = null;
+    await reload(router);
+    cut = "the promise";
+    await reload(router);
+    await waitFor(() => expect(loads).toBe(4));
+    await pause();
+    await act(async () => arrivals[0]?.resolve());
+    await pause();
+    await act(async () => arrivals[1]?.resolve());
+    expect(await screen.findByText("3回目の内容")).toBeTruthy();
+    await notice();
   });
 
   it("shows what has come while the next one is still asking for the session", async () => {
