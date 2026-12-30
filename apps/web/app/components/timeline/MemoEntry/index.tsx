@@ -8,7 +8,7 @@ import type {
 } from "@repo/core/application/memo/view";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState } from "react";
+import { type MouseEvent, useRef, useState } from "react";
 import {
   ActionMenu,
   ActionMenuItem,
@@ -49,7 +49,8 @@ export type MemoEntryProps = Readonly<{
 
 /**
  * One memo on the timeline: its time and its `…` over the body and the
- * documents made from it. Editing is an in-item change, so the leaf owns it;
+ * documents made from it. A press on the body opens the edit, as 「編集」 does.
+ * Editing is an in-item change, so the leaf owns it;
  * deleting changes the list's membership, so it is handed up to the owner
  * (AGENTS.md, Frontend).
  */
@@ -93,7 +94,7 @@ export function MemoEntry({
           </ActionMenuItem>
         </ActionMenu>
       </div>
-      <Markdown body={memo.body} variant="memo" />
+      <MemoBody body={memo.body} onEdit={() => setEditing(true)} />
       <SourceDocumentLinks documents={memo.sourceDocuments} />
       {editing ? (
         <MemoEditDialog
@@ -103,6 +104,53 @@ export function MemoEntry({
         />
       ) : null}
     </article>
+  );
+}
+
+type MemoBodyProps = Readonly<{ body: string; onEdit: () => void }>;
+
+/** Whether any of the text inside `element` is selected. */
+function hasSelectionIn(element: Element): boolean {
+  const selection = window.getSelection();
+  return (
+    selection !== null &&
+    !selection.isCollapsed &&
+    selection.getRangeAt(0).intersectsNode(element)
+  );
+}
+
+/**
+ * The body, which opens the edit where it is pressed. A press that belongs to
+ * something else does not: one on a link, one that selects text or lets a
+ * selection go, one with a modifier key.
+ */
+function MemoBody({ body, onEdit }: MemoBodyProps) {
+  // The browser drops the selection between the press and its click.
+  const pressedSelection = useRef(false);
+  const onClick = (event: MouseEvent<HTMLElement>) => {
+    const letsSelectionGo = pressedSelection.current;
+    pressedSelection.current = false;
+    if (letsSelectionGo || hasSelectionIn(event.currentTarget)) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    if (event.target instanceof Element && event.target.closest("a")) return;
+    onEdit();
+  };
+  return (
+    // As a button it would hide the links and headings inside it from a screen
+    // reader. The keyboard's way to the edit is 「編集」 in the memo's menu.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: see above
+    // biome-ignore lint/a11y/noStaticElementInteractions: see above
+    <div
+      className="cursor-pointer"
+      onPointerDown={(event) => {
+        pressedSelection.current = hasSelectionIn(event.currentTarget);
+      }}
+      onClick={onClick}
+    >
+      <Markdown body={body} variant="memo" />
+    </div>
   );
 }
 

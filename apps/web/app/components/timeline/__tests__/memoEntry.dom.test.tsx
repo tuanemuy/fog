@@ -44,6 +44,7 @@ vi.mock("@/components/timeline/actions", () => ({
 
 afterEach(() => {
   vi.clearAllMocks();
+  window.getSelection()?.removeAllRanges();
 });
 
 function memo(body: string, postedAt: Date): TimelineItemView {
@@ -438,5 +439,102 @@ describe("MemoEntry edit", () => {
     expect(screen.getByText("original body")).toBeTruthy();
     expect(startEditing().textarea.value).toBe("original body");
     expect(mocks.editMemoFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("MemoEntry body", () => {
+  const item = {
+    ...memo(
+      "# 京都\n\n[**地図**](https://example.com/map)を見ながら歩く",
+      new Date("2026-01-01T14:05:00Z"),
+    ),
+    sourceDocuments: [
+      { documentId: "d1", title: "設計メモ", isTrashed: false },
+      { documentId: "d2", title: "古い設計", isTrashed: true },
+    ],
+  };
+  const text = () => screen.getByText(/を見ながら歩く/);
+  const press = (element: Element) => {
+    fireEvent.pointerDown(element);
+    return fireEvent.click(element);
+  };
+
+  it("opens the edit on a press anywhere in it", async () => {
+    await draw({ memo: item });
+    press(text());
+    expect(editor()?.value).toBe(item.body);
+    fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(dialog()).toBeNull();
+    press(screen.getByRole("heading", { name: "京都" }));
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("leaves a link to go where it points, pressed on the words inside it too", async () => {
+    await draw({ memo: item });
+    const link = screen.getByRole("link", { name: "地図" });
+    // `true`: nobody called `preventDefault`, so the browser follows it.
+    expect(press(link)).toBe(true);
+    expect(press(screen.getByText("地図"))).toBe(true);
+    expect(dialog()).toBeNull();
+  });
+
+  it("does not open over a selection just made, nor on the press that lets one go", async () => {
+    await draw({ memo: item });
+    const selection = window.getSelection() as Selection;
+    fireEvent.pointerDown(text());
+    selection.selectAllChildren(text());
+    fireEvent.click(text());
+    expect(dialog()).toBeNull();
+    expect(selection.isCollapsed).toBe(false);
+
+    fireEvent.pointerDown(text());
+    selection.removeAllRanges();
+    fireEvent.click(text());
+    expect(dialog()).toBeNull();
+
+    // A screen reader's click comes without a press before it.
+    fireEvent.click(text());
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("opens on the press after one that ended elsewhere", async () => {
+    await draw({ memo: item });
+    const selection = window.getSelection() as Selection;
+    selection.selectAllChildren(text());
+    fireEvent.pointerDown(text());
+    selection.removeAllRanges();
+    press(text());
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("opens whatever is selected outside it", async () => {
+    await draw({ memo: item });
+    window.getSelection()?.selectAllChildren(screen.getByText("古い設計"));
+    press(text());
+    expect(dialog()).not.toBeNull();
+  });
+
+  it.each(["metaKey", "ctrlKey", "shiftKey", "altKey"])(
+    "leaves a press with %s to the browser",
+    async (key) => {
+      await draw({ memo: item });
+      fireEvent.click(text(), { [key]: true });
+      expect(dialog()).toBeNull();
+    },
+  );
+
+  it("does not answer for the time, the menu and the documents around it", async () => {
+    await draw({ memo: item });
+    press(screen.getByText("23:05"));
+    press(screen.getByText("古い設計"));
+    press(screen.getByRole("button", { name: "メモの操作" }));
+    expect(dialog()).toBeNull();
+    expect(screen.getByRole("dialog", { name: "メモの操作" })).toBeTruthy();
+  });
+
+  it("keeps what is inside it readable, and is no button itself", async () => {
+    await draw({ memo: item });
+    expect(screen.getByRole("heading", { name: "京都" })).toBeTruthy();
+    expect(text().closest("button, [role], [tabindex]")).toBeNull();
   });
 });
