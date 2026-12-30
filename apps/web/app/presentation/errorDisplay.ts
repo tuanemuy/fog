@@ -11,8 +11,9 @@ function renderConflictMessage(code: string | null): string {
   switch (code) {
     case "EMAIL_ALREADY_REGISTERED":
       return "このメールアドレスは登録済みです";
+    // Also refused when it is the user's own account that holds it.
     case "SSO_IDENTITY_ALREADY_REGISTERED":
-      return "この外部アカウントは既に別のアカウントに連携されています";
+      return "この外部アカウントは既に使われています";
     case "OPTIMISTIC_LOCK_FAILURE":
       return "他の操作と競合しました。もう一度お試しください";
     case "UNIQUE_VIOLATION":
