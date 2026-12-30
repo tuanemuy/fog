@@ -6,6 +6,7 @@ import {
   type StubPath,
   type StubStaticData,
 } from "@/components/__tests__/renderWithRouter";
+import { textColorOf } from "@/components/__tests__/textColor";
 import { toastRegion, toastsShown } from "@/components/__tests__/toastFrame";
 import { AppShell } from "@/components/layout/AppShell";
 import { NAV_ITEMS } from "@/components/layout/navigation";
@@ -150,16 +151,36 @@ describe("AppShell: the dock", () => {
     const nav = dock();
     if (nav === null) throw new Error("no dock");
     expect(currentIn(nav)).toEqual([current]);
-    // Icons only, so the current one is told by its light.
+    // Icons only, so the current one is told by its light: 「メモを書く」 leads
+    // to no tab and never has it.
     expect(
-      within(nav)
-        .getAllByRole("link")
-        .filter((link) => !link.classList.contains("text-dock-idle"))
-        .map((link) => link.getAttribute("aria-label")),
+      [...nav.children]
+        .filter(
+          (item) => textColorOf(item.querySelector("svg")) === "text-surface",
+        )
+        .map((item) => item.getAttribute("aria-label")),
     ).toEqual([current]);
     expect(
       [...nav.children].map((item) => item.getAttribute("aria-label")),
     ).toEqual(["タイムライン", "トピック", "メモを書く", "設定"]);
+  });
+
+  it("lights 「メモを書く」 under the pointer as it does a tab that is not current", async () => {
+    await draw("x", { path: "/" });
+    const nav = dock();
+    if (nav === null) throw new Error("no dock");
+    expect(
+      [...nav.children]
+        .filter((item) => item.getAttribute("aria-current") === null)
+        .map((item) => [
+          item.getAttribute("aria-label"),
+          [...item.classList].filter((name) => name.startsWith("hover:text-")),
+        ]),
+    ).toEqual([
+      ["トピック", ["hover:text-surface"]],
+      ["メモを書く", ["hover:text-surface"]],
+      ["設定", ["hover:text-surface"]],
+    ]);
   });
 
   it.each([
