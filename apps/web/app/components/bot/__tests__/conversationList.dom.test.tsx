@@ -2,7 +2,10 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { withShell } from "@/components/__tests__/shellFrame";
-import { systemFailure } from "@/presentation/bot/__tests__/fakeConversationServer";
+import {
+  refusal,
+  systemFailure,
+} from "@/presentation/bot/__tests__/fakeConversationServer";
 import { browserApiKeyStore } from "@/presentation/bot/apiKeyStore";
 import { ConversationList } from "../ConversationList";
 import {
@@ -553,6 +556,33 @@ describe("the bot's settings", () => {
         expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(1);
       });
 
+      it("keep the user's own words, when they had not been and that is saved", async () => {
+        backend.changeSettings(ON_OLD_DEFAULT);
+        await keepKey();
+        await open();
+        settingsFromNotice();
+        press("変更点を見る");
+        backend.fail("changeSystemPrompt", systemFailure());
+        backend.fail("getBotSettings", systemFailure());
+        press("自分の文のまま保存");
+        await screen.findByText(NOT_KNOWN);
+        press("保存する");
+        await settingsClosed();
+        expect(backend.inputsOf("changeSystemPrompt")).toHaveLength(2);
+        expect(screen.queryByText("標準の指示が更新されました")).toBeNull();
+      });
+
+      it("say why they cannot be read as they open again", async () => {
+        await openSettings();
+        fireEvent.click(mode("確認しない"));
+        backend.lose("changeApprovalMode");
+        await saveUnreadably();
+        press("戻る");
+        backend.fail("getBotSettings", refusal("unauthorized", "UNAUTHORIZED"));
+        press("bot の設定");
+        expect(await screen.findByText("認証が必要です")).toBeDefined();
+      });
+
       it("are shown as another screen left them, and in doubt no more", async () => {
         await openSettings();
         fireEvent.click(mode("確認しない"));
@@ -653,9 +683,27 @@ describe("the bot's settings", () => {
         ),
       ).toBeDefined();
       expect(mode("確認しない").checked).toBe(true);
+      const answer = backend.hold("getBotSettings");
       press("再読み込み");
+      expect(await screen.findByText("設定を読み込んでいます…")).toBeDefined();
+      expect(screen.queryByText("保存しています…")).toBeNull();
+      answer();
       await waitFor(() => expect(mode("削除時のみ確認").checked).toBe(true));
+      expect(screen.queryByText("設定を読み込んでいます…")).toBeNull();
       expect(backend.inputsOf("changeApprovalMode")).toHaveLength(1);
+    });
+
+    it("say why they could not be read", async () => {
+      await openSettings();
+      fireEvent.click(mode("確認しない"));
+      backend.changeSettings({ approvalMode: "askDeletesOnly" });
+      backend.fail("getBotSettings", refusal("unauthorized", "UNAUTHORIZED"));
+      press("保存する");
+      expect(
+        await screen.findByText(
+          "別の画面で設定が更新されました。認証が必要です",
+        ),
+      ).toBeDefined();
     });
 
     it("are read as the settings open again when that failed", async () => {

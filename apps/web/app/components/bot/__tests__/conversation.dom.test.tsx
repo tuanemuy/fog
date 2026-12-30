@@ -11,6 +11,7 @@ import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
 import {
   lostAnswer,
+  refusal,
   systemFailure,
 } from "@/presentation/bot/__tests__/fakeConversationServer";
 import {
@@ -29,10 +30,6 @@ import {
 import { browserApiKeyStore } from "@/presentation/bot/apiKeyStore";
 import type { ProviderErrorKind } from "@/presentation/bot/llmProviderClient";
 import { browserModelPreferenceStore } from "@/presentation/bot/modelPreferenceStore";
-import {
-  AppServerError,
-  type SerializedError,
-} from "@/presentation/errorResponse";
 import { Conversation } from "../Conversation";
 import { pendingStarts } from "../pendingStarts";
 import {
@@ -75,9 +72,6 @@ const awaiting = (
   >["referencedItems"] = [],
 ): ToolCallStateView => ({ status: "awaitingApproval", referencedItems });
 const requested: ToolCallStateView = { status: "requested" };
-
-const refusal = (kind: string, code: string) =>
-  new AppServerError({ kind, code, message: code } as SerializedError);
 
 beforeEach(async () => {
   window.localStorage.clear();
@@ -1150,6 +1144,63 @@ describe("who can talk to the bot", () => {
           .checked,
       ).toBe(true),
     );
+  });
+
+  it("reads settings again that were read before their save came in doubt", async () => {
+    await open(...TALK);
+    const refuse = backend.hold("appendUserMessage");
+    backend.fail(
+      "appendUserMessage",
+      refusal("forbidden", BotErrorCode.BotNotEnabled),
+    );
+    write("まだ使える？");
+    press("送信");
+    await chooseFromMenu("bot の設定");
+    fireEvent.click(screen.getByRole("radio", { name: "確認しない" }));
+    backend.lose("changeApprovalMode");
+    const failRead = backend.hold("getBotSettings");
+    backend.fail("getBotSettings", systemFailure());
+    press("保存する");
+    const reads = (count: number) =>
+      waitFor(() =>
+        expect(backend.inputsOf("getBotSettings")).toHaveLength(count),
+      );
+    await reads(1);
+    refuse();
+    await reads(2);
+    const answerRead = backend.delay("getBotSettings");
+    failRead();
+    await screen.findByText("設定を保存できたか確かめられませんでした。");
+    answerRead();
+    await browserRead();
+    press("戻る");
+    await chooseFromMenu("bot の設定");
+    await reads(3);
+  });
+
+  it("forgets that it was not enabled once it is found to be", async () => {
+    backend.botEnabled = false;
+    await open(...TALK);
+    backend.fail("enableBot", systemFailure());
+    press("有効にし直す");
+    await screen.findByText("bot を有効にできませんでした。");
+    const readStatusBySaving = async (enabled: boolean, name: string) => {
+      backend.botEnabled = enabled;
+      await chooseFromMenu("bot の設定");
+      fireEvent.click(screen.getByRole("radio", { name }));
+      backend.lose("changeApprovalMode");
+      press("保存する");
+      await waitFor(() =>
+        expect(screen.queryByRole("form", { name: "bot の設定" })).toBeNull(),
+      );
+    };
+    await readStatusBySaving(false, "削除時のみ確認");
+    expect(screen.getByText("bot を有効にできませんでした。")).toBeDefined();
+    await readStatusBySaving(true, "確認しない");
+    expect(screen.queryByText("bot は無効です")).toBeNull();
+    await readStatusBySaving(false, "毎回確認");
+    expect(screen.getByText("bot は無効です")).toBeDefined();
+    expect(screen.queryByText("bot を有効にできませんでした。")).toBeNull();
   });
 
   it("does not take a read from before it was enabled for whether it is", async () => {

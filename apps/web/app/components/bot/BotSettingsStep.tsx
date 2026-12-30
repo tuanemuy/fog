@@ -52,12 +52,15 @@ const PROMPT_LIMIT_TEXT = `${SYSTEM_PROMPT_MAX_CODE_POINTS.toLocaleString("ja-JP
 const ELSEWHERE = "別の画面で設定が更新されました。";
 const EDIT_AGAIN = "最新の設定から編集し直してください。";
 const NOT_READ = "最新の設定を読み込めませんでした。";
+const READING = "設定を読み込んでいます…";
 const NOT_SAVED = "設定を保存できませんでした。";
 const NOT_KNOWN = "設定を保存できたか確かめられませんでした。";
 
 type Failure =
-  /** Another screen saved first; `reread` once its settings are shown. */
-  | Readonly<{ kind: "elsewhere"; reread: boolean }>
+  /** Another screen saved first. */
+  | Readonly<{ kind: "elsewhere" }>
+  /** So it did, and its settings could not be read. */
+  | Readonly<{ kind: "elsewhereUnread"; error: unknown }>
   | Readonly<{ kind: "save"; error: unknown; keepsPrompt: boolean }>;
 
 /** `null` is the default prompt. */
@@ -83,10 +86,14 @@ const isMadeBy = (
     (change.kind === "prompt" ? change.prompt : promptOf(over));
 
 function failureText(failure: Failure, unanswered: boolean): string {
-  if (failure.kind === "save") {
-    return displayFailure(failure.error, unanswered ? NOT_KNOWN : NOT_SAVED);
+  switch (failure.kind) {
+    case "elsewhere":
+      return `${ELSEWHERE}${EDIT_AGAIN}`;
+    case "elsewhereUnread":
+      return `${ELSEWHERE}${displayFailure(failure.error, NOT_READ)}`;
+    case "save":
+      return displayFailure(failure.error, unanswered ? NOT_KNOWN : NOT_SAVED);
   }
-  return `${ELSEWHERE}${failure.reread ? EDIT_AGAIN : NOT_READ}`;
 }
 
 function refusalOf(prompt: PromptDraft): string | null {
@@ -98,6 +105,9 @@ function refusalOf(prompt: PromptDraft): string | null {
     ? `${PROMPT_LIMIT_TEXT}以内に短くしてください。`
     : null;
 }
+
+/** The settings are being read before they are shown, or could not be. */
+type Unread = "reading" | Readonly<{ error: unknown }>;
 
 /**
  * 「bot の設定」: what the bot asks before, and the instructions it works on.
@@ -113,7 +123,7 @@ export function BotSettingsStep({
   onBusy: (busy: boolean) => void;
   onClose: () => void;
 }>) {
-  const [unread, setUnread] = useState<"reading" | "failed" | null>(
+  const [unread, setUnread] = useState<Unread | null>(
     bot.settingsInDoubt ? "reading" : null,
   );
   const [pending, setPending] = useState(false);
@@ -126,8 +136,8 @@ export function BotSettingsStep({
     try {
       await bot.refreshStatus();
       setUnread(null);
-    } catch {
-      setUnread("failed");
+    } catch (error) {
+      setUnread({ error });
     }
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens
@@ -135,35 +145,31 @@ export function BotSettingsStep({
     if (unread !== null) void read();
   }, []);
 
-  return (
+  return unread === null ? (
+    <SettingsForm
+      bot={bot}
+      pending={pending}
+      onPending={(waits) => {
+        setPending(waits);
+        onBusy(waits);
+      }}
+      onClose={onClose}
+      ref={kept}
+    />
+  ) : (
     <>
-      {unread === null ? (
-        <SettingsForm
-          bot={bot}
-          pending={pending}
-          onPending={(waits) => {
-            setPending(waits);
-            onBusy(waits);
-          }}
-          onClose={onClose}
-          ref={kept}
-        />
-      ) : (
-        <>
-          <StepHeader title="bot の設定" onBack={onClose} />
-          <div ref={kept} tabIndex={-1} className="outline-none">
-            {unread === "reading" ? (
-              <LoadingRow label="設定を読み込んでいます…" />
-            ) : (
-              <InlineAlert
-                retry={{ label: "再読み込み", onRetry: () => void read() }}
-              >
-                {NOT_READ}
-              </InlineAlert>
-            )}
-          </div>
-        </>
-      )}
+      <StepHeader title="bot の設定" onBack={onClose} />
+      <div ref={kept} tabIndex={-1} className="outline-none">
+        {unread === "reading" ? (
+          <LoadingRow label={READING} />
+        ) : (
+          <InlineAlert
+            retry={{ label: "再読み込み", onRetry: () => void read() }}
+          >
+            {displayFailure(unread.error, NOT_READ)}
+          </InlineAlert>
+        )}
+      </div>
     </>
   );
 }
@@ -199,6 +205,8 @@ function SettingsForm({
   const [failure, setFailure] = useState<Failure | null>(null);
   /** Sent, and neither its answer nor the settings since could be read. */
   const [unanswered, setUnanswered] = useState<Change | null>(null);
+  /** What is waited for is only a read. */
+  const [rereading, setRereading] = useState(false);
   const inFlight = useRef(false);
   const modeName = useId();
   const promptId = useId();
@@ -231,15 +239,15 @@ function SettingsForm({
 
   const showElsewhere = (latest: BotSettingsView) => {
     take(latest);
-    setFailure({ kind: "elsewhere", reread: true });
+    setFailure({ kind: "elsewhere" });
   };
 
   const reread = async () => {
     try {
       showElsewhere((await bot.refreshStatus()).settings);
-    } catch {
+    } catch (error) {
       bot.doubtSettings();
-      setFailure({ kind: "elsewhere", reread: false });
+      setFailure({ kind: "elsewhereUnread", error });
     }
   };
 
@@ -326,10 +334,15 @@ function SettingsForm({
   };
 
   const retryOf = (failure: Failure) => {
-    if (failure.kind === "elsewhere") {
-      return failure.reread
-        ? undefined
-        : { label: "再読み込み", onRetry: () => void run(reread) };
+    if (failure.kind === "elsewhere") return undefined;
+    if (failure.kind === "elsewhereUnread") {
+      return {
+        label: "再読み込み",
+        onRetry: () => {
+          setRereading(true);
+          void run(reread).then(() => setRereading(false));
+        },
+      };
     }
     const { keepsPrompt } = failure;
     return refusal === null && (changed || keepsPrompt)
@@ -349,7 +362,8 @@ function SettingsForm({
         className="flex flex-1 flex-col gap-2xl font-base outline-none"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
-          if (refusal === null) void run(() => save(false));
+          const keepsPrompt = failure?.kind === "save" && failure.keepsPrompt;
+          if (refusal === null) void run(() => save(keepsPrompt));
         }}
       >
         <section aria-labelledby={modeName}>
@@ -485,6 +499,7 @@ function SettingsForm({
             <FieldError id={promptErrorId}>{refusal}</FieldError>
           )}
         </section>
+        {rereading ? <LoadingRow label={READING} /> : null}
         {failure === null ? null : (
           <InlineAlert retry={retryOf(failure)}>
             {failureText(failure, unanswered !== null)}
@@ -507,7 +522,7 @@ function SettingsForm({
             disabled={pending || refusal !== null || !changed}
             busy={pending}
           >
-            {pending ? "保存しています…" : "保存する"}
+            {pending && !rereading ? "保存しています…" : "保存する"}
           </Button>
         </div>
       </form>

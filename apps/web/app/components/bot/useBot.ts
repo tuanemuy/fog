@@ -129,6 +129,9 @@ export function useBot({
       if (botEnabled !== undefined && turn > order.current.botEnabled) {
         order.current.botEnabled = turn;
         setStatus((current) => ({ ...current, botEnabled }));
+        if (botEnabled) {
+          setEnablingAgain((current) => ({ ...current, failure: null }));
+        }
       }
     },
     [],

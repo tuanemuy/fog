@@ -23,7 +23,7 @@ type Method = keyof ConversationServer;
 const AT = new Date("2026-06-18T01:24:00.000Z");
 const READS = ["search", "get", "list_topics", "recent_memos"];
 
-const refusal = (kind: "business" | "notFound" | "conflict", code: string) =>
+export const refusal = (kind: SerializedError["kind"], code: string) =>
   new AppServerError({ kind, code, message: code } as SerializedError);
 
 /**
