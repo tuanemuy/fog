@@ -11,6 +11,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/layout/AppShell";
+import { SettingsUnavailable } from "@/components/settings/SettingsUnavailable";
 import { RoutePendingFallback } from "@/components/ui/RoutePendingFallback";
 import { Route } from "@/routes/_app/settings";
 
@@ -18,6 +19,8 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-start")>()),
   useServerFn: (fn: unknown) => fn,
 }));
+
+vi.mock("@/components/auth/actions", () => ({ logoutFn: vi.fn() }));
 
 beforeEach(() => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
@@ -90,6 +93,14 @@ describe("the settings' route", () => {
     await draw("/settings", { list: Promise.resolve(<p>設定の一覧</p>) });
     expect(await screen.findByText("設定の一覧")).toBeTruthy();
     expect(skeleton()).toBeNull();
+    expectNoSearchInHeader();
+  });
+
+  it("has none when the account cannot be read", async () => {
+    await draw("/settings", { list: Promise.resolve(<SettingsUnavailable />) });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "読み込めませんでした",
+    );
     expectNoSearchInHeader();
   });
 
