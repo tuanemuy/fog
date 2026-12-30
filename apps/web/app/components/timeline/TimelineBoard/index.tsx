@@ -76,37 +76,55 @@ function byTimeline(a: TimelineItemView, b: TimelineItemView): number {
 }
 
 /**
- * Merges the loader's window with the pages scrolled in since and the
- * in-item saves reported by the leaves. For a memo present twice the
- * higher `version` wins — `version` only ever grows, so that is the
- * re-base rule for both a refetched loader page and an edit that landed
- * before the refetch — and the loader page wins a tie. The window is
- * contiguous, so what `loaded` holds between its two ends and the window does
- * not is gone from the timeline.
+ * Both lists as one. For a memo in both the higher `version` wins — `version`
+ * only ever grows, so that is the re-base rule for both a refetched window and
+ * an edit that landed before the refetch — and `first` wins a tie.
  */
 export function mergeTimeline(
-  initial: readonly TimelineItemView[],
-  loaded: readonly TimelineItemView[],
+  first: readonly TimelineItemView[],
+  second: readonly TimelineItemView[],
 ): TimelineItemView[] {
-  const byId = new Map<string, TimelineItemView>();
-  const newest = initial.at(0);
-  const oldest = initial.at(-1);
-  const inWindow = (memo: TimelineItemView) =>
-    newest !== undefined &&
-    oldest !== undefined &&
-    byTimeline(newest, memo) < 0 &&
-    byTimeline(memo, oldest) < 0;
-  const windowIds = new Set(initial.map((memo) => memo.id));
-  for (const memo of loaded) {
-    if (windowIds.has(memo.id) || !inWindow(memo)) byId.set(memo.id, memo);
-  }
-  for (const memo of initial) {
+  const byId = new Map(second.map((memo) => [memo.id, memo]));
+  for (const memo of first) {
     const known = byId.get(memo.id);
     if (known === undefined || known.version <= memo.version) {
       byId.set(memo.id, memo);
     }
   }
   return [...byId.values()].sort(byTimeline);
+}
+
+/**
+ * Whether `window` answers for the place `memo` has on the timeline: from its
+ * first memo to its last, and on past an end that has no cursor.
+ */
+export function windowCovers(
+  { items, newerCursor, olderCursor }: TimelineWindowView,
+  memo: TimelineItemView,
+): boolean {
+  const newest = items.at(0);
+  const oldest = items.at(-1);
+  return (
+    (newerCursor === null ||
+      (newest !== undefined && byTimeline(newest, memo) <= 0)) &&
+    (olderCursor === null ||
+      (oldest !== undefined && byTimeline(memo, oldest) <= 0))
+  );
+}
+
+/**
+ * What `window` leaves of the memos held beside it. A memo it covers and does
+ * not carry is gone from the timeline: deleted elsewhere, or edited until it no
+ * longer matches the keyword. About the memos beyond it, it says nothing.
+ */
+export function pruneToWindow(
+  window: TimelineWindowView,
+  held: readonly TimelineItemView[],
+): TimelineItemView[] {
+  const carried = new Set(window.items.map((memo) => memo.id));
+  return held.filter(
+    (memo) => carried.has(memo.id) || !windowCovers(window, memo),
+  );
 }
 
 /** Display-only grouping by calendar date (`spec/pages/index.md`, P-04). */
@@ -191,18 +209,27 @@ export function TimelineBoard({
 
   // A refetched window starts at the newest memo again, so a new memo pushes
   // its last one out — to before the first page already scrolled in, which
-  // would leave a hole. Once a page is in, the window it replaces joins them.
-  const [lastWindow, setLastWindow] = useState(initial.items);
-  if (lastWindow !== initial.items) {
-    setLastWindow(initial.items);
-    if (cursors.older !== undefined || cursors.newer !== undefined) {
-      setLoaded((current) => mergeTimeline(lastWindow, current));
-    }
+  // would leave a hole. Once a page is in or on its way, the window it replaces
+  // joins them. What that window had dropped goes for good, or it would be back
+  // with a window that ends short of it.
+  const [lastWindow, setLastWindow] = useState<TimelineWindowView>(initial);
+  if (lastWindow !== initial) {
+    setLastWindow(initial);
+    const paged =
+      cursors.older !== undefined ||
+      cursors.newer !== undefined ||
+      loadingOlder ||
+      loadingNewer;
+    setLoaded((current) => {
+      const held = pruneToWindow(lastWindow, current);
+      return paged ? mergeTimeline(lastWindow.items, held) : held;
+    });
   }
 
-  const base = mergeTimeline(initial.items, loaded).filter(
-    (memo) => !removed.has(memo.id),
-  );
+  const base = mergeTimeline(
+    initial.items,
+    pruneToWindow(initial, loaded),
+  ).filter((memo) => !removed.has(memo.id));
   const [shown, removeShown] = useOptimistic(base, (current, id: string) =>
     current.filter((memo) => memo.id !== id),
   );
