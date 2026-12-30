@@ -53,13 +53,19 @@
   }
 
   /* タップで既定のハイライトの四角が出ると、操作面の形がプリミティブの
-     定義から外れる */
+     定義から外れる。`data-pressable` は、button にできない押せる面の印 */
   button,
   a,
   input,
   textarea,
-  label {
+  label,
+  [data-pressable] {
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 無効な部品はその上のクリックを捨てる。押せる面の中では、面に届かせる */
+  [data-pressable] :disabled {
+    pointer-events: none;
   }
 
   /* `prefers-reduced-motion: reduce` では transition を無効化する（全画面共通） */

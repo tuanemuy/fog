@@ -1254,3 +1254,21 @@ describe("TimelineBoard: delete is owned by the board", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 });
+
+describe("TimelineBoard: an edit opened from a memo's body", () => {
+  it("gives the focus back to the list without scrolling it", async () => {
+    await renderSwappable(page([memo("m1", "朝の散歩", JAN_1_LATE)]));
+    const list = screen.getByRole("region", { name: "メモ一覧" });
+    // A browser focuses the nearest focusable element around a press; jsdom
+    // does not.
+    act(() => list.focus());
+    fireEvent.click(screen.getByText("朝の散歩"));
+    const editor = await screen.findByRole("dialog", { name: "メモを編集" });
+    expect(document.activeElement).toBe(within(editor).getByRole("textbox"));
+
+    const focus = vi.spyOn(list, "focus");
+    fireEvent.click(within(editor).getByRole("button", { name: "キャンセル" }));
+    expect(document.activeElement).toBe(list);
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+});
