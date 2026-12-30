@@ -271,6 +271,7 @@ describe("a move made while another part loads", () => {
       void router.navigate({ to: "/", search } as never);
   const leave: Step = (router) => void router.navigate({ to: "/topics" });
   const back: Step = (router) => router.history.back();
+
   /** Every step after the first is made with the first screen still there. */
   async function drawAndMove(path: string, before: Step[], steps: Step[]) {
     let check = () => Promise.resolve();

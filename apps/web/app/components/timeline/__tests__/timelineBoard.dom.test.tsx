@@ -712,6 +712,7 @@ describe("TimelineBoard: a memo edited", () => {
   const b = memo("b", "朝の市場", at(7));
   const c = memo("c", "朝の喫茶", at(6));
   const d = memo("d", "朝の電車", at(5));
+
   it.each([
     ["first", a, [b, c]],
     ["middle", b, [a, c]],

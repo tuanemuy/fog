@@ -28,3 +28,18 @@
 ### Consequences
 
 - ドックと「メモを書く」の有無はパスだけで決まる
+
+## ADR-003: `jumpToDate` の `keyword` は port まで取り除き、`getTimeline` の `keyword` は残す
+
+### Context
+
+`jumpToDate` に `keyword` を渡していたのは、絞り込み中のタイムラインだけだった。`findTimelineAround` のもう一方の呼び手（`showMemoInTimeline`）は、もともと `null` を渡していた。
+
+### Decision
+
+`jumpToDate` の入力と DTO、`findTimelineAround` の `keyword`、アンカーを引く文の `LIKE` 条件を取り除く。`getTimeline` と `findTimelinePage` の `keyword` は、「メモを選ぶ」（P-09）が使うので残す。
+
+### Consequences
+
+- 日付の前後の窓は、いつも全件から作られる
+- `getTimeline` の `keyword` とカーソルの組み合わせは、日付ジャンプのテストが通していた。そのテストが無くなるので、`getTimeline` 自身のテストを足した
