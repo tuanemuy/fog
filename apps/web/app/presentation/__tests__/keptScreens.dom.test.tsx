@@ -489,7 +489,12 @@ describe("the screen of what was just changed", () => {
     const router = await open("/documents/d1");
     await screen.findByText("1回目の内容");
     page = () => <Save />;
-    await act(() => router.navigate({ to: "/documents/d1/edit" }));
+    await act(() =>
+      router.navigate({
+        to: "/documents/$documentId/edit",
+        params: { documentId: "d1" },
+      }),
+    );
     const save = await screen.findByRole("button", { name: "保存" });
     page = content;
     cut = "the call";
@@ -511,7 +516,12 @@ describe("the screen of what was just changed", () => {
     const answer = deferred();
     arrival = () => answer.promise;
     cut = "the promise";
-    await act(() => router.navigate({ to: "/documents/d1" }));
+    await act(() =>
+      router.navigate({
+        to: "/documents/$documentId",
+        params: { documentId: "d1" },
+      }),
+    );
     const field = await draft();
     write(field);
     await act(async () => answer.resolve());
@@ -645,7 +655,7 @@ describe("what is not kept", () => {
 
   it.each([
     ["/documents/d1", "/documents/d2"],
-    ["/?q=朝", "/?q=昼"],
+    ["/?date=2026-06-01", "/?date=2026-06-02"],
   ])("is never shown for another target (%s to %s)", async (from, to) => {
     const router = await open(from);
     await screen.findByText(KEPT);
