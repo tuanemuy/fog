@@ -23,7 +23,7 @@ type Loads = {
   shown: number;
   /** The parts of the screen that are of an earlier load, and which. */
   kept: Map<string, number>;
-  /** The last one that failed while something was kept in its place. */
+  /** The newest one that failed while something was kept in its place. */
   failed: number;
 };
 

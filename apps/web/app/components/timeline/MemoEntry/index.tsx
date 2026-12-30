@@ -67,11 +67,10 @@ export function MemoEntry({
       aria-current={highlighted ? "true" : undefined}
     >
       <div className="flex min-h-line-sm items-center justify-between gap-md">
-        <p className="whitespace-pre text-label font-semibold tracking-latin">
+        <p className="text-meta font-regular text-muted">
           <time dateTime={memo.postedAt.toISOString()}>
             {formatTime(memo.postedAt)}
           </time>
-          {memo.latestRevisionNumber > 1 ? "   ·   編集済み" : null}
         </p>
         <ActionMenu label="メモの操作" placement="bare">
           <ActionMenuItem icon="edit" onSelect={() => setEditing(true)}>

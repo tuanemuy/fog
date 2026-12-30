@@ -352,7 +352,7 @@ export function SearchWaiting({
 function SearchFailed() {
   const router = useRouter();
   return (
-    <div role="alert">
+    <div role="alert" data-load-failed="">
       <ResultCard
         title="検索できませんでした"
         description="通信環境を確認してください。"

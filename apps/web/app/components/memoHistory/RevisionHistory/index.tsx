@@ -1,7 +1,6 @@
 "use client";
 
 import type { MemoRevisionsView } from "@repo/core/application/memo/view";
-import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { RailCard, RailLink } from "@/components/layout/RailCard";
 import { Rail } from "@/components/layout/ShellSlots";
@@ -9,6 +8,7 @@ import { ButtonLink } from "@/components/ui/ButtonLink";
 import { useToday } from "@/components/ui/Today";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDate, formatDateTime } from "@/presentation/time";
+import { useOpenChanged } from "@/presentation/useOpenChanged";
 import { diffMemoRevisionsFn, rollbackMemoFn } from "../actions";
 import { HistorySubject } from "../HistorySubject";
 import { RevisionComparison } from "../RevisionComparison";
@@ -27,7 +27,7 @@ export function RevisionHistory({
   memo,
   revisions,
 }: RevisionHistoryProps) {
-  const router = useRouter();
+  const open = useOpenChanged();
   const today = useToday();
   const fetchDiff = useServerFn(diffMemoRevisionsFn);
   const rollback = useServerFn(rollbackMemoFn);
@@ -67,9 +67,7 @@ export function RevisionHistory({
             "rollbackMemoFn",
           );
           if (result === "unchanged") return "unchanged";
-          // The timeline's cached window still holds the body from before.
-          await router.invalidate();
-          await router.navigate({ to: "/", search: { memo: memoId } });
+          await open({ to: "/", search: { memo: memoId } });
           return "rolledBack";
         }}
       />

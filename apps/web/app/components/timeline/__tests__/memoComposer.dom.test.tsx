@@ -126,6 +126,17 @@ describe("MemoComposerProvider: posting", () => {
     expect(submit().disabled).toBe(false);
   });
 
+  it("writes the placeholder in the grey of every other field, and what is typed in ink", async () => {
+    await draw();
+    click("書く");
+    expect(field().placeholder).toBe("メモを入力");
+    const look = field().className.split(" ");
+    expect(look.filter((name) => name.startsWith("placeholder:"))).toEqual([
+      "placeholder:text-muted",
+    ]);
+    expect(look).toContain("text-ink");
+  });
+
   it("stays open and holds everything until the server has the memo", async () => {
     const post = deferred<unknown>();
     mocks.postMemoFn.mockReturnValue(post.promise);
@@ -166,9 +177,9 @@ describe("MemoComposerProvider: posting", () => {
     expect(mocks.postMemoFn).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves the narrowed timeline for the whole one, where the memo stands at the head", async () => {
+  it("leaves the timeline of a day for the whole one, where the memo stands at the head", async () => {
     mocks.postMemoFn.mockResolvedValue({ memo: { id: "m1" } });
-    const { router } = await draw({ path: "/?q=喫茶&date=2026-06-18" });
+    const { router } = await draw({ path: "/?date=2026-06-18" });
     click("書く");
     write("朝の散歩");
     fireEvent.click(submit());
@@ -288,7 +299,7 @@ describe("MemoComposerProvider: the draft", () => {
     expect(field().value).toBe("書きかけ");
   });
 
-  it.each(["/topics", "/?q=喫茶&date=2026-06-18", "/"] as const)(
+  it.each(["/topics", "/?date=2026-06-18", "/"] as const)(
     "goes from %s to the head of the whole timeline, where the kept draft stands",
     async (path) => {
       const { router, scrollTo } = await draw({ path });

@@ -111,11 +111,11 @@ describe("AiConnectionsPanel", () => {
     await revokeAll();
     const running = await screen.findByRole("button", { name: "解除中…" });
     expect((running as HTMLButtonElement).disabled).toBe(true);
-    settle({ revokedCount: 1, failedCount: 0 });
+    settle({ revokedCount: 0, failedCount: 1 });
     await screen.findByRole("button", { name: REVOKE_ALL });
   });
 
-  it("revokes everything, reconciles, and says how many in a toast with nothing left on the screen", async () => {
+  it("revokes everything, reconciles, and says how many in a toast with nothing left on the screen, even if the reload brings no new list", async () => {
     mocks.revokeAllAiClientConnectionsFn.mockResolvedValue({
       revokedCount: 3,
       failedCount: 0,
@@ -126,8 +126,10 @@ describe("AiConnectionsPanel", () => {
     await waitFor(() =>
       expect(toastsShown()).toEqual(["3件の接続を解除しました"]),
     );
-    expect(invalidate).toHaveBeenCalled();
+    await waitFor(() => expect(invalidate).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(await screen.findByText("有効な接続はありません。")).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   // A partial failure is split — the part that went through is a toast, the
@@ -156,7 +158,7 @@ describe("AiConnectionsPanel", () => {
         "1件の接続を解除しました",
       ]),
     );
-    await screen.findByRole("button", { name: "すべての接続を解除" });
+    expect(await screen.findByText("有効な接続はありません。")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(mocks.revokeAllAiClientConnectionsFn).toHaveBeenCalledTimes(2);
   });

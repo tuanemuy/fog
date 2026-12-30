@@ -94,6 +94,14 @@ describe("RelatedMemos", () => {
     expectInternalHrefsToResolve();
   });
 
+  it("writes when a memo was posted in the grey of supplementary text", async () => {
+    await draw(<RelatedMemos memos={[relatedMemo("m1", "抜粋")]} />);
+    const look = screen.getByText("1月1日 23:00").classList;
+    expect(look.contains("text-meta")).toBe(true);
+    expect(look.contains("text-muted")).toBe(true);
+    expect(look.contains("font-semibold")).toBe(false);
+  });
+
   it("is not there without a memo", async () => {
     await draw(<RelatedMemos memos={[]} />);
     expect(screen.queryByRole("region")).toBeNull();
