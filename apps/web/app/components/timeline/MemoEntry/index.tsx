@@ -245,31 +245,47 @@ function MemoEditDialog({ memo, onSaved, onClose }: MemoEditDialogProps) {
     }
   };
 
+  // The press that opens the editor may be the first of a double click, whose
+  // second lands on whatever the editor draws there: キャンセル, or 保存.
+  const opening = useRef(true);
+  const dropRestOfOpeningPress = (event: MouseEvent<HTMLElement>) => {
+    if (event.detail <= 1) opening.current = false;
+    if (!opening.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   const latest = conflict?.latestRevision;
   return (
-    <MemoEditor
-      title="メモを編集"
-      submitLabel={conflict === null ? "保存" : "上書き保存"}
-      pendingLabel="保存中"
-      meta={formatPostedAt(memo.postedAt, today)}
-      body={body}
-      onBodyChange={setBody}
-      pending={pending}
-      error={error}
-      notice={
-        latest === undefined ? null : (
-          <p
-            role="alert"
-            className="text-control font-medium text-urgent wrap-anywhere"
-          >
-            編集中に{actorLabel(latest.actor)}がメモを更新しました（
-            {formatDateTime(latest.createdAt, today)}
-            ）。上書きすると、あなたの編集内容が保存されます。
-          </p>
-        )
-      }
-      onSubmit={() => void save()}
-      onClose={onClose}
-    />
+    <div
+      className="contents"
+      onMouseDownCapture={dropRestOfOpeningPress}
+      onClickCapture={dropRestOfOpeningPress}
+    >
+      <MemoEditor
+        title="メモを編集"
+        submitLabel={conflict === null ? "保存" : "上書き保存"}
+        pendingLabel="保存中"
+        meta={formatPostedAt(memo.postedAt, today)}
+        body={body}
+        onBodyChange={setBody}
+        pending={pending}
+        error={error}
+        notice={
+          latest === undefined ? null : (
+            <p
+              role="alert"
+              className="text-control font-medium text-urgent wrap-anywhere"
+            >
+              編集中に{actorLabel(latest.actor)}がメモを更新しました（
+              {formatDateTime(latest.createdAt, today)}
+              ）。上書きすると、あなたの編集内容が保存されます。
+            </p>
+          )
+        }
+        onSubmit={() => void save()}
+        onClose={onClose}
+      />
+    </div>
   );
 }

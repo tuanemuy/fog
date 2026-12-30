@@ -603,6 +603,29 @@ describe("MemoEntry body", () => {
     },
   );
 
+  it("stays open through the rest of the double click that opened it", async () => {
+    await draw({ memo: item });
+    press(text());
+    for (const name of ["キャンセル", "保存"]) {
+      const button = screen.getByRole("button", { name });
+      // `false`: the press neither takes the focus nor submits the form.
+      expect(fireEvent.mouseDown(button, { detail: 2 })).toBe(false);
+      expect(fireEvent.click(button, { detail: 2 })).toBe(false);
+    }
+    expect(dialog()).not.toBeNull();
+    expect(mocks.editMemoFn).not.toHaveBeenCalled();
+  });
+
+  it("answers a double click of its own", async () => {
+    await draw({ memo: item });
+    press(text());
+    const cancel = screen.getByRole("button", { name: "キャンセル" });
+    expect(fireEvent.mouseDown(cancel, { detail: 1 })).toBe(true);
+    expect(fireEvent.mouseDown(cancel, { detail: 2 })).toBe(true);
+    fireEvent.click(cancel, { detail: 2 });
+    expect(dialog()).toBeNull();
+  });
+
   it("opens whatever is selected outside it", async () => {
     await draw({ memo: item });
     window.getSelection()?.selectAllChildren(screen.getByText("古い設計"));
