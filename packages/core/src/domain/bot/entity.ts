@@ -23,6 +23,7 @@ import {
   RecordedToolName,
   RejectionReason,
   SystemPromptText,
+  TOOL_CALL_INPUTS_TOTAL_MAX_BYTES,
   ToolCallError,
   ToolCallId,
   ToolCallInput,
@@ -273,6 +274,34 @@ function draftToToolCall(
       );
 }
 
+/** @throws BusinessRuleError `TooManyToolCalls` / `ToolCallInputTooLarge` for the message as a whole. */
+function draftsToToolCalls(
+  drafts: readonly ToolCallDraft[],
+  messageId: ConversationMessageId,
+  now: Date,
+): readonly ToolCall[] {
+  if (drafts.length > MAX_TOOL_CALLS_PER_MESSAGE) {
+    refuse(
+      BotErrorCode.TooManyToolCalls,
+      `A bot message carries at most ${MAX_TOOL_CALLS_PER_MESSAGE} tool calls`,
+    );
+  }
+  const toolCalls = drafts.map((draft, ordinal) =>
+    draftToToolCall(draft, messageId, ordinal, now),
+  );
+  const totalBytes = toolCalls.reduce(
+    (total, { input }) => total + ToolCallInput.byteLength(input),
+    0,
+  );
+  if (totalBytes > TOOL_CALL_INPUTS_TOTAL_MAX_BYTES) {
+    refuse(
+      BotErrorCode.ToolCallInputTooLarge,
+      `The tool call inputs of a bot message must be at most ${TOOL_CALL_INPUTS_TOTAL_MAX_BYTES} bytes together`,
+    );
+  }
+  return toolCalls;
+}
+
 function advance(
   conversation: Conversation,
   changes: Partial<
@@ -405,15 +434,6 @@ export const Conversation = {
       }
     }
     const { body } = params;
-    if (
-      body.completion === "complete" &&
-      body.toolCalls.length > MAX_TOOL_CALLS_PER_MESSAGE
-    ) {
-      refuse(
-        BotErrorCode.TooManyToolCalls,
-        `A bot message carries at most ${MAX_TOOL_CALLS_PER_MESSAGE} tool calls`,
-      );
-    }
     const id = ConversationMessageId.create(params.messageId);
     const seq = nextSeq(conversation);
     const base = {
@@ -434,9 +454,7 @@ export const Conversation = {
           : {
               ...base,
               completion: "complete",
-              toolCalls: body.toolCalls.map((draft, ordinal) =>
-                draftToToolCall(draft, id, ordinal, now),
-              ),
+              toolCalls: draftsToToolCalls(body.toolCalls, id, now),
             },
     };
   },

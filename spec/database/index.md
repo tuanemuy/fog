@@ -532,10 +532,10 @@ CHECK (seq <> 1 OR role = 'user')
 
 | 名前 | 定義 | 用途 |
 |---|---|---|
-| `conv_msgs_seq_uq` | UNIQUE (`conversation_id`, `seq`) | `seq` の一意性の防衛線（違反 → `SystemError(DatabaseError)`。一次的な担保はルートの OCC）。`findLastMessageSummary`（最大の `seq`）、`listMessagePage`（`seq` 降順の範囲）、`removeMessagesFrom`（`seq >= ?` の範囲）、`listByUpdatedAt` と `findFirstUserMessageHead` の先頭メッセージの引き当て（`seq = 1`） |
+| `conv_msgs_seq_uq` | UNIQUE (`conversation_id`, `seq`) | `seq` の一意性の防衛線（違反 → `SystemError(DatabaseError)`。一次的な担保はルートの OCC）。`findLastMessageSummary`（最大の `seq`）、`listMessagePage`（`seq` 降順の範囲）、`removeMessagesFrom`（`seq >= ?` の範囲）、`listByUpdatedAt` の先頭と最後のメッセージの引き当て（`seq = 1` / `seq = message_count`）、`findFirstUserMessageHead`（`seq = 1`） |
 
 - `findMessageSummary(conversationId, messageId)` は PK 引きに `conversation_id = ?` を足す（その会話に属さない ID は空になる）
-- `listByUpdatedAt` の `firstUserMessageHead` は、1ページ分の会話 ID について `seq = 1` の行の `text` の先頭を `substr` で引く。ID 群を `IN (?, …)` へ展開するので、**ページサイズを 100 bind parameter の内側に収める**（AGENTS.md「Storage limits」）
+- `listByUpdatedAt` の `firstUserMessageHead` と `latestMessageHead` は、`seq = 1` の行と `seq = message_count` の行を `conv_msgs_seq_uq` の結合で引き、`text` の先頭を `substr` で取る
 
 ### conversation_tool_calls
 
@@ -674,7 +674,7 @@ CHECK (
 - **ツール呼び出しの入力と出力を同じ行に置かないのはこの予算のためである。** 入力はドキュメント本文（`DocumentBody` の 400,000 文字。JSON に直列化すると 1,600,000 バイトを超えうる）を含みうるので、出力の 500,000 バイトと合わせると予算を超える。**限界: 上限いっぱいの本文を持つ入力は `ToolCallInput` の 1,800,000 バイトを超えることがあり、bot からは記録できない**（domains/index.md「AI 操作の本体と入口」の bot の入口の例外）
 - **大きな列の上限（domains/bot.md の各 VO が正本）と予算の照合**: `UserMessageText` 20,000 文字（80,000 バイト）/ `AssistantMessageText` 100,000 文字（400,000 バイト）/ `ConversationTitle` 100 文字（400 バイト）/ `ToolCallInput` 1,800,000 バイト / `ToolCallError` の `code` 64 文字・`message` 1,000 文字（合わせて 4,256 バイト）。最も大きい `conversation_tool_calls` の行は 1,800,000 + 179 + max(8, 2,000, 10 + 4,256) = 1,804,445 バイトで、予算に約 195,000 バイト（約 10%）の予備を残す。`conversation_messages` の行は最大 400,422 バイト、`conversation_digests` の行は最大 400,333 バイト、`conversations` の行は最大 584 バイト
 - **名前とプロバイダの列の最大は、書く時点の値オブジェクトが受ける値から数えた値であり、型から導けない。** `tool` の 15 バイトと `always_allowed_tools` の 100 バイトは目録から、`provider` の 9 バイトは `Provider` から数えた。記録済みの値は現在の集合に縛らないが、書く値はつねに書く時点の集合に入るので、目録に長い名前や書き込み・削除の操作を足すとき、`Provider` に長い値を足すときは、この予算を合わせて直す
-- **`listMessagePage` の1ページの総バイト数の上限（運用値）は、1件の発言では破れうる。** 1ページは最低1件を返すので、ツール呼び出し 16 件ぶんの入力と出力（それぞれ上の上限まで）を持つ1件の発言はそのまま返る
+- **`listMessagePage` の1ページの総バイト数の上限（運用値）は、1件の発言では破れうる。** 1ページは最低1件を返すので、上限いっぱいの入力（1発言の合計 4,000,000 バイト）と出力（500,000 バイト × 16 件）を持つ1件の発言は、約 12.4 MB でそのまま返る。Durable Object の RPC の上限（32 MiB）には収まる（domains/bot.md `ToolCallInput`）
 
 ### jobs
 

@@ -24,12 +24,6 @@
 - 効く箇所: usecases/bot.md「ツール実行の業務エラーの記録（Durable Object の RPC 入口）」`classifyToolCallFailure`
 - 読み手の引用: 「会話の側の手順に `BotErrorCode` 以外のコードを投げる部品（`BotActor.forToolCall` が組み立てる identity の `ClientName` など）が加わったときや、AI 操作に重なるコードが足されたときに崩れる」
 
-### 1件の発言だけで RPC の大きさの上限を超えうる
-
-- 問い: ツール呼び出しが 16 件で入力・出力がどれも上限いっぱいだと、発言1件は約 36.8 MB になる。Workers の RPC の大きさの上限（読み手は 32 MiB と理解しているが未確認）を確かめ、超えるならページはツールの出力を含めずに返し、出力は別の読みで引くか
-- 効く箇所: domains/bot.md `ConversationRepository.listMessagePage` と usecases/bot.md getConversation
-- 読み手の引用: 「上限を超えると、その発言を含むページを読めず、会話を開けない。`appendAssistantMessage` の要求は約 29 MB なので記録はでき、読みだけが通らない」
-
 ### Google の Gemini 3 系の thought signature
 
 - 問い: Gemini 3 系は関数呼び出しの往復で thought signature を検証し、返さないと 400 になると読み手は理解している（未確認）。会話の保存形式は署名を持たないので、そのとおりならツールの往復が通らない。Google の文書で確かめ、検証回避の手段を使うか、該当するファミリーを許可リストから外すか

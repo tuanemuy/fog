@@ -29,3 +29,9 @@
 - **Context:** P-15 の会話一覧は直近の発言の抜粋を並べる。`listConversations` の出力とポートの射影には無かった。
 - **Decision:** `ConversationRepository.listByUpdatedAt` の射影に、最初の利用者の発言の先頭と直近の発言の先頭（役割と先頭 100 文字）を足す。
 - **Consequences:** 一覧は 1 回の RPC で描ける。抜粋は読み取りの射影で、集約は持たない。
+
+## ADR-006: 1 件の発言が持つツール入力の合計に上限を置く
+
+- **Context:** Workers の RPC の上限は直列化して 32 MiB である（Cloudflare の Workers RPC の文書）。入力 1,800,000 バイトと出力 500,000 バイトが 16 件そろうと約 36.8 MB になり、記録はできて読めない発言が生まれる。
+- **Decision:** 発言 1 件の入力の合計を 4,000,000 バイトに限る（`TOOL_CALL_INPUTS_TOTAL_MAX_BYTES`。超えれば `ToolCallInputTooLarge`）。最大の発言は UTF-8 で約 12.4 MB、すべての文字列が 2 バイト文字として直列化されても約 24.8 MB である。
+- **Consequences:** 記録できた発言は必ず読める。出力を別の読みに分ける案は、上限に近い発言のためだけに画面の読みを 2 段にするので採らない。

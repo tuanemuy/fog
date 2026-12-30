@@ -20,6 +20,8 @@ import { isRehydrationError } from "@repo/core/domain/error";
 import { isCodedError } from "@repo/core/lib/error";
 import { createAccountStore } from "./stores/accountStore";
 import { createAiClientConnectionRepository } from "./stores/aiClientConnectionRepository";
+import { createBotSettingsRepository } from "./stores/botSettingsRepository";
+import { createConversationRepository } from "./stores/conversationRepository";
 import { createCredentialLocatorStore } from "./stores/credentialLocatorStore";
 import {
   createCredentialAttemptRecorder,
@@ -141,6 +143,11 @@ export function createUserDataUnitOfWorkProvider(
       memoRepository: createMemoRepository(sql, deps.selfLocator),
       topicRepository: createTopicRepository(sql, deps.selfLocator),
       documentRepository: createDocumentRepository(sql, deps.selfLocator),
+      conversationRepository: createConversationRepository(
+        sql,
+        deps.selfLocator,
+      ),
+      botSettingsRepository: createBotSettingsRepository(sql),
       searchIndex: createSearchIndex(sql, nowMs),
       trashQueryPort: createTrashQueryPort(sql),
       accountStore: createAccountStore(sql, nowMs),

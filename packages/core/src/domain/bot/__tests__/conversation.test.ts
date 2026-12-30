@@ -397,6 +397,27 @@ describe("Conversation.appendAssistantMessage", () => {
     );
   });
 
+  it("bounds the inputs of one message together, in bytes", () => {
+    const withInputs = (...bytes: number[]) =>
+      append(conversationOf(), AFTER_USER, {
+        body: {
+          completion: "complete",
+          toolCalls: bytes.map((size, index) => ({
+            id: `t${index}`,
+            tool: "get",
+            input: `"${"a".repeat(size - 2)}"`,
+            conformance: "conforms",
+          })),
+        },
+      });
+    expect(
+      withInputs(1_800_000, 1_800_000, 400_000).message.toolCalls,
+    ).toHaveLength(3);
+    expect(
+      businessCodeOf(() => withInputs(1_800_000, 1_800_000, 400_001)),
+    ).toBe(BotErrorCode.ToolCallInputTooLarge);
+  });
+
   it("validates each raw value", () => {
     const codeFor = (overrides: Partial<Params>) =>
       businessCodeOf(() => append(conversationOf(), AFTER_USER, overrides));

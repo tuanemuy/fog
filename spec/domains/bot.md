@@ -500,7 +500,7 @@ export type ApprovableAiOperationName = AiOperationNameOf<"write" | "delete">;
 ### ToolCallInput
 
 - フィールド: `string`（ブランド型。AI 操作の入力を直列化した JSON）
-- バリデーション: JSON として解釈できること。**UTF-8 で 1,800,000 バイト以内**（同上）。違反は `InvalidToolCallInput` / `ToolCallInputTooLarge`。上限を超える入力を持つ発言は記録できない（発言の記録ごと失敗する）
+- バリデーション: JSON として解釈できること。**UTF-8 で 1,800,000 バイト以内**（同上）。違反は `InvalidToolCallInput` / `ToolCallInputTooLarge`。**1件の発言が持つ入力の合計は 4,000,000 バイト以内**（`Conversation.appendAssistantMessage` が見る。違反は同じ `ToolCallInputTooLarge`） — 出力がすべて上限（500,000 バイト × 16 件）に達しても、発言1件が Durable Object の RPC の上限（直列化して 32 MiB。Latin-1 に収まらない文字列は1文字 2 バイトになる）に収まり、記録した発言は必ず読める。上限を超える入力を持つ発言は記録できない（発言の記録ごと失敗する）
 - 入力スキーマへの適合は本 VO の規則ではない。記録する時点の transport 境界と実行する時点の再水和が確かめ、合わない呼び出しは `failed` で記録される（「ツール呼び出し」）
 - 等価性: 文字列一致
 
@@ -781,6 +781,8 @@ export type ConversationListItem = Readonly<{
   conversation: Conversation;
   /** 最初の利用者メッセージの本文の先頭 headLength 文字（未命名の会話の代替表示用） */
   firstUserMessageHead: string;
+  /** 最後のメッセージの役割と、本文の先頭 latestMessageHeadLength 文字（一覧の抜粋用）。ツール呼び出しだけの発言は空文字 */
+  latestMessageHead: Readonly<{ role: ConversationMessage["role"]; text: string }>;
 }>;
 
 export interface ConversationRepository {
@@ -792,7 +794,12 @@ export interface ConversationRepository {
   findFirstUserMessageHead(id: ConversationId, headLength: number): string | null;
   count(): number;
   listByUpdatedAt(
-    query: Readonly<{ cursor: ConversationListCursor | null; limit: number; headLength: number }>,
+    query: Readonly<{
+      cursor: ConversationListCursor | null;
+      limit: number;
+      headLength: number;
+      latestMessageHeadLength: number;
+    }>,
   ): Readonly<{ items: readonly ConversationListItem[]; nextCursor: ConversationListCursor | null }>;
   listOldestByUpdatedAt(limit: number): readonly Versioned<Conversation>[];
 
@@ -838,7 +845,7 @@ export interface ConversationRepository {
 | findLastMessageSummary | `seq` が最大のメッセージの射影 | — | 会話が無ければ `null` |
 | findMessageSummary | 指定したメッセージの射影。**その会話に属さない ID は `null`** | — | 不在は `null` |
 | countToolCalls | 指定した発言のツール呼び出しの件数（状態を問わない）。入力も結果も読まない。その会話に属さない ID・利用者メッセージは 0 | — | 共通 |
-| listMessagePage | 新しい側から読むページング。`beforeSeq` より小さい `seq` を新しい順に最大 `limit` 件取り、**`seq` 昇順で返す**（ツール呼び出しと結果を含む）。`beforeSeq: null` は最新から。**1ページは件数に加えて総バイト数でも有界にする** — 上限に達したらそこで切り、`hasOlder` を真にする（最低1件は返す）。総バイト数の上限は運用値である | — | `limit` の範囲外は境界で `ValidationError` |
+| listMessagePage | 新しい側から読むページング。`beforeSeq` より小さい `seq` を新しい順に最大 `limit` 件取り、**`seq` 昇順で返す**（ツール呼び出しと結果を含む）。`beforeSeq: null` は最新から。**1ページは件数に加えて総バイト数でも有界にする** — 上限に達したらそこで切り、`hasOlder` を真にする（最低1件は返す）。総バイト数の上限は運用値である（1件がそれを超える発言は、その1件だけのページになる） | — | `limit` の範囲外は境界で `ValidationError` |
 | findToolCall | 指定したツール呼び出しを、入力・結果と、それを含む発言のプロバイダ・モデルとともに返す。**その会話に属さない ID は `null`** | — | 不在は `null` |
 | listOpenToolCallSummaries | 終端していない（`requested` / `awaitingApproval`）ツール呼び出しの射影。不変条件 5 により最後のメッセージのものだけが返る。入力も結果も読まない | — | 共通 |
 | saveToolCallState | ツール呼び出しの状態を書く。`completed` なら出力も同じ呼び出しで書く | 遷移の正しさは `ToolCallTransition` の型と、呼び出し側が同じ UoW で `findToolCall` / `listOpenToolCallSummaries` から読んだ現在の状態で担保する。ポートは現在の状態を条件にしない | 共通 |
@@ -1073,7 +1080,7 @@ export const ResumePoint = {
 
 ### 記録できない発言
 
-- モデルの発言がドメインの上限を超えると、発言を記録できない — ツール呼び出しが 16 件を超える（`TooManyToolCalls`）、本文が 100,000 文字を超える（`AssistantMessageTooLong`）、入力が 1,800,000 バイトを超える（`ToolCallInputTooLarge`）
+- モデルの発言がドメインの上限を超えると、発言を記録できない — ツール呼び出しが 16 件を超える（`TooManyToolCalls`）、本文が 100,000 文字を超える（`AssistantMessageTooLong`）、入力が1件で 1,800,000 バイト、または1発言の合計で 4,000,000 バイトを超える（`ToolCallInputTooLarge`）
 - **ブラウザは記録の失敗を `invalidResponse` と同じに扱う。** 発言を会話に残さず、ループは止まる（「1周の進み方」）。発言を切り詰めて記録することはしない（プロバイダのツール呼び出しごとに結果を返す組み立てと食い違うため）
 
 ## トランザクション境界

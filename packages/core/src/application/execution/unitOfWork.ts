@@ -2,6 +2,8 @@ import type {
   IdentityDirectoryJobKind,
   UserDataJobKind,
 } from "@repo/core/application/delivery/types";
+import type { BotSettingsRepository } from "@repo/core/domain/bot/ports/botSettingsRepository";
+import type { ConversationRepository } from "@repo/core/domain/bot/ports/conversationRepository";
 import type { DomainEvent, EventDraft } from "@repo/core/domain/common/event";
 import type { PasswordResetRequestedEvent } from "@repo/core/domain/identity/passwordResetRequested";
 import type { AccountStore } from "@repo/core/domain/identity/ports/accountStore";
@@ -207,9 +209,9 @@ export interface CommonUnitOfWorkContext<
 /**
  * User Data DO context — the roster grows slice by slice toward
  * `spec/database/index.md`'s declaration: today the two identity
- * repositories/stores, the memo, topic and document repositories, the
- * trash read port, the `operations` registration points and the two
- * common ones.
+ * repositories/stores, the memo, topic, document, conversation and
+ * bot-settings repositories, the trash read port, the `operations`
+ * registration points and the two common ones.
  *
  * **The search projection is not on it, and will not be.** The index is
  * maintained inside the writing repository's own statement, in the same
@@ -230,6 +232,8 @@ export interface UserDataUnitOfWorkContext
   memoRepository: MemoRepository;
   topicRepository: TopicRepository;
   documentRepository: DocumentRepository;
+  conversationRepository: ConversationRepository;
+  botSettingsRepository: BotSettingsRepository;
   /** Read-only; the index whose entries the repositories above write (`spec/domains/search.md`). */
   searchIndex: SearchIndexPort;
   /** Read-only; the wake-up material for `purge-trash` (`spec/domains/trash.md`). */

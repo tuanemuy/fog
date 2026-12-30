@@ -288,6 +288,13 @@ export const ApprovableAiOperationName = {
 
 export const TOOL_CALL_INPUT_MAX_BYTES = 1_800_000;
 
+/**
+ * All the inputs of one bot message together. With every output at its cap
+ * the message still crosses one Durable Object RPC (32 MiB, where a string
+ * outside Latin-1 takes two bytes a character).
+ */
+export const TOOL_CALL_INPUTS_TOTAL_MAX_BYTES = 4_000_000;
+
 /** Serialized JSON. Conformance to the operation's input schema is not checked here. */
 export type ToolCallInput = string & { readonly [toolCallInputBrand]: true };
 export const ToolCallInput = {
@@ -305,6 +312,9 @@ export const ToolCallInput = {
     }
     return raw as ToolCallInput;
   },
+
+  byteLength: (input: ToolCallInput): number =>
+    new TextEncoder().encode(input).byteLength,
 };
 
 const TOOL_CALL_OUTPUT_MAX_BYTES = 500_000;
