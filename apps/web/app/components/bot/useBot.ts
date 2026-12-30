@@ -13,6 +13,7 @@ import {
 } from "@/presentation/bot/modelPreferenceStore";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { useChangeElsewhere } from "@/presentation/useChangeElsewhere";
 import { enableBotFn, getBotSettingsFn } from "./actions";
 import { isBotSettingsStatusResult, isEnableBotResult } from "./schema";
 
@@ -79,6 +80,7 @@ export function useBot({
 }>): Bot {
   const readStatus = useServerFn(getBotSettingsFn);
   const enableBot = useServerFn(enableBotFn);
+  const changeElsewhere = useChangeElsewhere();
   const [status, setStatus] = useState(loaded);
   const [settingsInDoubt, setSettingsInDoubt] = useState(false);
   const [enablingAgain, setEnablingAgain] = useState<Bot["enablingAgain"]>({
@@ -153,9 +155,12 @@ export function useBot({
   }, [readStatus, show]);
 
   const enable = useCallback(async () => {
-    readServerFnResult(await enableBot({}), isEnableBotResult, "enableBotFn");
+    // The settings list the bot among the connected AI apps.
+    await changeElsewhere(async () =>
+      readServerFnResult(await enableBot({}), isEnableBotResult, "enableBotFn"),
+    );
     show(++order.current.last, { botEnabled: true });
-  }, [enableBot, show]);
+  }, [enableBot, changeElsewhere, show]);
 
   const enableAgain = useCallback(async () => {
     setEnablingAgain({ pending: true, failure: null });

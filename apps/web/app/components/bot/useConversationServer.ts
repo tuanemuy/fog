@@ -1,8 +1,10 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo } from "react";
+import { isCompletedWrite } from "@/presentation/bot/conversationMessages";
 import type { ConversationServer } from "@/presentation/bot/conversationServer";
 import type { ConversationStartServer } from "@/presentation/bot/conversationStart";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { useChangeElsewhere } from "@/presentation/useChangeElsewhere";
 import {
   appendAssistantMessageFn,
   appendUserMessageFn,
@@ -30,6 +32,7 @@ import {
 
 /** The agent loop's port over the server functions. */
 export function useConversationServer(): ConversationServer {
+  const changeElsewhere = useChangeElsewhere();
   const getConversation = useServerFn(getConversationFn);
   const appendUserMessage = useServerFn(appendUserMessageFn);
   const appendAssistantMessage = useServerFn(appendAssistantMessageFn);
@@ -70,17 +73,25 @@ export function useConversationServer(): ConversationServer {
           isConversationMessageResult,
           "appendAssistantMessageFn",
         ),
-      executeToolCall: async (data) =>
-        readServerFnResult(
-          await executeToolCall({ data }),
-          isToolCallResult,
-          "executeToolCallFn",
+      executeToolCall: (data) =>
+        changeElsewhere(
+          async () =>
+            readServerFnResult(
+              await executeToolCall({ data }),
+              isToolCallResult,
+              "executeToolCallFn",
+            ),
+          ({ toolCall }) => isCompletedWrite(toolCall),
         ),
-      approveToolCall: async (data) =>
-        readServerFnResult(
-          await approveToolCall({ data }),
-          isToolCallResult,
-          "approveToolCallFn",
+      approveToolCall: (data) =>
+        changeElsewhere(
+          async () =>
+            readServerFnResult(
+              await approveToolCall({ data }),
+              isToolCallResult,
+              "approveToolCallFn",
+            ),
+          ({ toolCall }) => isCompletedWrite(toolCall),
         ),
       rejectToolCall: async (data) =>
         readServerFnResult(
@@ -120,6 +131,7 @@ export function useConversationServer(): ConversationServer {
         ),
     }),
     [
+      changeElsewhere,
       getConversation,
       appendUserMessage,
       appendAssistantMessage,

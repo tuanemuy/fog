@@ -1,6 +1,7 @@
 import type {
   AssistantMessageView,
   MessageView,
+  ToolCallView,
 } from "@repo/core/application/bot/view";
 import { AiOperation } from "@repo/core/domain/identity/valueObject";
 
@@ -10,14 +11,15 @@ const isKnownRead = (tool: string) =>
     (name) => name === tool && AiOperation.kindOf(name) === "read",
   );
 
+/** Whether the bot wrote to fog with this call. */
+export const isCompletedWrite = ({ tool, state }: ToolCallView) =>
+  state.status === "completed" && !isKnownRead(tool);
+
 /** Whether something the bot wrote to fog would stay behind without its message. */
 export const holdsCompletedWrite = (messages: readonly MessageView[]) =>
   messages.some(
     (message) =>
-      message.role === "assistant" &&
-      message.toolCalls.some(
-        ({ tool, state }) => state.status === "completed" && !isKnownRead(tool),
-      ),
+      message.role === "assistant" && message.toolCalls.some(isCompletedWrite),
   );
 
 export function lastBotMessage(

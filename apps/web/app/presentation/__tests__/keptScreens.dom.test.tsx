@@ -199,8 +199,17 @@ const SCREENS: Record<string, string> = {
   "/_app/memos_/$memoId/history": "/memos/m1/history",
   "/_auth/_authenticated/password-reset/done": "/password-reset/done",
 };
-/** Loaders of plain data, each with a test of its own below. */
-const PLAIN = ["/_app", "/_auth/_authenticated/ai-clients/authorize"];
+/**
+ * Loaders of plain data, each with a test of its own: below, and the bot's in
+ * `components/bot/__tests__/botRoutes`.
+ */
+const PLAIN = [
+  "/_app",
+  "/_app/bot",
+  "/_app/bot_/$conversationId",
+  "/_app/bot_/new",
+  "/_auth/_authenticated/ai-clients/authorize",
+];
 /** Their content brings the header along, as a topic's page does. */
 const OWN_HEADER = [
   "/_app/topics_/$topicId",

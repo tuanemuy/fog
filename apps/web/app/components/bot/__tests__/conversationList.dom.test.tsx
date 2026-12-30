@@ -422,7 +422,9 @@ describe("the bot's settings", () => {
 
     it("are the default again, when that was found", async () => {
       backend.changeSettings(ON_OLD_DEFAULT);
-      await openSettings();
+      await keepKey();
+      await open();
+      settingsFromNotice();
       press("標準の指示に戻す");
       backend.lose("resetSystemPrompt");
       press("保存する");
