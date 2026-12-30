@@ -1,64 +1,30 @@
-import {
-  type AnyRoute,
-  createMemoryHistory,
-  notFound,
-  RouterProvider,
-  redirect,
-} from "@tanstack/react-router";
+import { type AnyRoute, notFound, redirect } from "@tanstack/react-router";
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
 import { type ReactNode, use, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ScreenHeader } from "@/components/layout/PageHeader";
-import { MemoEntry } from "@/components/timeline/MemoEntry";
-import { requireSessionBeforeLoad } from "@/presentation/authGuard";
-import { AppServerError } from "@/presentation/errorResponse";
-import { useOpenChanged } from "@/presentation/useOpenChanged";
-import { getRouter } from "@/router";
+import {
+  type Feed,
+  answers as mocks,
+  open,
+  type Router,
+  serve,
+} from "./productionRoutes";
+
+const { ScreenHeader } = await import("@/components/layout/PageHeader");
+const { MemoEntry } = await import("@/components/timeline/MemoEntry");
+const { requireSessionBeforeLoad } = await import("@/presentation/authGuard");
+const { AppServerError } = await import("@/presentation/errorResponse");
+const { useOpenChanged } = await import("@/presentation/useOpenChanged");
+const { getRouter } = await import("@/router");
 
 // The production router and route tree, over server functions that answer on
 // cue: what is judged is what a failed reload leaves on the screen.
-
-const mocks = vi.hoisted(() => {
-  // The screens' freshness and the router's logging are production's.
-  vi.stubEnv("DEV", false);
-  return {
-    answer: (_call: string): Promise<unknown> => Promise.resolve(),
-    loadShell: (): Promise<unknown> => Promise.resolve(),
-    checkSession: () => Promise.resolve({ authenticated: true }),
-    readRequest: (): Promise<unknown> => Promise.resolve(),
-  };
-});
-
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-  createServerFn: () => {
-    const builder = {
-      middleware: () => builder,
-      inputValidator: () => builder,
-      handler: (run: unknown) => () => mocks.answer(`${run}`),
-    };
-    return builder;
-  },
-}));
-
-vi.mock("@/presentation/authState", () => ({
-  readAuthStateFn: () => mocks.checkSession(),
-}));
-vi.mock("@/components/layout/shellData", () => ({
-  loadShellFn: () => mocks.loadShell(),
-}));
-vi.mock("@/components/aiClients/actions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/components/aiClients/actions")>()),
-  readAuthorizationRequestFn: () => mocks.readRequest(),
-}));
 
 const lost = () => new TypeError("Failed to fetch");
 
@@ -169,16 +135,7 @@ beforeEach(() => {
     </>
   );
   recentDocuments = async () => <p>最近のドキュメント</p>;
-  mocks.checkSession = async () => ({ authenticated: true });
-  mocks.loadShell = async () => ({ account: null, today: "2026-06-18" });
-  mocks.readRequest = async () => ({
-    ok: true,
-    clientName: "Claude",
-    email: "a@example.com",
-  });
-  mocks.answer = async (call) => {
-    const name = /(\w+): (?:\(0, *)?\w*\.?renderServerComponent/.exec(call);
-    if (name?.[1] === undefined) return { config: null };
+  serve(async (feed: Feed) => {
     loads += 1;
     if (cut === "the call") throw refusal();
     const load = loads;
@@ -187,37 +144,15 @@ beforeEach(() => {
       content(page(load), where, undrawn()),
     );
     streaming.catch(() => {});
-    return {
-      [name[1]]: streaming,
-      RecentDocuments: recentDocuments(),
-    };
-  };
+    return { [feed]: streaming, RecentDocuments: recentDocuments() };
+  });
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  // jsdom has none, and the router scrolls the shell's frame.
-  Element.prototype.scrollTo = () => {};
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-async function open(path: string) {
-  const router = getRouter();
-  router.update({
-    ...router.options,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  });
-  // The document around the page is the browser's here.
-  Object.assign(router.routeTree.options, { shellComponent: undefined });
-  await act(async () => {
-    render(<RouterProvider router={router} />);
-  });
-  return router;
-}
-
-type Router = Awaited<ReturnType<typeof open>>;
 
 const reload = (router: Router) => act(() => router.invalidate());
 const NOTICE = /^最新の内容を読み込めませんでした。/;
@@ -245,7 +180,7 @@ const write = (field: HTMLElement) =>
 
 /** Every route with a loader, and where to open it. */
 const SCREENS: Record<string, string> = {
-  "/_app/": "/",
+  "/_app/_timeline/": "/",
   "/_app/topics": "/topics",
   "/_app/search/": "/search?q=朝",
   "/_app/settings": "/settings",
@@ -377,6 +312,45 @@ describe("a reload that fails", () => {
     expect(screen.getByText("もとの本文")).toBeTruthy();
     expect(console.error).toHaveBeenCalledWith("Route error");
   });
+
+  it.each(CUTS)(
+    "leaves the sheet around the timeline's list, with the day picked in it, when %s is cut",
+    async (where) => {
+      const router = await open("/");
+      write(await draft());
+      fireEvent.click(screen.getByRole("button", { name: "日付を指定" }));
+      const sheet = screen.getByRole("dialog", { name: "日付を指定" });
+      fireEvent.click(within(sheet).getByRole("button", { name: "6月13日" }));
+      cut = where;
+      mocks.loadShell = () => Promise.reject(lost());
+      await reload(router);
+      await notice();
+      expect(screen.getByRole("dialog")).toBe(sheet);
+      expect(
+        within(sheet).getByRole("button", { name: /13日.*に移動/ }),
+      ).toBeTruthy();
+      expect((await draft()).value).toBe("書きかけ");
+    },
+  );
+
+  it.each(CUTS)(
+    "leaves the words typed over the results of a search when %s is cut",
+    async (where) => {
+      const router = await open("/search?q=朝");
+      write(await draft());
+      const words = screen.getByRole<HTMLInputElement>("textbox", {
+        name: "メモとドキュメントを検索",
+      });
+      fireEvent.change(words, { target: { value: "朝の散歩" } });
+      cut = where;
+      mocks.loadShell = () => Promise.reject(lost());
+      await reload(router);
+      await notice();
+      expect(words.isConnected).toBe(true);
+      expect(words.value).toBe("朝の散歩");
+      expect((await draft()).value).toBe("書きかけ");
+    },
+  );
 
   it("leaves a screen outside the shell, which has the notice too", async () => {
     const router = await open("/ai-clients/authorize?request=r1");
@@ -827,9 +801,9 @@ describe("what is not kept", () => {
     const router = await open("/documents/d1");
     await screen.findByText(KEPT);
     const answer = mocks.answer;
-    mocks.answer = async (call) => {
-      if (call.includes("Document:")) throw redirect({ to: "/trash" });
-      return answer(call);
+    mocks.answer = async (feed) => {
+      if (feed === "Document") throw redirect({ to: "/trash" });
+      return answer(feed);
     };
     await reload(router);
     await waitFor(() => expect(router.state.location.pathname).toBe("/trash"));
