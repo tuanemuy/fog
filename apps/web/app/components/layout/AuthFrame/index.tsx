@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { BrandLockup } from "@/components/layout/BrandLockup";
+import { ReloadNotice } from "@/components/layout/ReloadNotice";
 import { PageHeadingOwnerProvider } from "@/components/ui/PageHeading";
 import { RouteError } from "@/components/ui/RouteError";
 import { ToastProvider, ToastRegion } from "@/components/ui/Toast";
@@ -28,6 +29,7 @@ export function AuthFrame({ children }: Readonly<{ children: ReactNode }>) {
         <div className="-ml-xs flex">
           <BrandLockup />
         </div>
+        <ReloadNotice />
         <PageHeadingOwnerProvider owner="screen">
           <div className="mt-xl pt-2xl lg:pt-md">{children}</div>
         </PageHeadingOwnerProvider>

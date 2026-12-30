@@ -1,4 +1,5 @@
 import type { AnyRouteMatch, AnyRouter } from "@tanstack/react-router";
+import { reloadStateOf } from "./reloadState";
 
 const failed = new WeakSet<object>();
 
@@ -23,10 +24,12 @@ export function unawaited<T extends Readonly<Record<string, unknown>>>(
   return data;
 }
 
-const hasFailed = ({ loaderData }: AnyRouteMatch) =>
-  typeof loaderData === "object" &&
-  loaderData !== null &&
-  failed.has(loaderData);
+/** Also where something older was kept in place of the failure (`keptScreens`). */
+const hasFailed = (match: AnyRouteMatch) =>
+  reloadStateOf(match).reloadFailed === true ||
+  (typeof match.loaderData === "object" &&
+    match.loaderData !== null &&
+    failed.has(match.loaderData));
 
 /**
  * Loads a screen anew when it is opened after its load has failed: a preload

@@ -22,10 +22,13 @@ import { Icon } from "@/components/ui/Icon";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
 import { useFocusKept } from "@/components/ui/useFocusKept";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { unlinkSsoCredentialFn } from "../actions";
 import { useSsoLinkFailure } from "../SsoNotice";
 import { isCredentialUnlinkedResult } from "../schema";
+
+const UNLINKED: MadeHere<ReadonlySet<string>> = { initial: new Set() };
 
 export const LINK_INTENT = "link";
 
@@ -65,7 +68,7 @@ export type CredentialListProps = Readonly<{
  * The login methods (P-13 / P-03), owned as a list because unlinking is a
  * membership change: once confirmed the row leaves optimistically, the server
  * function runs here, and a rejection puts the row back with the reason under
- * the list. A uniqueness hold (an email credential nobody can log in with) is
+ * the list; a failed reload does not. A uniqueness hold (an email credential nobody can log in with) is
  * not a login method and is not listed. The last login method offers no
  * unlink. Never shows a verifier or a provider subject: the view has none.
  */
@@ -85,8 +88,9 @@ export function CredentialList({
   const [failure, setFailure] = useState<
     (FormFailure & Readonly<{ credential: CredentialView }>) | null
   >(null);
+  const [unlinked, setUnlinked] = useMadeHere(UNLINKED);
   const [shown, remove] = useOptimistic<readonly CredentialView[], string>(
-    credentials,
+    credentials.filter((c) => !unlinked.has(c.credentialId)),
     (current, credentialId) =>
       current.filter((c) => c.credentialId !== credentialId),
   );
@@ -111,6 +115,7 @@ export function CredentialList({
           isCredentialUnlinkedResult,
           "unlinkSsoCredentialFn",
         );
+        setUnlinked((current) => new Set(current).add(credential.credentialId));
         toast("連携を解除しました");
         await router.invalidate();
       } catch (error) {

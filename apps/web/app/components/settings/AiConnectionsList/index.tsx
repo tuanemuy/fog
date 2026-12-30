@@ -14,21 +14,25 @@ import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { isOptimisticLockFailure } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { revokeAiClientConnectionFn } from "../actions";
 import { CONNECTION_KIND_LABELS } from "../connectionKind";
 import { isConnectionRevokedResult } from "../schema";
 
+const REVOKED: MadeHere<ReadonlySet<string>> = { initial: new Set() };
+
 /** A connection on its way out, or one whose revocation did not go through. */
 type RowState = "revoking" | FormFailure;
 
 /**
  * The connected AI clients of P-13 (S-AC-06). A card stays while its
- * revocation runs, saying so on its own button, and leaves with the reload; a
- * rejection draws the reason under it. Only active connections are drawn: a
- * revoked one is a fact the screens do not show. The bot is no AI app of the
- * user's: with it alone, the screen still says how to connect one.
+ * revocation runs, saying so on its own button, and leaves once that is
+ * confirmed, whether or not the reload after it goes through; a rejection draws
+ * the reason under it. Only active connections are drawn: a revoked one is a
+ * fact the screens do not show. The bot is no AI app of the user's: with it
+ * alone, the screen still says how to connect one.
  */
 export function AiConnectionsList({
   connections,
@@ -43,11 +47,14 @@ export function AiConnectionsList({
   const today = useToday();
   const revoke = useServerFn(revokeAiClientConnectionFn);
   const [rows, setRows] = useState<ReadonlyMap<string, RowState>>(new Map());
+  const [revoked, setRevoked] = useMadeHere(REVOKED);
   const [confirming, setConfirming] = useState<AiClientConnectionView | null>(
     null,
   );
   const list = useFocusKept<HTMLDivElement>(confirming !== null, rows);
-  const active = connections.filter((c) => c.status === "active");
+  const active = connections.filter(
+    (c) => c.status === "active" && !revoked.has(c.connectionId),
+  );
   const noneOutside = active.every((c) => c.kind === "bot");
 
   const setRow = (connectionId: string, state: RowState | null) =>
@@ -77,6 +84,8 @@ export function AiConnectionsList({
       setRow(connectionId, formFailure(error, "接続を解除できませんでした。"));
       return;
     }
+    setRevoked((current) => new Set(current).add(connectionId));
+    setRow(connectionId, null);
     toast("接続を解除しました");
     await router.invalidate();
   };

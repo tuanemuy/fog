@@ -1,13 +1,14 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastRegion, toastsShown } from "@/components/__tests__/toastFrame";
 import { AuthFrame, AuthTitle } from "@/components/layout/AuthFrame";
 import { usePageHeadingOwner } from "@/components/ui/PageHeading";
 import { useToast } from "@/components/ui/Toast";
 
 describe("AuthFrame", () => {
-  it("is one column with the lockup at its head and the screen after it, and no navigation", () => {
-    render(
+  it("is one column with the lockup at its head and the screen after it, and no navigation", async () => {
+    await renderWithRouter(
       <AuthFrame>
         <AuthTitle id="t" lead="メールアドレスを入力してください。">
           パスワードの再設定
@@ -32,12 +33,12 @@ describe("AuthFrame", () => {
     expect(screen.queryByRole("button", { name: "メモを書く" })).toBeNull();
   });
 
-  it("draws the title closer to the lockup on a narrow screen, and the sentence closer under it, when there is more to fit", () => {
+  it("draws the title closer to the lockup on a narrow screen, and the sentence closer under it, when there is more to fit", async () => {
     const gapOf = (sentence: string) =>
       [...screen.getByText(sentence).classList].filter((name) =>
         name.startsWith("mt-"),
       );
-    render(
+    await renderWithRouter(
       <AuthFrame>
         <AuthTitle lead="入力の前">ログイン</AuthTitle>
         <AuthTitle lead="済んだあと" dense>
@@ -53,9 +54,9 @@ describe("AuthFrame", () => {
     expect(closedUp("完了")).toBe(true);
   });
 
-  it("leaves the page's heading to the screen", () => {
+  it("leaves the page's heading to the screen", async () => {
     const Owner = () => <p>heading: {usePageHeadingOwner()}</p>;
-    render(
+    await renderWithRouter(
       <AuthFrame>
         <Owner />
       </AuthFrame>,
@@ -64,7 +65,7 @@ describe("AuthFrame", () => {
     expect(screen.getByText("heading: screen")).toBeTruthy();
   });
 
-  it("hosts the toasts outside the column", () => {
+  it("hosts the toasts outside the column", async () => {
     function Screen() {
       const toast = useToast();
       return (
@@ -76,7 +77,7 @@ describe("AuthFrame", () => {
         </button>
       );
     }
-    render(
+    await renderWithRouter(
       <AuthFrame>
         <Screen />
       </AuthFrame>,

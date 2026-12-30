@@ -1,6 +1,13 @@
 import type { CredentialView } from "@repo/core/application/identity/view";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import {
@@ -203,6 +210,36 @@ describe("CredentialList on P-13", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     // The row that held the focus is gone: the keyboard goes on from the list.
     await waitFor(expectFocusOnTheList);
+  });
+
+  it("keeps the row out when the reload after it brings no new list", async () => {
+    mocks.unlinkSsoCredentialFn.mockResolvedValue({ credentialId: "c-google" });
+    const { router } = await draw([EMAIL, GOOGLE], P13);
+    const reload = Promise.resolve();
+    vi.spyOn(router, "invalidate").mockReturnValue(reload);
+    await confirmUnlink();
+    await waitFor(() => expect(toastsShown()).toEqual(["連携を解除しました"]));
+    await act(() => reload);
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Google と連携" })).toBeTruthy();
+  });
+
+  it("keeps the row out when a list read before the unlinking comes last", async () => {
+    mocks.unlinkSsoCredentialFn.mockResolvedValue({ credentialId: "c-google" });
+    const { element, arrive } = arriving([EMAIL, GOOGLE], (credentials) => (
+      <CredentialList
+        credentials={credentials}
+        email="user@example.com"
+        settings={P13}
+      />
+    ));
+    await renderWithRouter(withToasts(element), {
+      path: "/settings/login-methods",
+    });
+    await confirmUnlink();
+    await waitFor(() => expect(toastsShown()).toEqual(["連携を解除しました"]));
+    arrive([EMAIL, GOOGLE]);
+    expect(rows()).toHaveLength(1);
   });
 
   it("puts the row back with a failure to try again between the password entry and the link", async () => {

@@ -12,6 +12,7 @@ import {
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastRegion } from "@/components/__tests__/toastFrame";
 import { AppShell } from "@/components/layout/AppShell";
@@ -1127,6 +1128,127 @@ describe("TimelineBoard: delete is owned by the board", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("region", { name: "メモ一覧" }),
     );
+  });
+
+  it("keeps it gone when a window read before the delete comes last", async () => {
+    mocks.softDeleteMemoFn.mockResolvedValue({ deleted: true });
+    const window = () => page([memo("m1", "goes", JAN_1_LATE)]);
+    const { router, swap } = await renderSwappable(window());
+    vi.spyOn(router, "invalidate").mockResolvedValue();
+    const dialog = await openDeleteDialog();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "ゴミ箱に移動" }),
+    );
+    await waitFor(() =>
+      expect(toastRegion().textContent).toBe("メモをゴミ箱に移動しました"),
+    );
+    swap(window());
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+  });
+
+  describe("beside reads of different ages", () => {
+    const m = (hour: number) =>
+      memo(`m${hour}`, `${hour}時`, new Date(Date.UTC(2026, 0, 1, hour)));
+
+    /** The window 9, 8 with 7 and 6 scrolled in after it. */
+    const scrolledIn = async () => {
+      mocks.softDeleteMemoFn.mockResolvedValue({ deleted: true });
+      const { element, arrive } = arriving(
+        page([m(9), m(8)], "c1"),
+        (window) => (
+          <AppShell account={null} today={TODAY}>
+            <TimelineBoard initial={window} search={{}} />
+          </AppShell>
+        ),
+      );
+      const { router } = await renderWithRouter(element);
+      vi.spyOn(router, "invalidate").mockResolvedValue();
+      await loadOlder([m(7), m(6)]);
+      return arrive;
+    };
+    const remove = async (hour: number) => {
+      const row = document.getElementById(`memo-m${hour}`) as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "メモの操作" }));
+      fireEvent.click(within(row).getByRole("button", { name: "削除" }));
+      fireEvent.click(
+        within(await screen.findByRole("dialog", { name: QUESTION })).getByRole(
+          "button",
+          { name: "ゴミ箱に移動" },
+        ),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(document.getElementById(`memo-m${hour}`)).toBeNull();
+    };
+    /** Later than everything that was done here. */
+    const later = () => Date.now() + 1;
+
+    it.each([
+      [[10], ["10時", "9時", "7時", "6時"]],
+      [
+        [11, 10],
+        ["11時", "10時", "9時", "7時", "6時"],
+      ],
+    ])(
+      "keeps the last of the window gone when %j are posted meanwhile",
+      async (posted, expected) => {
+        const arrive = await scrolledIn();
+        await remove(8);
+        const window = [...posted, 9].slice(0, 2).map(m);
+        arrive(page(window, "c2"), later());
+        expect(bodies()).toEqual(expected);
+        // The window before joins what is held once more.
+        arrive(page([m(12), m(11)], "c3"), later() + 1);
+        expect(bodies()).not.toContain("8時");
+        expect(bodies()?.slice(-3)).toEqual(["9時", "7時", "6時"]);
+      },
+    );
+
+    it("keeps one of a page scrolled in gone", async () => {
+      const arrive = await scrolledIn();
+      await remove(7);
+      arrive(page([m(10), m(9)], "c2"), later());
+      expect(bodies()).toEqual(["10時", "9時", "8時", "6時"]);
+    });
+
+    it("lets in one that a read from after the delete has: it was restored", async () => {
+      const arrive = await scrolledIn();
+      await remove(8);
+      arrive(page([m(9), m(8)], "c1"), later());
+      expect(bodies()).toEqual(["9時", "8時", "7時", "6時"]);
+      arrive(page([m(10), m(9)], "c2"), later() + 1);
+      expect(bodies()).toEqual(["10時", "9時", "8時", "7時", "6時"]);
+    });
+
+    it("keeps what was edited as it was saved, once pushed out of the window", async () => {
+      const arrive = await scrolledIn();
+      for (const [hour, body] of [
+        [8, "直した窓"],
+        [7, "直した続き"],
+      ] as const) {
+        mocks.editMemoFn.mockResolvedValueOnce({
+          result: "saved",
+          memo: { ...m(hour), body, version: 2, latestRevisionNumber: 2 },
+          conflict: null,
+        });
+        fireEvent.click(screen.getByText(`${hour}時`));
+        const editor = await screen.findByRole("dialog", {
+          name: "メモを編集",
+        });
+        fireEvent.change(within(editor).getByRole("textbox"), {
+          target: { value: body },
+        });
+        fireEvent.click(within(editor).getByRole("button", { name: "保存" }));
+        await screen.findByText(body);
+      }
+      arrive(page([m(10), m(9)], "c2"), later());
+      expect(bodies()).toEqual([
+        "10時",
+        "9時",
+        "直した窓",
+        "直した続き",
+        "6時",
+      ]);
+    });
   });
 
   it("brings the memo back with the failure under it and a retry", async () => {

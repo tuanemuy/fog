@@ -3,9 +3,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { renderServerComponent } from "@tanstack/react-start/rsc";
 import { Suspense } from "react";
 import { PasswordResetDonePending } from "@/components/settings/PasswordResetDoneScreen";
-import { Deferred } from "@/components/ui/Deferred";
+import { Loaded } from "@/components/ui/Loaded";
 import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware";
 import { routeHead } from "@/presentation/head";
+import { begun } from "@/presentation/madeHere";
 import { streamingRouteOptions } from "@/presentation/streamingRoute";
 
 const renderDone = createServerFn({ method: "GET" })
@@ -27,8 +28,9 @@ export const Route = createFileRoute(
   staleTime: 0,
   ...streamingRouteOptions,
   loader: async () => {
+    const at = Date.now();
     const { Done } = await renderDone();
-    return { Done };
+    return { Done: begun(Done, at) };
   },
   head: ({ match }) =>
     routeHead(match, {
@@ -43,7 +45,7 @@ function PasswordResetDonePage() {
   const { Done } = Route.useLoaderData();
   return (
     <Suspense fallback={<PasswordResetDonePending />}>
-      <Deferred promise={Done} />
+      <Loaded promise={Done} />
     </Suspense>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import type { DocumentRevisionMetaView } from "@repo/core/application/knowledge/view";
-import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   TopicRail,
@@ -11,6 +10,7 @@ import { HistorySubject } from "@/components/memoHistory/HistorySubject";
 import { RevisionComparison } from "@/components/memoHistory/RevisionComparison";
 import { FormLink } from "@/components/ui/FormLink";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { useOpenChanged } from "@/presentation/useOpenChanged";
 import { diffDocumentRevisionsFn, rollbackDocumentFn } from "../actions";
 import { isDocumentDiffResult, isRollbackDocumentResult } from "../schema";
 
@@ -33,7 +33,7 @@ export function DocumentRevisionHistory({
   topic,
   revisions,
 }: DocumentRevisionHistoryProps) {
-  const router = useRouter();
+  const open = useOpenChanged();
   const newest = revisions.at(-1);
   const fetchDiff = useServerFn(diffDocumentRevisionsFn);
   const rollback = useServerFn(rollbackDocumentFn);
@@ -69,12 +69,7 @@ export function DocumentRevisionHistory({
             "rollbackDocumentFn",
           );
           if (!changed) return "unchanged";
-          // The document screen is cached with the text from before.
-          await router.invalidate();
-          await router.navigate({
-            to: "/documents/$documentId",
-            params: { documentId },
-          });
+          await open({ to: "/documents/$documentId", params: { documentId } });
           return "rolledBack";
         }}
       />

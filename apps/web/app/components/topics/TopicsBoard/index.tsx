@@ -6,11 +6,8 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   createContext,
   type ReactNode,
-  use,
   useContext,
-  useDeferredValue,
   useLayoutEffect,
-  useMemo,
   useOptimistic,
   useState,
   useTransition,
@@ -19,8 +16,10 @@ import { HeaderActions } from "@/components/layout/ShellSlots";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
+import { useLoadedAt } from "@/components/ui/Loaded";
 import { useToast } from "@/components/ui/Toast";
 import { displayFailure } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { createTopicFn, trashTopicFn, updateTopicFn } from "../actions";
 import { type TopicChange, withChanges } from "../changes";
@@ -28,6 +27,8 @@ import { isTopicResult, isTrashTopicResult } from "../schema";
 import type { TopicDraft } from "../TopicForm";
 import { TopicSheet } from "../TopicSheet";
 import { TOPIC_TRASHED_MESSAGE, TrashTopicDialog } from "../TrashTopicDialog";
+
+const MADE: MadeHere<readonly TopicChange[]> = { initial: [] };
 
 type Sheet =
   | Readonly<{ kind: "create" }>
@@ -39,7 +40,7 @@ type Board = Readonly<{
   /** A loaded list as it stands with what was done here since. */
   current: (
     listed: readonly TopicWithDocumentsView[],
-    loadId: number,
+    loadedAt: number,
   ) => readonly TopicWithDocumentsView[];
   openCreate: () => void;
   openEdit: (topic: TopicWithDocumentsView) => void;
@@ -52,7 +53,6 @@ type Board = Readonly<{
 }>;
 
 const BoardContext = createContext<Board | null>(null);
-const LoadContext = createContext<number | null>(null);
 
 /** What the list under a `TopicsBoard` draws and calls. */
 export function useTopicsBoard(): Board {
@@ -68,11 +68,7 @@ export function useCurrentTopics(
   listed: readonly TopicWithDocumentsView[],
 ): readonly TopicWithDocumentsView[] {
   const { current } = useTopicsBoard();
-  const loadId = useContext(LoadContext);
-  if (loadId === null) {
-    throw new Error("The topic list must be drawn inside a TopicsLoad");
-  }
-  return current(listed, loadId);
+  return current(listed, useLoadedAt());
 }
 
 /**
@@ -88,46 +84,21 @@ export function useHiddenCreateButton(hidden: boolean): void {
   }, [hidden, hideButton]);
 }
 
-/** The load the list under it came from. */
-export const TopicsLoad = LoadContext.Provider;
-
-/**
- * `Deferred` for the list, with the load it is of: while a new one is on its
- * way the last list stays, and so does that list's own `loadId`.
- */
-export function LoadedTopics({
-  promise,
-  loadId,
-}: Readonly<{ promise: Promise<ReactNode>; loadId: number }>) {
-  const load = useDeferredValue(
-    useMemo(() => ({ promise, loadId }), [promise, loadId]),
-  );
-  const list = use(load.promise);
-  return <TopicsLoad value={load.loadId}>{list}</TopicsLoad>;
-}
-
 /**
  * P-06 around its list: the header, the sheets and the delete, and the one
  * record of what they changed. All of it stands outside the list's boundary,
- * because the list comes and goes with its loads — it waits, fails and is
+ * because the list comes and goes with its first load — it waits, fails and is
  * drawn anew by 再試行 — and neither a draft, a delete on its way nor a change
  * already made may go with it.
- *
- * `loadId` is when the route's current load began, by the browser's clock; the
- * first one a visit sees comes from the server or the cache, and is older than
- * anything done here whatever it says.
  */
-export function TopicsBoard({
-  loadId,
-  children,
-}: Readonly<{ loadId: number; children: ReactNode }>) {
+export function TopicsBoard({ children }: Readonly<{ children: ReactNode }>) {
   const router = useRouter();
   const toast = useToast();
   const create = useServerFn(createTopicFn);
   const update = useServerFn(updateTopicFn);
   const trash = useServerFn(trashTopicFn);
-  const [firstLoad] = useState(loadId);
-  const [confirmed, setConfirmed] = useState<readonly TopicChange[]>([]);
+  const [openedAt] = useState(() => Date.now());
+  const [confirmed, setConfirmed] = useMadeHere(MADE);
   const [changes, removeShown] = useOptimistic(
     confirmed,
     (known, topicId: string): readonly TopicChange[] => [
@@ -146,9 +117,6 @@ export function TopicsBoard({
 
   const settle = (change: TopicChange) => {
     setConfirmed((known) => [...known, change]);
-    // Left before the answer came, the list waits in the cache as it was, and
-    // would be shown so on the way back until its reload arrives.
-    router.clearCache({ filter: ({ routeId }) => routeId === "/_app/topics" });
     // Not waited for: the list is right without it, and a transition that
     // waits for the router holds the router's own updates back.
     void router.invalidate();
@@ -211,11 +179,13 @@ export function TopicsBoard({
   return (
     <BoardContext.Provider
       value={{
-        current: (listed, listLoadId) =>
+        current: (listed, loadedAt) =>
           withChanges(
             listed,
-            listLoadId === firstLoad ? Number.NEGATIVE_INFINITY : listLoadId,
-            changes,
+            loadedAt,
+            // One of an earlier visit that the list has read is over: what was
+            // made then does not stay at the top.
+            changes.filter(({ at }) => at > loadedAt || at >= openedAt),
           ),
         openCreate,
         openEdit: (topic) => setSheet({ kind: "edit", topic }),

@@ -8,15 +8,21 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { useLoadedAt } from "@/components/ui/Loaded";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
+import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { revokeAllAiClientConnectionsFn } from "../actions";
 import { CONNECTION_KIND_LABELS } from "../connectionKind";
 import { isConnectionsRevokedResult } from "../schema";
+
+const ALL_REVOKED_AT: MadeHere<number> = {
+  initial: Number.NEGATIVE_INFINITY,
+};
 
 export function revokedMessage(revokedCount: number): string {
   return `${revokedCount}件の接続を解除しました`;
@@ -50,7 +56,9 @@ function shortDateTime(date: Date, today: string): string {
  * not stop the rest, so an answer can be a success and a partial failure at
  * once: what was revoked is a toast; what could not be stays over the list
  * with the retry. A run that revoked nothing and failed at nothing says so
- * instead of claiming a success.
+ * instead of claiming a success. The list empties once nothing is left to
+ * revoke, whether or not the reload after it goes through; which ones a partial
+ * failure left only the reload can tell.
  */
 export function AiConnectionsPanel({
   connections,
@@ -60,6 +68,14 @@ export function AiConnectionsPanel({
   const toast = useToast();
   const today = useToday();
   const [confirming, setConfirming] = useState(false);
+  const loadedAt = useLoadedAt();
+  // When the last run that left none of them ended. A list asked for before
+  // that has none to show, not even one this screen never listed.
+  const [allRevokedAt, setAllRevokedAt] = useMadeHere(ALL_REVOKED_AT);
+  const active =
+    loadedAt < allRevokedAt
+      ? []
+      : connections.filter((c) => c.status === "active");
   const [failure, run, pending] = useActionState<string | null, void>(
     async () => {
       try {
@@ -68,12 +84,13 @@ export function AiConnectionsPanel({
           isConnectionsRevokedResult,
           "revokeAllAiClientConnectionsFn",
         );
-        await router.invalidate();
+        if (result.failedCount === 0) setAllRevokedAt(() => Date.now());
         if (result.revokedCount > 0) {
           toast(revokedMessage(result.revokedCount));
         } else if (result.failedCount === 0) {
           toast(NOTHING_REVOKED_MESSAGE);
         }
+        await router.invalidate();
         return result.failedCount > 0
           ? notRevokedMessage(result.failedCount)
           : null;
@@ -84,7 +101,6 @@ export function AiConnectionsPanel({
     null,
   );
   const panel = useFocusKept<HTMLDivElement>(confirming || pending);
-  const active = connections.filter((c) => c.status === "active");
   const start = () => startTransition(() => run());
 
   return (
