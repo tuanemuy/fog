@@ -43,6 +43,27 @@ describe("PageHeader — top", () => {
     expect(heading.closest(".sr-only")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
   });
+
+  it("draws the mark for a narrow screen with `mark`, and stays named by the title", async () => {
+    await renderWithRouter(
+      header({ kind: "top", title: "タイムライン", mark: true }),
+    );
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: "タイムライン",
+    });
+    expect(
+      heading.querySelector("svg")?.closest(".lg\\:hidden"),
+    ).not.toBeNull();
+    expect(
+      screen.getByText("タイムライン").classList.contains("max-lg:sr-only"),
+    ).toBe(true);
+  });
+
+  it("draws no mark without it", async () => {
+    await renderWithRouter(header({ kind: "top", title: "トピック" }));
+    expect(screen.getByRole("heading").querySelector("svg")).toBeNull();
+  });
 });
 
 describe("PageHeader — screen", () => {

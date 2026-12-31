@@ -2,6 +2,7 @@
 
 import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode, Ref } from "react";
+import { BrandMark } from "@/components/layout/BrandMark";
 import { ReloadNotice } from "@/components/layout/ReloadNotice";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import type { FileRouteTypes } from "@/routeTree.gen";
@@ -9,7 +10,9 @@ import type { FileRouteTypes } from "@/routeTree.gen";
 /**
  * A route's header, declared as `staticData.header`.
  *
- * - `top` — a destination of the navigation: its title.
+ * - `top` — a destination of the navigation: its title. With `mark`, a narrow
+ *   screen draws the product's mark in the title's place, and the title stays
+ *   the heading for a screen reader.
  * - `back` — a page under one: its title, and on a narrow screen the way
  *   back. `back` is where that leads when there is no in-app history to
  *   return through; the current route's params fill its `$segments`.
@@ -18,7 +21,7 @@ import type { FileRouteTypes } from "@/routeTree.gen";
  *   (the search field).
  */
 export type PageHeaderDeclaration =
-  | Readonly<{ kind: "top"; title: string }>
+  | Readonly<{ kind: "top"; title: string; mark?: true }>
   | Readonly<{ kind: "back"; title: string; back: FileRouteTypes["to"] }>
   | Readonly<{ kind: "screen" }>;
 
@@ -65,7 +68,8 @@ const TITLE_ROW_CLASS = "flex min-w-[0] items-center gap-back";
 function HeaderTitle({
   title,
   back,
-}: Pick<ScreenHeaderProps, "title" | "back">) {
+  mark = false,
+}: Pick<ScreenHeaderProps, "title" | "back"> & Readonly<{ mark?: boolean }>) {
   return (
     <>
       {back === undefined ? null : (
@@ -76,7 +80,16 @@ function HeaderTitle({
       <h1
         className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${back === undefined ? "" : DETAIL_TITLE_CLASS}`}
       >
-        {title}
+        {mark ? (
+          <>
+            <span className="flex lg:hidden">
+              <BrandMark />
+            </span>
+            <span className="max-lg:sr-only">{title}</span>
+          </>
+        ) : (
+          title
+        )}
       </h1>
     </>
   );
@@ -140,6 +153,7 @@ export function PageHeader({
       <div className={takenOver ? "sr-only" : TITLE_ROW_CLASS}>
         <HeaderTitle
           title={declaration.title}
+          mark={declaration.kind === "top" && declaration.mark === true}
           back={
             declaration.kind === "back" && !takenOver
               ? declaration.back

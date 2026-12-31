@@ -55,12 +55,12 @@ export function formatPostedAt(date: Date, today: string): string {
   return `${formatDate(date, today)}　${formatTime(date)}`;
 }
 
-/** The timeline's day headings: 「今日　6月18日（木）」, 「6月12日（金）」. */
+/** The timeline's day headings: 「今日 6月18日（木）」, 「6月12日（金）」. */
 export function formatDayHeading(ymd: string, today: string): string {
   const date = dayRange(ymd).date;
   const label = `${formatDate(date, today)}（${partsOf(date).weekday}）`;
-  if (ymd === today) return `今日　${label}`;
-  return ymd === shiftDate(today, -1) ? `昨日　${label}` : label;
+  if (ymd === today) return `今日 ${label}`;
+  return ymd === shiftDate(today, -1) ? `昨日 ${label}` : label;
 }
 
 /** `formatDate` for a `YYYY-MM-DD` of the display time zone. */

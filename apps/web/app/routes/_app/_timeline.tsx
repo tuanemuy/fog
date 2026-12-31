@@ -18,7 +18,10 @@ const searchSchema = timelineSearchSchema.extend(accountSearchSchema.shape);
  * list.
  */
 export const Route = createFileRoute("/_app/_timeline")({
-  staticData: { header: { kind: "top", title: "タイムライン" }, rail: true },
+  staticData: {
+    header: { kind: "top", title: "タイムライン", mark: true },
+    rail: true,
+  },
   // The router takes a route whose component is a chunk of its own for one that
   // loads: it would draw a stand-in first, and this frame anew after it.
   codeSplitGroupings: [],
