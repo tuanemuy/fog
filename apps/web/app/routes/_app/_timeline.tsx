@@ -19,7 +19,7 @@ const searchSchema = timelineSearchSchema.extend(accountSearchSchema.shape);
  */
 export const Route = createFileRoute("/_app/_timeline")({
   staticData: {
-    header: { kind: "top", title: "タイムライン", mark: true },
+    header: { kind: "top", title: "タイムライン", lockup: true },
     rail: true,
   },
   // The router takes a route whose component is a chunk of its own for one that

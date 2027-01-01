@@ -158,6 +158,17 @@ export function groupByDay(
   return [...groups.entries()];
 }
 
+/** Two items of the heading's row, which its gap sets apart. */
+function DayHeading({ day, today }: Readonly<{ day: string; today: string }>) {
+  const { near, label } = formatDayHeading(day, today);
+  return (
+    <>
+      {near === null ? null : <span className="shrink-0">{near}</span>}
+      <span>{label}</span>
+    </>
+  );
+}
+
 /** Which day stands in for the one that has no memo. */
 function nearestDayLabel(asked: string, shown: string): string {
   if (shown === shiftDate(asked, -1)) return "前日";
@@ -462,7 +473,7 @@ export function TimelineBoard({
             data-day-group=""
           >
             <SectionHeading {...(day === today ? { mark: "new" } : {})}>
-              {formatDayHeading(day, today)}
+              <DayHeading day={day} today={today} />
             </SectionHeading>
             {missingDayNote !== null && day === pivotDay ? (
               <p className="text-meta font-regular text-muted">

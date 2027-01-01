@@ -44,9 +44,9 @@ describe("PageHeader — top", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("draws the mark for a narrow screen with `mark`, and stays named by the title", async () => {
+  it("draws the lockup for a narrow screen with `lockup`, and stays named by the title", async () => {
     await renderWithRouter(
-      header({ kind: "top", title: "タイムライン", mark: true }),
+      header({ kind: "top", title: "タイムライン", lockup: true }),
     );
     const heading = screen.getByRole("heading", {
       level: 1,
@@ -60,7 +60,7 @@ describe("PageHeader — top", () => {
     ).toBe(true);
   });
 
-  it("draws no mark without it", async () => {
+  it("draws no lockup without it", async () => {
     await renderWithRouter(header({ kind: "top", title: "トピック" }));
     expect(screen.getByRole("heading").querySelector("svg")).toBeNull();
   });
