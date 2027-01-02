@@ -322,7 +322,7 @@ describe("the results", () => {
     answer = answering(({ q = "" }) => results(q, []));
     await draw("q=石畳&topic=t1");
     const said = await screen.findByText("「石畳」は見つかりませんでした");
-    expect(screen.getByRole("status").textContent).toBe(said.textContent);
+    expect(said.closest("[role=status]")?.textContent).toBe(said.textContent);
     expect(screen.queryByRole("heading", { name: /の検索結果$/ })).toBeNull();
   });
 
