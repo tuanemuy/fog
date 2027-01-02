@@ -34,6 +34,9 @@ class Fallen extends Component<{ children: ReactNode }, { fallen: boolean }> {
  * The app's shape: a session check above, and a loader of one more hop. Checks
  * sent together may be answered in either order: each one answers `gain` ms
  * sooner than the one before it.
+ *
+ * Limit: the routes are stubs, and that `app/router.tsx` passes its router
+ * through the wrappers under test is not held here.
  */
 export function buildSlowRouter(gain = 10) {
   let checks = 0;

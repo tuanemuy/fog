@@ -20,8 +20,9 @@ import { describe, expect, it } from "vitest";
 // and that no file there loads JS through a `@plugin` or a `@config` — any of
 // the three would define names the scan never sees.
 //
-// Out of reach, stated in docs/test.md: TSX `style` attributes, and a
-// className Tailwind cannot see statically (which also never becomes CSS).
+// Out of reach: TSX `style` attributes, a className Tailwind cannot see
+// statically (which also never becomes CSS), and a property a primitive
+// inherits from its wrapper because it does not set it itself.
 // Tailwind's own output that no source asked for — preflight, `@property`
 // registrations and the `@layer properties` fallback — is not checked: only
 // the `@layer utilities` block is.

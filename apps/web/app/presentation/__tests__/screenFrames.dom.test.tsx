@@ -47,6 +47,8 @@ afterEach(() => {
  * Gives a component what the build gives one it puts in a chunk of its own:
  * all of them, but where the route says otherwise. A match of such a route is
  * drawn as pending first, whether its chunk is there or not.
+ *
+ * Limit: that a build splits this way is read from the plugin, not run.
  */
 function splitAsBuilt(router: Router) {
   const routes: AnyRoute[] = Object.values(router.routesById);

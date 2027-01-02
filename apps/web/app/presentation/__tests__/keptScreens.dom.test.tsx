@@ -27,6 +27,10 @@ const { getRouter } = await import("@/router");
 
 // The production router and route tree, over server functions that answer on
 // cue: what is judged is what a failed reload leaves on the screen.
+//
+// Limit: the streamed tree, and the `digest` that marks a failure of the
+// server, imitate what `@tanstack/react-start-rsc` and React's decoder hand to
+// the browser. Check a new version of either by hand (`serverTree.tsx`).
 
 const lost = () => new TypeError("Failed to fetch");
 
