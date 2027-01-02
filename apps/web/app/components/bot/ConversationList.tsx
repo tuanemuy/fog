@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 import { ScreenHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
+import { DayHeading } from "@/components/ui/DayHeading";
 import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import { LoadMore } from "@/components/ui/LoadMore";
@@ -31,6 +32,11 @@ import { DefaultPromptNotice } from "./DefaultPromptNotice";
 import { isConversationListResult } from "./schema";
 import { useBot } from "./useBot";
 import { useBotOverlays } from "./useBotOverlays";
+
+function dayName(day: string, today: string): string {
+  const { near, label } = formatDayHeading(day, today);
+  return near === null ? label : `${near}　${label}`;
+}
 
 export type LoadedBot = Awaited<ReturnType<typeof loadBotFn>>;
 
@@ -202,9 +208,9 @@ function Conversations({
   return (
     <>
       {byDay(items).map(([day, conversations]) => (
-        <section key={day} aria-label={formatDayHeading(day, today)}>
+        <section key={day} aria-label={dayName(day, today)}>
           <SectionHeading {...(day === today ? { mark: "new" } : {})}>
-            {formatDayHeading(day, today)}
+            <DayHeading day={day} today={today} />
           </SectionHeading>
           <ul ref={lastDay} className="mt-xs flex flex-col">
             {conversations.map((conversation) => (

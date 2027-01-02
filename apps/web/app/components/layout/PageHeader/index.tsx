@@ -2,6 +2,7 @@
 
 import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode, Ref } from "react";
+import { BrandLockup } from "@/components/layout/BrandLockup";
 import { ReloadNotice } from "@/components/layout/ReloadNotice";
 import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
@@ -10,7 +11,9 @@ import type { FileRouteTypes } from "@/routeTree.gen";
 /**
  * A route's header, declared as `staticData.header`.
  *
- * - `top` — a destination of the navigation: its title.
+ * - `top` — a destination of the navigation: its title. With `lockup`, a
+ *   narrow screen draws the product's lockup in the title's place, and the
+ *   title stays the heading for a screen reader.
  * - `back` — a page under one: its title, and on a narrow screen the way
  *   back. `back` is where that leads when there is no in-app history to
  *   return through; the current route's params fill its `$segments`.
@@ -19,7 +22,7 @@ import type { FileRouteTypes } from "@/routeTree.gen";
  *   (the search field).
  */
 export type PageHeaderDeclaration =
-  | Readonly<{ kind: "top"; title: string }>
+  | Readonly<{ kind: "top"; title: string; lockup?: true }>
   | Readonly<{ kind: "back"; title: string; back: FileRouteTypes["to"] }>
   | Readonly<{ kind: "screen" }>;
 
@@ -67,12 +70,47 @@ const DETAIL_TITLE_CLASS =
 
 const TITLE_ROW_CLASS = "flex min-w-[0] items-center gap-back";
 
+type HeaderTitleProps = Pick<
+  ScreenHeaderProps,
+  "title" | "clamped" | "wideTitle" | "back"
+> &
+  Readonly<{ lockup?: boolean }>;
+
+/** The words of the title, or what stands for them on a narrow screen. */
+function TitleText({
+  title,
+  wideTitle,
+  lockup,
+}: Pick<HeaderTitleProps, "title" | "wideTitle" | "lockup">) {
+  if (lockup) {
+    return (
+      <>
+        <span
+          aria-hidden="true"
+          className="-ml-xs flex h-action items-center lg:hidden"
+        >
+          <BrandLockup smallName />
+        </span>
+        <span className="max-lg:sr-only">{title}</span>
+      </>
+    );
+  }
+  if (wideTitle === undefined) return title;
+  return (
+    <>
+      <span className="lg:hidden">{title}</span>
+      <span className="hidden lg:inline">{wideTitle}</span>
+    </>
+  );
+}
+
 function HeaderTitle({
   title,
   clamped = false,
   wideTitle,
   back,
-}: Pick<ScreenHeaderProps, "title" | "clamped" | "wideTitle" | "back">) {
+  lockup = false,
+}: HeaderTitleProps) {
   return (
     <>
       {back === undefined ? null : (
@@ -83,14 +121,7 @@ function HeaderTitle({
       <h1
         className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${clamped ? "line-clamp-2" : ""} ${back === undefined ? "" : DETAIL_TITLE_CLASS}`}
       >
-        {wideTitle === undefined ? (
-          title
-        ) : (
-          <>
-            <span className="lg:hidden">{title}</span>
-            <span className="hidden lg:inline">{wideTitle}</span>
-          </>
-        )}
+        <TitleText title={title} wideTitle={wideTitle} lockup={lockup} />
       </h1>
     </>
   );
@@ -196,6 +227,7 @@ export function PageHeader({
       <div className={takenOver ? "sr-only" : TITLE_ROW_CLASS}>
         <HeaderTitle
           title={declaration.title}
+          lockup={declaration.kind === "top" && declaration.lockup === true}
           back={
             declaration.kind === "back" && !takenOver
               ? declaration.back

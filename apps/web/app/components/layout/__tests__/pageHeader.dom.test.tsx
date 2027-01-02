@@ -32,6 +32,16 @@ describe("BrandLockup", () => {
     const points = [...svg.querySelectorAll("circle")];
     expect(points).toHaveLength(1);
     expect(points[0]?.classList.contains("fill-new")).toBe(true);
+    expect(svg.querySelector("[transform]")).toBeNull();
+  });
+
+  it("sets the letters smaller, and not the mark, with `smallName`", () => {
+    render(<BrandLockup smallName />);
+    const svg = screen.getByRole("img", { name: "fog" });
+    const scaled = [...svg.querySelectorAll("[transform]")];
+    expect(scaled.map((part) => part.getAttribute("fill"))).toEqual([
+      "currentColor",
+    ]);
   });
 });
 
@@ -42,6 +52,27 @@ describe("PageHeader — top", () => {
     expect(heading.textContent).toBe("タイムライン");
     expect(heading.closest(".sr-only")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("draws the lockup for a narrow screen with `lockup`, and stays named by the title", async () => {
+    await renderWithRouter(
+      header({ kind: "top", title: "タイムライン", lockup: true }),
+    );
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: "タイムライン",
+    });
+    expect(
+      heading.querySelector("svg")?.closest(".lg\\:hidden"),
+    ).not.toBeNull();
+    expect(
+      screen.getByText("タイムライン").classList.contains("max-lg:sr-only"),
+    ).toBe(true);
+  });
+
+  it("draws no lockup without it", async () => {
+    await renderWithRouter(header({ kind: "top", title: "トピック" }));
+    expect(screen.getByRole("heading").querySelector("svg")).toBeNull();
   });
 });
 

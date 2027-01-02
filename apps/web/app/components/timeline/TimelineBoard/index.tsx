@@ -19,6 +19,7 @@ import {
 } from "react";
 import { useScreenScrollContainer } from "@/components/layout/ShellSlots";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { DayHeading } from "@/components/ui/DayHeading";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useLoadedAt } from "@/components/ui/Loaded";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -31,7 +32,6 @@ import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
   calendarDateOf,
   formatCalendarDate,
-  formatDayHeading,
   shiftDate,
 } from "@/presentation/time";
 import { loadTimelinePageFn, softDeleteMemoFn } from "../actions";
@@ -462,7 +462,7 @@ export function TimelineBoard({
             data-day-group=""
           >
             <SectionHeading {...(day === today ? { mark: "new" } : {})}>
-              {formatDayHeading(day, today)}
+              <DayHeading day={day} today={today} />
             </SectionHeading>
             {missingDayNote !== null && day === pivotDay ? (
               <p className="text-meta font-regular text-muted">
