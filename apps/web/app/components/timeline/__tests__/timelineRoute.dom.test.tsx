@@ -25,11 +25,6 @@ import { RoutePendingFallback } from "@/components/ui/RoutePendingFallback";
 import { Route as Frame } from "@/routes/_app/_timeline";
 import { Route as List } from "@/routes/_app/_timeline.index";
 
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-}));
-
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
