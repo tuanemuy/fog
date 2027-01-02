@@ -31,7 +31,7 @@
 | AC | 満たすコード | 根拠 |
 |---|---|---|
 | B-1 | `presentation/bot/providers/` | `providers/__tests__/` |
-| B-2 | `presentation/bot/apiKeyStore.ts`、`keyRegistration.ts`、`components/settings/LogoutButton` | `testcases.md` の apiKey の節 |
+| B-2 | `presentation/bot/apiKeyStore.ts`、`keyRegistration.ts`、`components/settings/LogoutButton` | `testcases.md` の apiKey の節、「画面の観測」 |
 | B-3 | `presentation/bot/conversationSession.ts`、`contextWindow.ts`、`resumePoint.ts` | `testcases.md` の agentLoop の節 |
 | B-4・B-5 | `components/bot/`、`routes/_app/bot*` | `components/bot/__tests__/`、「画面の観測」 |
 | B-6 | `components/bot/` | 「画面の観測」 |
@@ -45,7 +45,7 @@
 
 パスは断りがなければ `apps/web/app/` から。
 
-変異はサーバー側と同じやり方で、エージェントループ・プロバイダの呼び出し・画面に入れた。最後に入れた 117 のうち 29 が落ちず、4 つは要らないコードとして消し、25 はテストを足して落ちるようにした。差分の読みを始めたあとの直しには 294 を入れ、落ちなかった 73 のうち 11 は要らないコードとして消し、62 はテストを足して落ちるようにした。
+変異はサーバー側と同じやり方で、エージェントループ・プロバイダの呼び出し・画面に入れた。最後に入れた 117 のうち 29 が落ちず、4 つは要らないコードとして消し、25 はテストを足して落ちるようにした。差分の読みを始めたあとの直しには 309 を入れ、落ちなかった 78 のうち 13 は要らないコードとして消し、65 はテストを足して落ちるようにした。
 
 ビルドしたアプリへ HTTP で要求し、次を見た。
 
@@ -64,9 +64,15 @@
 | 削除の「常に許可」のボタンが確認カードの余白を越える | 390 | `ApprovalCard.tsx` |
 | プロバイダ名とモデル、「相談したメモ」と日時のあいだが詰まる | 全幅 | `ModelLine.tsx`、`AttachedMemoCard.tsx` |
 
+このとき fog へ送られた約 605 件の要求に、ダミーのキーは含まれていなかった（B-2）。
+
+直したあとの `6607a54` を同じ幅で見て、表の 5 件が直っていることと、#87 を取り込んだ日付とタイムラインの見出しに崩れが無いことを確かめた。破れていたのは次の 1 件で、全幅で出た。
+
+- 会話のいちばん上まで読んで別の画面へ移り、「戻る」で戻ると、末尾が出る。直しは `useStickToBottom.ts`
+
 ## 未観測
 
-- 「画面の観測」のあとに入れた直し。どの幅でも見ていない
+- `useStickToBottom.ts` の最後の直し。どの幅でも見ていない
 - 観測方法が `browser` の AC のうち A-10・B-11・B-13
 - 会話の一覧の「さらに表示」、標準の指示が更新されたときの表示、1 回の送信の呼び出し回数の上限、自動の要約
 - 実機とソフトキーボード

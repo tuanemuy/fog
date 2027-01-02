@@ -470,7 +470,6 @@ describe("a conversation whose making is answered after the user has moved on", 
       await browserRead();
       expect(router.latestLocation.pathname).toBe("/bot/new");
       expect(router.subscribers.size).toBe(listeners);
-      expect(router.subscribers.size).toBe(listeners);
       expect(composer().value).toBe("");
       write("次の相談");
       press("送信");
@@ -1163,6 +1162,8 @@ describe("where a conversation is read", () => {
     );
     Element.prototype.scrollTo = function (this: Element) {
       this.scrollTop = 0;
+      // A browser tells of a scroll only later.
+      queueMicrotask(() => this.dispatchEvent(new Event("scroll")));
     } as never;
   });
   afterEach(() => {
@@ -1197,19 +1198,22 @@ describe("where a conversation is read", () => {
     expect(router.subscribers.size).toBe(listeners);
   });
 
-  it("is where it was left when the user goes back to it, and stays there", async () => {
-    const router = await openFromTimeline();
-    await screen.findByText("最初の返事");
-    readAt(200);
-    await go(router, "/trash");
-    await screen.findByText(/^Trash/);
-    act(() => router.history.back());
-    await waitFor(() => expect(composer()).toBeDefined());
-    await browserRead();
-    expect(frame().scrollTop).toBe(200);
-    resize(HEIGHT + 36);
-    expect(frame().scrollTop).toBe(200);
-  });
+  it.each([0, 200])(
+    "is where it was left (%i) when the user goes back to it, and stays there",
+    async (place) => {
+      const router = await openFromTimeline();
+      await screen.findByText("最初の返事");
+      readAt(place);
+      await go(router, "/trash");
+      await screen.findByText(/^Trash/);
+      act(() => router.history.back());
+      await waitFor(() => expect(composer()).toBeDefined());
+      await browserRead();
+      expect(frame().scrollTop).toBe(place);
+      resize(HEIGHT + 36);
+      expect(frame().scrollTop).toBe(place);
+    },
+  );
 
   it("follows the end as the screen grows, unless the reader has gone up", async () => {
     await openFromTimeline();
@@ -1224,6 +1228,61 @@ describe("where a conversation is read", () => {
     readAt(HEIGHT + 72 - 81);
     resize(HEIGHT + 108);
     expect(frame().scrollTop).toBe(HEIGHT + 72 - 81);
+  });
+
+  it("is no longer the end once the reader has gone up, however much was added before", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    height.mockReturnValue(HEIGHT + 500);
+    backend.conversation.changeElsewhere(() => {
+      backend.conversation.title = "別の画面で付けた名前";
+    });
+    await act(() => router.invalidate());
+    await browserRead();
+    expect(frame().scrollTop).toBe(HEIGHT + 500);
+    readAt(HEIGHT + 100);
+    resize(HEIGHT + 1000);
+    expect(frame().scrollTop).toBe(HEIGHT + 100);
+    readAt(HEIGHT + 1000);
+    readAt(HEIGHT + 800);
+    resize(HEIGHT + 1100);
+    expect(frame().scrollTop).toBe(HEIGHT + 800);
+  });
+
+  it("is still the end when the screen grew before the scroll to it was told", async () => {
+    await openFromTimeline();
+    await screen.findByText("最初の返事");
+    height.mockReturnValue(HEIGHT + 200);
+    fireEvent.scroll(frame());
+    resize(HEIGHT + 200);
+    expect(frame().scrollTop).toBe(HEIGHT + 200);
+  });
+
+  it("stays on the same lines as older messages come in, whatever was added below", async () => {
+    const server = hold(
+      userMessage(1, "質問"),
+      botMessage(2, "最初の返事"),
+      userMessage(3, "次"),
+      botMessage(4, "はい"),
+    );
+    server.pageSize = 2;
+    const router = await openFromTimeline();
+    await screen.findByText("はい");
+    readAt(200);
+    // Below, as the browser tells of it, and as the conversation does.
+    resize(HEIGHT + 300);
+    height.mockReturnValue(HEIGHT + 400);
+    backend.conversation.changeElsewhere(() => {
+      backend.conversation.title = "別の画面で付けた名前";
+    });
+    await act(() => router.invalidate());
+    await browserRead();
+    expect(frame().scrollTop).toBe(200);
+    // Above.
+    height.mockReturnValue(HEIGHT + 900);
+    press("以前のメッセージを表示");
+    await screen.findByText("質問");
+    expect(frame().scrollTop).toBe(700);
   });
 
   it("is left alone when the address names a place in the screen", async () => {
