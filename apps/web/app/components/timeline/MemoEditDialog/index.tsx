@@ -17,8 +17,8 @@ import { isEditMemoResult } from "../schema";
 
 export type MemoEditDialogProps = Readonly<{
   /**
-   * May be refetched while the editor is open: the body and the version the
-   * editor starts from are read once, when it opens.
+   * As it was when the editor opened, and not refetched under it: a later
+   * version would hide another writer from the save.
    */
   memo: MemoView;
   /** The saved memo, for an owner that holds a list of its own. */
@@ -43,9 +43,6 @@ export function MemoEditDialog({
   const toast = useToast();
   const today = useToday();
   const [body, setBody] = useState(memo.body);
-  // The OCC token the editor started from. Held apart from `memo.version`
-  // so a refetch while the editor is open cannot hide another writer.
-  const [startedVersion] = useState(memo.version);
   const [conflict, setConflict] = useState<ConflictView | null>(null);
   const [error, setError] = useState<ReactNode>(null);
   const [pending, setPending] = useState(false);
@@ -65,7 +62,7 @@ export function MemoEditDialog({
               memoId: memo.id,
               body,
               // 「上書き保存」 goes on top of the version the notice showed.
-              expectedVersion: conflict?.currentVersion ?? startedVersion,
+              expectedVersion: conflict?.currentVersion ?? memo.version,
             },
           }),
         ),

@@ -290,10 +290,10 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
   ): Promise<readonly string[]> => {
     const input = { data: { documentId: item.id, ...options } };
     const answer = readServerFnResult(
-      // A topic may have been named for it in the sheet.
-      await (options.destination === undefined
-        ? restoreDocument(input)
-        : stayingHere(restoreDocumentFn(input))),
+      // A new topic was named for it in the sheet.
+      await (options.destination?.kind === "new"
+        ? stayingHere(restoreDocumentFn(input))
+        : restoreDocument(input)),
       isRestoreDocumentResult,
       "restoreDocumentFn",
     );

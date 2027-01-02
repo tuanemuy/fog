@@ -29,11 +29,6 @@ const mocks = vi.hoisted(() => ({
   trashTopicFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
 }));
 
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-}));
-
 vi.mock("@/components/topics/actions", () => mocks);
 
 vi.mock("@/components/timeline/actions", () => ({
@@ -191,6 +186,13 @@ describe("TopicDetail: 完了", () => {
       data: { topicId: "t1", archived: true },
     });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("goes to the login when the session has ended", async () => {
+    mocks.updateTopicFn.mockRejectedValue(sessionEnded());
+    const { router } = await draw();
+    fireEvent.click(screen.getByRole("button", { name: "完了にする" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
   });
 
   it("names the other failure when reopening is what failed", async () => {

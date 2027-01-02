@@ -206,7 +206,7 @@ A loader-owned RSC list can reflect within-element state immediately via an item
 
 **Who calls the server function is determined by "the kind of operation"**:
 
-- In-item operations (a topic's 完了) have the leaf call the server function itself. Since the request itself doesn't change membership and the leaf survives it, its pending or optimistic state and its error display live there too (`TopicDetail` and its `useOptimistic` 完了). A memo's edit is the exception: its failure must outlast the timeline too, so the shell hosts the editor and `MemoEntry` only opens it (`useEditMemo`).
+- In-item operations (a topic's 完了) have the leaf call the server function itself. Since the request itself doesn't change membership and the leaf survives it, its pending or optimistic state and its error display live there too (`TopicDetail` and its `useOptimistic` 完了). A memo's edit is not among them: a move away from the timeline takes the leaf along while the save is on its way, so the shell hosts the editor and `MemoEntry` only opens it (`useEditMemo`).
 - Operations that change membership (add / remove) have the owner (the island) call the server function. In particular, **delete must be called by the owner**: with optimistic deletion the leaf unmounts before the request settles, so the error UI placed in the leaf would be discarded. **Add is not optimistic**: the editor stays open and pending until the server has confirmed, so a failure leaves what was written in its place, and the new item joins the list with the refetch (`MemoComposerProvider`) or from the confirmed answer (`TopicsBoard`).
 
 Every operation calls `router.invalidate()` once it settles, and the optimistic list is re-based onto the refetched latest value (it reverts automatically on failure). The reference implementation is `apps/web/app/components/timeline/TimelineBoard`; the worked example below is its shape. Where the header or a draft stands outside the list's error boundary (`TopicsBoard`), the owner stands there too: the boundary drops the list when its first load fails, and what was added and what was removed must not part ways with it.
@@ -420,7 +420,7 @@ readServerFnResult(
 
 `requireUserId` answers an ended session with a redirect to the login. Following it is right for a press or a screen that loads, and costs the reader the text when it is the save of something typed. So the save calls the server function through `stayingHere(answer)` (`apps/web/app/presentation/stayingHere.ts`), which turns that redirect into a failure, and the form words it with `writingFailure(error, whatFailed)` or `formFailure` (`apps/web/app/components/auth/failure.tsx`): the session ended, with a link that opens the login in a new tab. The cookie is shared between tabs, so the same form can save after that.
 
-A read made while a form is open over it (`SourceMemoPicker`) goes the same way. An operation with nothing typed (a delete, a topic's 完了, a restore to where it was) and a screen's own load keep `useServerFn`.
+A read made while a form is open over it (`SourceMemoPicker`) goes the same way. An operation with nothing typed (a delete, a topic's 完了, a restore) and a screen's own load keep `useServerFn`. Each form's suite holds its side; where one server function serves both, `topicDetail` and `trashBoard` hold the other. Limit: nothing fails when a new form is written without `stayingHere`.
 
 ### Form submission uses `useActionState`
 

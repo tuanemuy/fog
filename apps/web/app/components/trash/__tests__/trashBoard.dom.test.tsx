@@ -33,11 +33,6 @@ const mocks = vi.hoisted(() => ({
   emptyTrashFn: vi.fn<(input: unknown) => Promise<unknown>>(),
 }));
 
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-}));
-
 vi.mock("@/components/trash/actions", () => mocks);
 
 afterEach(() => {
@@ -312,6 +307,13 @@ describe("restoring", () => {
     await toasted("元の位置に復元しました");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(rows()).toHaveLength(3);
+  });
+
+  it("goes to the login when the session has ended", async () => {
+    mocks.restoreDocumentFn.mockRejectedValueOnce(sessionEnded());
+    const { router } = await draw(list(ALL));
+    press("印刷の見積もり を復元");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
   });
 
   it("carries two failures at once, each under its own row", async () => {
@@ -598,13 +600,22 @@ describe("choosing where a document without its topic goes", () => {
     ).toBe(false);
   });
 
+  it("goes to the login for a topic that was only chosen when the session has ended", async () => {
+    const { sheet, router } = await open();
+    await choose(sheet, /^小さな本づくり/);
+    mocks.restoreDocumentFn.mockRejectedValueOnce(sessionEnded());
+    confirm(sheet, "ここに復元");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+  });
+
   it("keeps the new topic's name when the session has ended", async () => {
-    const { sheet } = await open();
+    const { sheet, router } = await open();
     await choose(sheet, /トピックを作成/);
     fireEvent.change(nameField(sheet), { target: { value: "活版印刷" } });
     mocks.restoreDocumentFn.mockRejectedValueOnce(sessionEnded());
     confirm(sheet, "作成して復元");
     expectSessionEnded(await within(sheet).findByRole("alert"));
+    expect(router.state.location.pathname).toBe("/trash");
     expect(nameField(sheet).value).toBe("活版印刷");
   });
 

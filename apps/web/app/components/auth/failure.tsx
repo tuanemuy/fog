@@ -34,7 +34,7 @@ export type FormFailure = Readonly<{ message: ReactNode; retryable: boolean }>;
 
 /**
  * 「再試行」 stands beside a failure that names no reason: one that does (a
- * refused value, a lost session, a limit) would only be refused again.
+ * refused value, an ended session, a limit) asks for something else first.
  */
 export function formFailure(error: unknown, whatFailed: string): FormFailure {
   const message = writingFailure(error, whatFailed);
