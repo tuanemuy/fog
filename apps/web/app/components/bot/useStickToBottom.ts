@@ -1,6 +1,10 @@
 "use client";
 
-import { useElementScrollRestoration, useRouter } from "@tanstack/react-router";
+import {
+  type AnyRouter,
+  type ParsedLocation,
+  useRouter,
+} from "@tanstack/react-router";
 import {
   type RefObject,
   useEffect,
@@ -9,13 +13,75 @@ import {
   useState,
 } from "react";
 import { useScreenScrollContainer } from "@/components/layout/ShellSlots";
-import { SCREEN_SCROLL_ID } from "@/components/layout/screen";
+import { keepPlace, keptPlace, visitOf } from "./readingPlace";
 
 /** How near the end still counts as reading the end. */
 const NEAR_PX = 80;
 
 const fromEnd = (container: HTMLElement) =>
   container.scrollHeight - container.scrollTop - container.clientHeight;
+
+/** What is kept of the reader between one look at the frame and the next. */
+function createReader(router: AnyRouter) {
+  let visit: string | undefined;
+  /** At the end, and following it. */
+  let near = true;
+  let offset = 0;
+  let distance = 0;
+
+  const arrive = (element: HTMLElement, arrived: string) => {
+    const { hash } = router.latestLocation;
+    // The router shows what the address names, on every visit.
+    const named = document.getElementById(hash) !== null;
+    const place = named ? element.scrollTop : keptPlace(arrived);
+    visit = arrived;
+    near = place === "end";
+    offset = place === "end" ? element.scrollTop : place;
+  };
+  const measure = (element: HTMLElement) => {
+    distance = fromEnd(element);
+    // The screen may have grown since it was put at its end, and tells of that
+    // only after the scroll: whoever has not gone up still reads the end.
+    near = distance <= NEAR_PX || (near && element.scrollTop >= offset);
+    offset = element.scrollTop;
+  };
+  const put = (element: HTMLElement) => {
+    element.scrollTop = near ? element.scrollHeight : offset;
+    measure(element);
+  };
+  const follow = (element: HTMLElement) => {
+    if (near) put(element);
+    else measure(element);
+  };
+  const keep = () => {
+    if (visit !== undefined) keepPlace(visit, near ? "end" : offset);
+  };
+
+  return {
+    put,
+    measure,
+    follow,
+    keep,
+    begin(element: HTMLElement) {
+      if (visit === undefined) arrive(element, visitOf(router.latestLocation));
+    },
+    grewAtHead(element: HTMLElement) {
+      if (!near) {
+        offset = element.scrollHeight - element.clientHeight - distance;
+      }
+      put(element);
+    },
+    /** The router has moved the frame to where it would have a visit begin. */
+    routed(element: HTMLElement, to: ParsedLocation) {
+      const arrived = visitOf(to);
+      if (visit !== arrived) {
+        keep();
+        arrive(element, arrived);
+      }
+      put(element);
+    },
+  };
+}
 
 /**
  * Opens a conversation at its end, or where it was left when the user goes back
@@ -32,10 +98,9 @@ export function useStickToBottom(
 ) {
   const router = useRouter();
   const container: RefObject<HTMLElement | null> = useScreenScrollContainer();
-  const left = useElementScrollRestoration({ id: SCREEN_SCROLL_ID });
-  const near = useRef(left === undefined);
-  const distance = useRef(0);
-  const place = useRef(0);
+  const [reader] = useState(() => createReader(router));
+  /** Something else is in the frame, or was until now. */
+  const away = useRef(true);
   const seenFirst = useRef(firstId);
   // Mounted together with the shell, a screen has no container until its
   // layout effects are over.
@@ -46,49 +111,39 @@ export function useStickToBottom(
   useLayoutEffect(() => {
     const element = container.current;
     if (element === null || !shown) return;
-    const grewAtHead = seenFirst.current !== firstId;
+    reader.begin(element);
+    if (seenFirst.current !== firstId) reader.grewAtHead(element);
+    else if (away.current) reader.put(element);
+    else reader.follow(element);
     seenFirst.current = firstId;
-    if (near.current) {
-      element.scrollTop = element.scrollHeight;
-    } else if (grewAtHead) {
-      element.scrollTop =
-        element.scrollHeight - element.clientHeight - distance.current;
-    }
-    place.current = element.scrollTop;
-    distance.current = fromEnd(element);
-  }, [container, mounted, shown, firstId, end]);
+    away.current = false;
+  }, [container, mounted, shown, firstId, end, reader]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `mounted` is when to look again
   useLayoutEffect(() => {
     const element = container.current;
     if (element === null || !shown) return;
-    const measure = () => {
-      distance.current = fromEnd(element);
-      // The screen may have grown since it was put at its end, and tells of
-      // that only after the scroll: whoever has not gone up still reads the end.
-      near.current =
-        distance.current <= NEAR_PX ||
-        (near.current && element.scrollTop >= place.current);
-      place.current = element.scrollTop;
-    };
-    const look = () => {
-      if (near.current) element.scrollTop = element.scrollHeight;
-      measure();
-    };
-    element.addEventListener("scroll", measure, { passive: true });
-    // The router puts a newly opened screen at its top, and one gone back to
-    // where it was left. It does so before this is called.
-    const unsubscribe = router.subscribe("onRendered", look);
+    const scrolled = () => reader.measure(element);
+    element.addEventListener("scroll", scrolled, { passive: true });
+    window.addEventListener("pagehide", reader.keep);
+    const unsubscribe = router.subscribe("onRendered", ({ toLocation }) =>
+      reader.routed(element, toLocation),
+    );
     // Not all of the height comes with a change of the conversation: the model
     // in use is read from the browser, and a long text makes its field higher.
     const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => reader.follow(element));
     observer?.observe(element);
     if (content.current !== null) observer?.observe(content.current);
     return () => {
-      element.removeEventListener("scroll", measure);
+      element.removeEventListener("scroll", scrolled);
+      window.removeEventListener("pagehide", reader.keep);
       unsubscribe();
       observer?.disconnect();
+      away.current = true;
+      reader.keep();
     };
-  }, [container, content, router, mounted, shown]);
+  }, [container, content, router, mounted, shown, reader]);
 }

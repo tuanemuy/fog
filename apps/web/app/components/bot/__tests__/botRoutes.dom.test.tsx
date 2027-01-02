@@ -43,6 +43,7 @@ vi.mock("@/presentation/bot/providers", async () => {
   return { LLM_PROVIDER_CLIENTS: fakeClients };
 });
 
+const { keptPlace, visitOf } = await import("@/components/bot/readingPlace");
 const { backend, hold, keepKey, listItem, USER } = await import(
   "./fakeBackend"
 );
@@ -1215,6 +1216,94 @@ describe("where a conversation is read", () => {
     },
   );
 
+  it.each([
+    ["its end", HEIGHT, HEIGHT + 500],
+    ["its top", 0, 0],
+    ["200", 200, 200],
+  ])(
+    "is where it was left (%s) once it has loaded slowly",
+    async (_, left, place) => {
+      const router = await openFromTimeline();
+      await screen.findByText("最初の返事");
+      readAt(left);
+      await go(router, "/trash");
+      const opens = backend.hold("getConversation");
+      act(() => router.history.back());
+      await screen.findAllByText("会話");
+      // What says that it loads is too low to be scrolled.
+      readAt(0);
+      resize(HEIGHT + 300);
+      opens();
+      await screen.findByText("最初の返事");
+      resize(HEIGHT + 500);
+      expect(frame().scrollTop).toBe(place);
+    },
+  );
+
+  it("is where it was left when the user is back before the next screen has loaded", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(200);
+    await startToLeave(router, composer());
+    readAt(0);
+    act(() => router.history.back());
+    await browserRead();
+    await browserRead();
+    expect(composer().closest("[style*=none]")).toBeNull();
+    expect(frame().scrollTop).toBe(200);
+  });
+
+  it("is its end when its first load failed and was tried again", async () => {
+    const router = await open("/");
+    await screen.findByText("Timeline 1");
+    readAt(700);
+    backend.fail("getConversation", systemFailure());
+    await go(router, "/bot/c1");
+    await screen.findByText("会話を読み込めませんでした");
+    press("再試行");
+    await screen.findByText("最初の返事");
+    await browserRead();
+    expect(frame().scrollTop).toBe(HEIGHT);
+  });
+
+  it("is where it was left after its address was opened again", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(200);
+    await go(router, "/bot/c1");
+    expect(frame().scrollTop).toBe(200);
+    await go(router, "/trash");
+    act(() => router.history.back());
+    await waitFor(() => expect(composer()).toBeDefined());
+    await browserRead();
+    expect(frame().scrollTop).toBe(200);
+  });
+
+  it("is kept for a reload", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(200);
+    fireEvent(window, new Event("pagehide"));
+    expect(keptPlace(visitOf(router.latestLocation))).toBe(200);
+  });
+
+  it("is its end when the browser keeps no place", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("", "QuotaExceededError");
+    });
+    onTestFinished(
+      () => void vi.mocked(Storage.prototype.setItem).mockRestore(),
+    );
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(200);
+    await go(router, "/trash");
+    act(() => router.history.back());
+    await waitFor(() => expect(composer()).toBeDefined());
+    await browserRead();
+    expect(frame().scrollTop).toBe(HEIGHT);
+  });
+
   it("follows the end as the screen grows, unless the reader has gone up", async () => {
     await openFromTimeline();
     await screen.findByText("最初の返事");
@@ -1294,9 +1383,28 @@ describe("where a conversation is read", () => {
     onTestFinished(() => {
       Reflect.deleteProperty(Element.prototype, "scrollIntoView");
     });
-    act(() => void router.navigate({ to: "/bot/c1", hash: "main" } as never));
+    const name = (hash: string) =>
+      act(() => router.navigate({ to: "/bot/c1", hash } as never));
+    readAt(200);
+    await name("main");
     await browserRead();
     expect(frame().scrollTop).toBe(0);
+    resize(HEIGHT + 36);
+    expect(frame().scrollTop).toBe(0);
+    // Back in the same conversation, and the same one opened anew.
+    readAt(HEIGHT);
+    act(() => router.history.back());
+    await browserRead();
+    expect(frame().scrollTop).toBe(200);
+    await name("main");
+    await browserRead();
+    await go(router, "/bot/c1");
+    expect(frame().scrollTop).toBe(HEIGHT + 36);
+    // A name of nothing is no place.
+    readAt(200);
+    await name("nothing");
+    await browserRead();
+    expect(frame().scrollTop).toBe(HEIGHT + 36);
   });
 
   it("is its end again after a step, which itself is not scrolled", async () => {
@@ -1317,5 +1425,18 @@ describe("where a conversation is read", () => {
     press("戻る");
     await waitFor(() => expect(composer()).toBeDefined());
     expect(frame().scrollTop).toBe(HEIGHT + 36);
+  });
+
+  it("is where it was after a step that was opened in the middle of it", async () => {
+    await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(200);
+    press("会話の操作");
+    await waitFor(() => press("bot の設定"));
+    await waitFor(() => expect(document.querySelector("textarea")).toBeNull());
+    readAt(0);
+    press("戻る");
+    await waitFor(() => expect(composer()).toBeDefined());
+    expect(frame().scrollTop).toBe(200);
   });
 });
