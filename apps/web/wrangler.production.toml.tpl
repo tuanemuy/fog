@@ -8,8 +8,8 @@
 # directly; re-run the render script instead.
 #
 # === Deploying ===========================================================
-# `.github/workflows/deploy-production.yml` runs these steps on every
-# `v*.*.*` tag, once the `production` environment's reviewers approve
+# `.github/workflows/deploy-production.yml` runs these steps for the version
+# tag that merging the release pull request makes
 # (docs/runtime_cloudflare.md 4.1 and 4.2, numbered the same). By hand —
 # the first bootstrap, or when the workflow cannot run — they are:
 #   1. `pnpm secrets:check production` decrypts

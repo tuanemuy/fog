@@ -1,9 +1,19 @@
 name: Deploy production
 
+# Deploys a version tag: the one release.yml has just made, or any existing
+# one named by hand, to deploy it again or to go back to it.
 on:
-  push:
-    tags: ["v*.*.*"]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      tag:
+        description: The version tag to deploy, such as v0.2.0
+        required: true
+        type: string
 
 # Never cancel a running deploy: stopped between the two Workers, it leaves
 # the state Worker ahead of the request Worker (docs/runtime_cloudflare.md 4.4).
@@ -15,8 +25,33 @@ permissions:
   contents: read
 
 jobs:
+  verify:
+    name: Wait for CI and the staging deploy of the tagged commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      # The workflow's own commit, not the tag: an older tag has no such script.
+      - uses: actions/checkout@v4
+
+      - name: Set up the toolchain and install dependencies
+        uses: ./.github/actions/setup
+
+      - id: verify
+        name: Verify the release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: pnpm release:verify "$TAG"
+
   deploy:
+    needs: verify
     uses: ./.github/workflows/deploy.yml
     with:
       stage: production
+      ref: ${{ needs.verify.outputs.sha }}
     secrets: inherit

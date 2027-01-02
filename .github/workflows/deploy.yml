@@ -1,13 +1,17 @@
 name: Deploy
 
-# The deploy of one stage, called by deploy-staging.yml and
-# deploy-production.yml, which differ only in their trigger and stage name.
+# The deploy of one commit to one stage, called by deploy-staging.yml and
+# deploy-production.yml.
 # The secret check comes first so that a bad secret file stops the run
 # before Pulumi or either Worker is touched.
 on:
   workflow_call:
     inputs:
       stage:
+        required: true
+        type: string
+      ref:
+        description: The commit to deploy
         required: true
         type: string
 
@@ -24,6 +28,8 @@ jobs:
       STAGE: ${{ inputs.stage }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       # Puts the Pulumi CLI of mise.toml on the PATH. pulumi/actions uses it,
       # instead of downloading its own, only while `pulumi-version` names

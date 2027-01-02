@@ -9,6 +9,7 @@ import {
   secretFiles,
   type WorkerRole,
 } from "../lib/deployStage";
+import { RELEASE_CHECKS } from "../lib/releaseChecks";
 import { parseSecretRoster } from "../lib/secretRoster";
 import { planSecretUploads } from "../lib/stageSecrets";
 
@@ -46,6 +47,7 @@ function unencryptedKeys(text: string): string[] {
 }
 
 type Step = Readonly<{
+  id?: string;
   name?: string;
   uses?: string;
   run?: string;
@@ -90,14 +92,29 @@ const secretsReferencedBy = (node: unknown): string[] =>
     }),
   );
 
-type CallerWorkflow = Readonly<{
-  on: Record<string, unknown>;
-  concurrency: Record<string, unknown>;
-  jobs: Record<
-    string,
-    { uses?: string; with?: Record<string, unknown>; secrets?: unknown }
-  >;
+type CallerJob = Readonly<{
+  uses?: string;
+  with?: Record<string, unknown>;
+  secrets?: unknown;
+  needs?: unknown;
+  if?: unknown;
+  permissions?: Record<string, string>;
+  outputs?: Record<string, string>;
+  "continue-on-error"?: unknown;
+  steps?: Step[];
 }>;
+
+type CallerWorkflow = Readonly<{
+  name: string;
+  on: Record<string, unknown>;
+  concurrency?: Record<string, unknown>;
+  jobs: Record<string, CallerJob>;
+}>;
+
+const DEPLOY_WORKFLOW = "./.github/workflows/deploy.yml";
+
+/** `${{ body }}`, spelled so that it is not read as a template placeholder. */
+const expression = (body: string) => `$\{{ ${body} }}`;
 
 const CALLERS: ReadonlyArray<readonly [DeployStage, string]> = [
   ["staging", ".github/workflows/deploy-staging.yml"],
@@ -165,10 +182,19 @@ describe("the deploy workflow of each stage", () => {
     expect(on.push).toEqual({ branches: ["main"] });
   });
 
-  it("production deploys every version tag, and on demand", () => {
+  it("production deploys a tag it is given, by the release or by hand, and nothing else", () => {
     const { on } = readYaml(CALLERS[1][1]) as CallerWorkflow;
-    expect(Object.keys(on).sort()).toEqual(["push", "workflow_dispatch"]);
-    expect(on.push).toEqual({ tags: ["v*.*.*"] });
+    expect(Object.keys(on).sort()).toEqual([
+      "workflow_call",
+      "workflow_dispatch",
+    ]);
+    for (const trigger of Object.values(on)) {
+      expect(trigger).toEqual({
+        inputs: {
+          tag: expect.objectContaining({ required: true, type: "string" }),
+        },
+      });
+    }
   });
 
   // A deploy cut off between the two Workers leaves the state Worker
@@ -185,19 +211,114 @@ describe("the deploy workflow of each stage", () => {
     },
   );
 
-  it.each(CALLERS)(
-    "%s runs the shared deploy with its own stage name",
-    (stage, path) => {
-      const { jobs } = readYaml(path) as CallerWorkflow;
-      expect(Object.values(jobs)).toEqual([
-        {
-          uses: "./.github/workflows/deploy.yml",
-          with: { stage },
-          secrets: "inherit",
-        },
-      ]);
+  it("staging runs the shared deploy on the pushed commit, and nothing else", () => {
+    const { jobs } = readYaml(CALLERS[0][1]) as CallerWorkflow;
+    expect(Object.values(jobs)).toEqual([
+      {
+        uses: DEPLOY_WORKFLOW,
+        with: { stage: "staging", ref: expression("github.sha") },
+        secrets: "inherit",
+      },
+    ]);
+  });
+
+  // No `if` on the deploy: with one, it could run after a refused release.
+  it("production deploys the very commit its verification passed, and only then", () => {
+    const { jobs } = readYaml(CALLERS[1][1]) as CallerWorkflow;
+    expect(Object.keys(jobs)).toEqual(["verify", "deploy"]);
+    expect(jobs.deploy).toEqual({
+      needs: "verify",
+      uses: DEPLOY_WORKFLOW,
+      with: {
+        stage: "production",
+        ref: expression("needs.verify.outputs.sha"),
+      },
+      secrets: "inherit",
+    });
+    expect(jobs.verify?.outputs).toEqual({
+      sha: expression("steps.verify.outputs.sha"),
+    });
+  });
+
+  it("the verification cannot fail without failing the run, and reads no secret", () => {
+    const { jobs } = readYaml(CALLERS[1][1]) as CallerWorkflow;
+    const { verify } = jobs;
+    expect(verify?.if).toBeUndefined();
+    expect(verify?.["continue-on-error"]).toBeUndefined();
+    for (const step of verify?.steps ?? []) {
+      expect(step.if).toBeUndefined();
+      expect(step["continue-on-error"]).toBeUndefined();
+    }
+    expect(secretsReferencedBy(verify)).toEqual([]);
+    const [script, ...others] = (verify?.steps ?? []).filter(
+      (step) => step.run !== undefined,
+    );
+    expect(others).toEqual([]);
+    expect(script).toMatchObject({
+      id: "verify",
+      env: { TAG: expression("inputs.tag") },
+      run: 'pnpm release:verify "$TAG"',
+    });
+  });
+
+  // A renamed or retriggered workflow would leave the verification waiting
+  // for a run that never comes.
+  it.each(RELEASE_CHECKS)(
+    "the verification's $file is $name, run on every push to main",
+    ({ file, name }) => {
+      const workflow = readYaml(`.github/workflows/${file}`) as CallerWorkflow;
+      expect(workflow.name).toBe(name);
+      expect(workflow.on.push).toEqual({
+        branches: expect.arrayContaining(["main"]),
+      });
     },
   );
+});
+
+describe("the release workflow", () => {
+  const release = readYaml(".github/workflows/release.yml") as CallerWorkflow;
+
+  it("runs on every push to main alone", () => {
+    expect(release.on).toEqual({ push: { branches: ["main"] } });
+  });
+
+  // tagpr tags a merged release pull request only in the run of its own merge
+  // commit; a concurrency group would let a newer push drop that run.
+  it("lets no later push drop a run", () => {
+    expect(release.concurrency).toBeUndefined();
+    for (const job of Object.values(release.jobs)) {
+      expect(job).not.toHaveProperty("concurrency");
+    }
+  });
+
+  it("deploys the tag to production when one was made", () => {
+    expect(Object.keys(release.jobs)).toEqual([
+      "release-pr",
+      "deploy-production",
+    ]);
+    expect(release.jobs["release-pr"]?.outputs).toEqual({
+      tag: expression("steps.tagpr.outputs.tag"),
+    });
+    expect(release.jobs["deploy-production"]).toEqual({
+      needs: "release-pr",
+      if: expression("needs.release-pr.outputs.tag != ''"),
+      permissions: { contents: "read", actions: "read" },
+      uses: "./.github/workflows/deploy-production.yml",
+      with: { tag: expression("needs.release-pr.outputs.tag") },
+      secrets: "inherit",
+    });
+  });
+
+  // It holds a token that can write to the repository.
+  it("pins tagpr to a commit and hands it no repository secret", () => {
+    const steps = release.jobs["release-pr"]?.steps ?? [];
+    const [tagpr, ...others] = steps.filter((step) =>
+      step.uses?.startsWith("Songmu/tagpr@"),
+    );
+    expect(others).toEqual([]);
+    expect(tagpr?.uses).toMatch(/@[0-9a-f]{40}$/);
+    expect(secretsReferencedBy(release.jobs["release-pr"])).toEqual([]);
+  });
 });
 
 describe("the shared deploy", () => {
@@ -209,9 +330,18 @@ describe("the shared deploy", () => {
 
   it("is one job, run in the stage's GitHub environment", () => {
     expect(others).toEqual([]);
-    // The environment carries the stage's secrets and, for production,
-    // the required reviewers that hold the run for approval.
+    // The environment carries the stage's secrets.
     expect(job?.environment).toMatch(/^\$\{\{ inputs\.stage \}\}$/);
+  });
+
+  it("checks out the commit it was given", () => {
+    const checkouts = steps.filter((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    expect(checkouts.map((step) => step.with)).toEqual([
+      { ref: expression("inputs.ref") },
+    ]);
+    expect(steps[0]).toBe(checkouts[0]);
   });
 
   const indexOf = (label: string, match: (step: Step) => boolean) => {
@@ -447,9 +577,6 @@ describe("the committed secret files", () => {
 });
 
 describe("secretsReferencedBy", () => {
-  // `${{ body }}`, spelled so that it is not read as a template placeholder.
-  const expression = (body: string) => `$\{{ ${body} }}`;
-
   it.each([
     [expression("secrets.A"), ["A"]],
     [expression("secrets['A']"), ["A"]],
