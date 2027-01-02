@@ -57,8 +57,8 @@ Google で始めるボタンを、利用者が Google のものだと見分け�
 
 | AC | 結果 | 根拠 |
 | --- | --- | --- |
-| AC-1 | PASS | `authForm.dom.test.tsx` の `draws Google's logo before its words`。本番ビルドの `/login`・`/signup` を 320・390・1280px で観測 |
-| AC-2 | PASS | `credentialList.dom.test.tsx` の `has Google's logo on its entry`、`links the entry to the provider's start`、`lists the address under the email method`（連携済みなら出ない）。本番ビルドを 320・390・1280px で観測し、2 回押して始まったのは 1 回 |
+| AC-1 | PASS | `authForm.dom.test.tsx` の `draws Google's button in its own look with the logo first`。本番ビルドの `/login`・`/signup` を 320・390・1280px で観測 |
+| AC-2 | PASS | `credentialList.dom.test.tsx` の `has Google's look and logo on its entry alone`、`links the entry to the provider's start`、`lists the address under the email method`（連携済みなら出ない）。本番ビルドを 320・390・1280px で観測し、2 回押して始まったのは 1 回 |
 | AC-3 | PASS | `googleLogo.test.ts`（画素のダイジェスト）。切り出した配布物と画像の画素が一致 |
 | AC-4 | PASS | 本番ビルドの 3 画面 × 320・390・1280px で測った。計算後のスタイルは背景 `rgb(255, 255, 255)`（通常・ホバー・フォーカス・連携中）、枠線 `rgb(116, 119, 117)` 1px 内側、文字 `rgb(31, 31, 31)`、500・14px・20px。`document.fonts` で Google Sans の読み込みを確認。ロゴと文字の間は 10px |
 | AC-5 | PASS | 本番ビルドにスタブを入れて測った。P-01・P-02 は 320px で 139×53px、390・1280px で 174×53px、P-13 は 290×53px・360×53px・588×53px で、Google と Apple が同じ |
