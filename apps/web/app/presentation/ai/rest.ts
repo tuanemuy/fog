@@ -1,8 +1,8 @@
+import { AI_GUIDANCE } from "@repo/core/application/ai/guidance";
 import { type AiAuthDeps, authorizeAiRequest } from "./auth";
-import { AI_GUIDANCE } from "./guidance";
 import { describeTools } from "./mcp";
 import { aiErrorStatus, toAiErrorBody } from "./toolErrors";
-import { AI_TOOLS, isAiToolName } from "./tools";
+import { isAiToolName, parseToolInput, runTool } from "./tools";
 
 const NO_STORE = { "cache-control": "no-store" };
 
@@ -79,8 +79,7 @@ export async function handleAiRest(
       );
     }
   }
-  const tool = AI_TOOLS[name];
-  const parsed = tool.inputSchema.safeParse(body);
+  const parsed = parseToolInput(name, body);
   if (!parsed.success) {
     return Response.json(
       {
@@ -98,7 +97,7 @@ export async function handleAiRest(
     );
   }
   try {
-    const result = await tool.run(auth.ctx, parsed.data);
+    const result = await runTool(auth.ctx, name, parsed.data);
     return Response.json({ result }, { headers: NO_STORE });
   } catch (error) {
     return Response.json(

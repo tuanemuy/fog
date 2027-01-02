@@ -19,7 +19,9 @@ import {
 } from "@repo/core/application/errors";
 import { PASSWORD_RESET_REQUESTED } from "@repo/core/domain/identity/passwordResetRequested";
 import { describe, expect, it } from "vitest";
+import { startConversation } from "../../bot/startConversation";
 import { changePassword } from "../changePassword";
+import { enableBot } from "../enableBot";
 import { executePasswordReset } from "../executePasswordReset";
 import {
   resumeCredentialChangeOperationKey,
@@ -223,14 +225,16 @@ describe("password reset — request, delivery guard, completion", () => {
     await inUserDataStorage(userId, (sql) => {
       const now = Date.now();
       sql.exec(
-        `INSERT INTO ai_client_connections (id, client_name, scope, status, connected_at, revoked_at, last_used_at, created_at_reset_version, version, created_at, updated_at)
-         VALUES ('conn-old', 'old client', 'read', 'active', ?, NULL, NULL, ?, 0, ?, ?)`,
+        `INSERT INTO ai_client_connections (id, kind, client_name, scope, status, connected_at, revoked_at, last_used_at, created_at_reset_version, version, created_at, updated_at)
+         VALUES ('conn-old', 'oauth', 'old client', 'read', 'active', ?, NULL, NULL, ?, 0, ?, ?)`,
         now,
         before.reset_version,
         now,
         now,
       );
     });
+
+    const bot = await enableBot({ container, input: { userId } });
 
     await requestPasswordReset({ container, input: { email } });
     await requestPasswordReset({ container, input: { email } });
@@ -323,7 +327,33 @@ describe("password reset — request, delivery guard, completion", () => {
         )
         .toArray(),
     );
-    expect(connections).toEqual([{ id: "conn-old", status: "revoked" }]);
+    expect(connections).toHaveLength(2);
+    expect(connections).toEqual(
+      expect.arrayContaining([
+        { id: "conn-old", status: "revoked" },
+        { id: bot.connectionId, status: "revoked" },
+      ]),
+    );
+    const talk = () =>
+      startConversation({
+        container,
+        input: { userId, text: "相談", attachedMemoId: null },
+      });
+    await expect(talk()).rejects.toMatchObject({ code: "BOT_NOT_ENABLED" });
+    const reenabled = await enableBot({ container, input: { userId } });
+    await talk();
+    expect(reenabled.result).toBe("enabled");
+    expect(reenabled.connectionId).not.toBe(bot.connectionId);
+    expect(
+      await inUserDataStorage(userId, (sql) =>
+        sql
+          .exec<{ created_at_reset_version: number }>(
+            "SELECT created_at_reset_version FROM ai_client_connections WHERE id = ?",
+            reenabled.connectionId,
+          )
+          .one(),
+      ),
+    ).toEqual({ created_at_reset_version: after.reset_version });
 
     // The new password logs in; the old one does not; the link is spent.
     expect(
@@ -708,8 +738,8 @@ describe("revokeAllAiClientConnections", () => {
       const now = Date.now();
       for (const id of ["a", "b"]) {
         sql.exec(
-          `INSERT INTO ai_client_connections (id, client_name, scope, status, connected_at, revoked_at, last_used_at, created_at_reset_version, version, created_at, updated_at)
-           VALUES (?, 'c', 'read', 'active', ?, NULL, NULL, 0, 0, ?, ?)`,
+          `INSERT INTO ai_client_connections (id, kind, client_name, scope, status, connected_at, revoked_at, last_used_at, created_at_reset_version, version, created_at, updated_at)
+           VALUES (?, 'oauth', 'c', 'read', 'active', ?, NULL, NULL, 0, 0, ?, ?)`,
           id,
           now,
           now,

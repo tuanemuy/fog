@@ -12,6 +12,7 @@ export const IdentityErrorCode = {
   InvalidPasswordHash: "INVALID_PASSWORD_HASH",
   UnsupportedSsoProvider: "UNSUPPORTED_SSO_PROVIDER",
   InvalidClientName: "INVALID_CLIENT_NAME",
+  UnknownAiOperation: "UNKNOWN_AI_OPERATION",
   InvalidTrashRetentionDays: "INVALID_TRASH_RETENTION_DAYS",
   LoginMethodRequired: "LOGIN_METHOD_REQUIRED",
   LastCredentialRemoval: "LAST_CREDENTIAL_REMOVAL",

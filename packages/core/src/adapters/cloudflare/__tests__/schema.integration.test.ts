@@ -84,13 +84,13 @@ describe("Identity Directory schema v1", () => {
   });
 });
 
-describe("User Data schema v1", () => {
+describe("User Data schema", () => {
   it("is applied by initialize-account together with the declared tables, indexes and the FTS5 table", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
 
     await inUserDataStorage(userId, (sql) => {
-      expect(schemaVersion(sql)).toBe(1);
+      expect(schemaVersion(sql)).toBe(2);
       expect(tableNames(sql)).toEqual(new Set(USER_DATA_TABLE_NAMES));
       expect(indexNames(sql)).toEqual(new Set(USER_DATA_INDEX_NAMES));
 

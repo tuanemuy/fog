@@ -342,9 +342,9 @@ describe("resume-signup in terminal mode: S1〜S4 and the withdrawal it starts",
     const seededAt = Date.now() - 60_000;
     await inUserDataStorage(userId, (sql) => {
       sql.exec(
-        `INSERT INTO ai_client_connections (id, client_name, scope, status, connected_at, revoked_at, last_used_at, created_at_reset_version, version, created_at, updated_at)
-         VALUES ('01a0aaaa-0000-7000-8000-000000000001', 'Seeded', 'ai', 'active', ?, NULL, NULL, 0, 0, ?, ?),
-                ('01a0aaaa-0000-7000-8000-000000000002', 'Old', 'ai', 'revoked', ?, ?, NULL, 0, 1, ?, ?)`,
+        `INSERT INTO ai_client_connections (id, kind, client_name, scope, status, connected_at, revoked_at, last_used_at, created_at_reset_version, version, created_at, updated_at)
+         VALUES ('01a0aaaa-0000-7000-8000-000000000001', 'oauth', 'Seeded', 'ai', 'active', ?, NULL, NULL, 0, 0, ?, ?),
+                ('01a0aaaa-0000-7000-8000-000000000002', 'oauth', 'Old', 'ai', 'revoked', ?, ?, NULL, 0, 1, ?, ?)`,
         seededAt,
         seededAt,
         seededAt,

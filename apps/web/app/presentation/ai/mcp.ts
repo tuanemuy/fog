@@ -1,12 +1,13 @@
+import { AI_GUIDANCE } from "@repo/core/application/ai/guidance";
 import { type AiAuthDeps, authorizeAiRequest } from "./auth";
-import { AI_GUIDANCE } from "./guidance";
 import { isToolLevelFailure, toAiErrorBody } from "./toolErrors";
 import {
   AI_TOOL_NAMES,
-  AI_TOOLS,
   type AiToolContext,
+  describeTool,
   isAiToolName,
-  toolInputJsonSchema,
+  parseToolInput,
+  runTool,
 } from "./tools";
 
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
@@ -77,12 +78,7 @@ function parseRequest(body: unknown): JsonRpcRequest | null {
 
 /** `tools/list`'s entries; also what `GET /api/ai` publishes. */
 export function describeTools() {
-  return AI_TOOL_NAMES.map((name) => ({
-    name,
-    description: AI_TOOLS[name].description,
-    inputSchema: toolInputJsonSchema(name),
-    annotations: AI_TOOLS[name].annotations,
-  }));
+  return AI_TOOL_NAMES.map(describeTool);
 }
 
 /**
@@ -174,8 +170,7 @@ async function callTool(
   if (typeof p.name !== "string" || !isAiToolName(p.name)) {
     return fail(id, METHOD_NOT_FOUND, `Unknown tool: ${String(p.name)}`);
   }
-  const tool = AI_TOOLS[p.name];
-  const parsed = tool.inputSchema.safeParse(p.arguments ?? {});
+  const parsed = parseToolInput(p.name, p.arguments ?? {});
   if (!parsed.success) {
     return fail(id, INVALID_PARAMS, "Invalid params", {
       issues: parsed.error.issues.map((issue) => ({
@@ -185,7 +180,7 @@ async function callTool(
     });
   }
   try {
-    const result = await tool.run(ctx, parsed.data);
+    const result = await runTool(ctx, p.name, parsed.data);
     return ok(id, {
       content: [{ type: "text", text: JSON.stringify(result) }],
       structuredContent: result,

@@ -4,31 +4,12 @@
 
 ## bot
 
-### `BotSettingsView` の `defaultUpdated` と `previousGuidance` の組
-
-- 問い: 「`previousGuidance` は `defaultUpdated` が真のときだけ非 null」を型で縛るか。いまは文の説明だけが支えている
-- 効く箇所: usecases/bot.md「共通出力射影」の BotSettingsView（getBotSettings と、それを返すユースケースの射影）
-- 読み手の引用: 「『真なのに null』『偽なのに非 null』というあり得ない組み合わせを型で書ける」
-- 直し方の候補: `defaultUpdate: { previousGuidance: { revision: number; text: string } } | null` のように1つの直和にまとめる
-
 ### 送る前の新しい会話で、添付するメモをどう得るか
 
 - 問い: 「この投稿について相談」で P-04 から来たとき、会話を作る前の P-15 に添付するメモ（本文や、存在するかどうか）を出す読み取りがない。P-04 から本文を画面の状態として持ち越すのか、別の読み取りを使うのか。再読み込みで遷移の状態が失われたときに何を出すか
 - 効く箇所: pages/index.md P-15「新しい会話」と、usecases/bot.md startConversation の概要
 - 読み手の引用: 「会話ができたあとは getConversation の `AttachmentView` が解決するが、送る前は会話が無い。memo の `get` は AI API 専用で、人間 UI には配線しない」
 - 直し方の候補: 「P-04 から遷移するときにメモの本文を画面の状態として渡す。見つからないことは送るときの `ATTACHED_MEMO_NOT_FOUND` で知る」と1文書く
-
-### ツール実行の失敗の分類が、エラーコードの名前空間に頼っている
-
-- 問い: `classifyToolCallFailure` は、エラーが会話の側から来たか AI 操作から来たかを、出どころではなくコードの値（`BotErrorCode` に入るか）で見分けている。「会話の側のコードはすべて `BotErrorCode`」「AI 操作のコードは `BotErrorCode` と重ならない」の2つの規則と、全数を突き合わせるテストの行が守っている。ディスパッチャ（と `observeTarget`）が投げたエラーを印の付いたエラーで包み、RPC 入口がその印で分類する形にするか
-- 効く箇所: usecases/bot.md「ツール実行の業務エラーの記録（Durable Object の RPC 入口）」`classifyToolCallFailure`
-- 読み手の引用: 「会話の側の手順に `BotErrorCode` 以外のコードを投げる部品（`BotActor.forToolCall` が組み立てる identity の `ClientName` など）が加わったときや、AI 操作に重なるコードが足されたときに崩れる」
-
-### 1件の発言だけで RPC の大きさの上限を超えうる
-
-- 問い: ツール呼び出しが 16 件で入力・出力がどれも上限いっぱいだと、発言1件は約 36.8 MB になる。Workers の RPC の大きさの上限（読み手は 32 MiB と理解しているが未確認）を確かめ、超えるならページはツールの出力を含めずに返し、出力は別の読みで引くか
-- 効く箇所: domains/bot.md `ConversationRepository.listMessagePage` と usecases/bot.md getConversation
-- 読み手の引用: 「上限を超えると、その発言を含むページを読めず、会話を開けない。`appendAssistantMessage` の要求は約 29 MB なので記録はでき、読みだけが通らない」
 
 ### Google の Gemini 3 系の thought signature
 
@@ -48,40 +29,10 @@
 - 効く箇所: ブラウザのループが `streamTurn` の `messages` を組み立てるところ
 - 読み手の引用: 「`ToolCallResultView` は添付を返さないので、読み直さなければ古い本文が送られ続ける」
 
-### `saveDigest` の会話の存在の担保
-
-- 問い: `ConversationRepository.saveDigest` で会話が存在することを、ポートと呼び出し側のどちらが担保するか（`insertMessage` は呼び出し側と書いている）
-- 効く箇所: domains/bot.md「ConversationRepository」の saveDigest（呼び出し元は compactConversation だけ）
-
-### bot 接続の最終利用日時を進める時点
-
-- 問い: いまは結果の種類の列挙（`completed` と業務エラーの `failed`。対象の読みの失敗を含む）で決めているため、同じ対象の読みでも失敗すれば進み、承認待ちになれば進まない。oauth と同じく「ツール実行の要求が認可を通ったとき」に進めるか
-- 効く箇所: domains/bot.md「bot 接続を要する操作」と usecases/bot.md の `recordUsage` の呼び出し
-
 ### P-15 が会話と bot の構成の2つを負う
 
 - 問い: P-15 は会話に加えて、bot の設定（承認モード・システムプロンプト）・キーの登録・有効化を持つ。bot の設定を P-15 の下位画面に分けるか
 - 効く箇所: pages/index.md P-15
-
-### `getBotSettings` が bot の設定と bot が有効かの2つを返す
-
-- 問い: bot が有効か（identity の bot 接続の有無）を、identity 側の読みに分けるか
-- 効く箇所: usecases/bot.md getBotSettings
-
-### `ToolCallError.code` が 64 文字を超えるとき
-
-- 問い: 切り詰めるか、投げるか（`message` は切り詰めると書いてある）
-- 効く箇所: domains/bot.md `ToolCallError.of`
-
-### 再生成で返事の途中の bot の発言を指したとき
-
-- 問い: `Conversation.rewind` は、返事の最初でない bot の発言を指す要求を受けるか（ブラウザは返事の最初の発言を指す）
-- 効く箇所: domains/bot.md `Conversation.rewind`
-
-### 出力が無い AI 操作の結果を、何として記録するか
-
-- 問い: `delete` のメモ・ドキュメントは出力が無い（void）。`ToolCallOutput` に入れる文字列を何にするか
-- 効く箇所: usecases/bot.md executeBotToolCall の「実行」の記録
 
 ### 一覧からの改名に渡す `version`
 
@@ -92,11 +43,6 @@
 
 - 問い: 開いたままの別の画面で設定を変えたとき、いつ読み直すか
 - 効く箇所: ブラウザのループの開始
-
-### rewindConversation の3行目の会話の形
-
-- 問い: `awaitingApproval` を持つ a2 が会話の最後の発言であると書くか
-- 効く箇所: testcases/bot/rewindConversation.md の3行目
 
 ### 登録の確認に失敗して入力し直すとき、同意を求め直すか
 
@@ -118,20 +64,10 @@
 - 問い: `getConversation` の `limit` は 100 までである。ブラウザは文脈を組み立てる前に、要約の位置か会話の先頭まで読み足すか
 - 効く箇所: ブラウザのループが `streamTurn` の `messages` を組み立てるところ
 
-### `Conversation` の振る舞いがポートの射影型を受ける
-
-- 問い: `rewind` / `editUserMessage` / `compact` が受ける要約の形を、エンティティの側の型にするか
-- 効く箇所: domains/bot.md `Conversation`
-
 ### モデル一覧の取得が、一部のプロバイダだけ失敗したとき
 
 - 問い: 複数のプロバイダのキーがあるとき、取得できたプロバイダのモデルだけを選択肢に出すか
 - 効く箇所: ブラウザのモデルの選択（domains/bot.md「ApiKeyStore」）
-
-### 形の合わない会話 ID を渡されたとき
-
-- 問い: getConversation は `ConversationId.create` の `BusinessRuleError` を返すか、不在と同じ `NotFoundError` にするか（画面はどちらも会話の一覧へ戻る）
-- 効く箇所: usecases/bot.md getConversation のエラーケース
 
 ### 登録済みのキーで、会話に使えるモデルが0件になったとき
 
@@ -157,11 +93,6 @@
 
 - 問い: 会話（一覧からの改名なら一覧）を読み直すか。書き込みの失敗の規則の列挙に改名が無い
 - 効く箇所: ブラウザの改名（domains/bot.md「1周の進み方」）
-
-### 承認待ちに入るときの、出典のメモの引き方
-
-- 問い: `observeTarget` は「本体と同じく `findById`」と書くが、`createDocument` の本体は `listActiveByIds` で引く。どちらで引くか（結果は同じ）
-- 効く箇所: usecases/ai-operations.md「承認待ちで照合する対象の読み方」
 
 ## identity
 

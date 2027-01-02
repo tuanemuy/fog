@@ -2,6 +2,8 @@ import {
   FakeTokenGenerator,
   trippingIdentityGateway,
 } from "@repo/core/application/__tests__/fakes";
+import { trippingAiOperationGateway } from "@repo/core/application/__tests__/fakes/fakeAiOperationGateway";
+import { trippingBotGateway } from "@repo/core/application/__tests__/fakes/fakeBotGateway";
 import { trippingExportGateway } from "@repo/core/application/__tests__/fakes/fakeExportGateway";
 import { trippingKnowledgeGateway } from "@repo/core/application/__tests__/fakes/fakeKnowledgeGateway";
 import { trippingMemoGateway } from "@repo/core/application/__tests__/fakes/fakeMemoGateway";
@@ -102,6 +104,12 @@ describe("startSession", () => {
         { readAccountState },
       ),
       identityTuning: createIdentityTuning(),
+      aiOperationGateway: trippingAiOperationGateway((name) => {
+        throw new Error(`the presentation layer must not touch ${name}`);
+      }),
+      botGateway: trippingBotGateway((name) => {
+        throw new Error(`the presentation layer must not touch ${name}`);
+      }),
       memoGateway: trippingMemoGateway((name) => {
         throw new Error(`the presentation layer must not touch ${name}`);
       }),

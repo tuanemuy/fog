@@ -1,3 +1,59 @@
+import { dispatchAiOperation } from "@repo/core/application/ai/dispatcher";
+import type { ExecuteAiOperationDto } from "@repo/core/application/ai/gateway";
+import { AI_GUIDANCE_REVISIONS } from "@repo/core/application/ai/guidance";
+import { appendAssistantMessageProcedure } from "@repo/core/application/bot/appendAssistantMessage";
+import { appendUserMessageProcedure } from "@repo/core/application/bot/appendUserMessage";
+import { applyGeneratedTitleProcedure } from "@repo/core/application/bot/applyGeneratedTitle";
+import { approveBotToolCallProcedure } from "@repo/core/application/bot/approveBotToolCall";
+import { changeApprovalModeProcedure } from "@repo/core/application/bot/changeApprovalMode";
+import { changeSystemPromptProcedure } from "@repo/core/application/bot/changeSystemPrompt";
+import { classifyToolCallFailure } from "@repo/core/application/bot/classifyToolCallFailure";
+import { compactConversationProcedure } from "@repo/core/application/bot/compactConversation";
+import { deleteConversationProcedure } from "@repo/core/application/bot/deleteConversation";
+import { editUserMessageProcedure } from "@repo/core/application/bot/editUserMessage";
+import { executeBotToolCallProcedure } from "@repo/core/application/bot/executeBotToolCall";
+import type {
+  AppendAssistantMessageDto,
+  AppendUserMessageDto,
+  ApproveToolCallDto,
+  ChangeApprovalModeDto,
+  ChangeSystemPromptDto,
+  CompactConversationDto,
+  EditUserMessageDto,
+  GetConversationDto,
+  ListConversationsDto,
+  RejectToolCallDto,
+  ResetSystemPromptDto,
+  RewindConversationDto,
+  StartConversationDto,
+  TitleConversationDto,
+  ToolCallDto,
+} from "@repo/core/application/bot/gateway";
+import { getBotSettingsProcedure } from "@repo/core/application/bot/getBotSettings";
+import { getConversationProcedure } from "@repo/core/application/bot/getConversation";
+import { listConversationsProcedure } from "@repo/core/application/bot/listConversations";
+import { recordToolCallFailureProcedure } from "@repo/core/application/bot/recordToolCallFailure";
+import { rejectBotToolCallProcedure } from "@repo/core/application/bot/rejectBotToolCall";
+import { renameConversationProcedure } from "@repo/core/application/bot/renameConversation";
+import { resetSystemPromptProcedure } from "@repo/core/application/bot/resetSystemPrompt";
+import { rewindConversationProcedure } from "@repo/core/application/bot/rewindConversation";
+import { startConversationProcedure } from "@repo/core/application/bot/startConversation";
+import type { ToolCallRun } from "@repo/core/application/bot/toolCall";
+import type {
+  AppendAssistantMessageView,
+  AppendUserMessageView,
+  ApplyGeneratedTitleView,
+  BotSettingsStatusView,
+  ChangedBotSettingsView,
+  CompactConversationView,
+  ConversationListView,
+  ConversationPageView,
+  EditUserMessageView,
+  RenameConversationView,
+  RewindConversationView,
+  StartConversationView,
+  ToolCallResultView,
+} from "@repo/core/application/bot/view";
 import type { RpcEnvelope } from "@repo/core/application/delivery/types";
 import { SystemError, SystemErrorCode } from "@repo/core/application/errors";
 import type { UserDataUnitOfWorkContext } from "@repo/core/application/execution/unitOfWork";
@@ -11,6 +67,10 @@ import { approveAiClientAuthorizationProcedure } from "@repo/core/application/id
 import { findActiveAiClientProcedure } from "@repo/core/application/identity/authorizeAiClient";
 import { changeTrashRetentionDaysProcedure } from "@repo/core/application/identity/changeTrashRetentionDays";
 import { applyCredentialChangeProcedure } from "@repo/core/application/identity/credentialChangeProcedures";
+import {
+  type EnableBotOutput,
+  enableBotProcedure,
+} from "@repo/core/application/identity/enableBot";
 import type {
   ApplyCredentialChangeDto,
   ApplyCredentialChangeResult,
@@ -56,12 +116,10 @@ import { createDocumentProcedure } from "@repo/core/application/knowledge/create
 import { createTopicProcedure } from "@repo/core/application/knowledge/createTopic";
 import { diffDocumentRevisionsProcedure } from "@repo/core/application/knowledge/diffDocumentRevisions";
 import { editDocumentProcedure } from "@repo/core/application/knowledge/editDocument";
-import { editDocumentByAiProcedure } from "@repo/core/application/knowledge/editDocumentByAi";
 import type {
   CreateDocumentDto,
   CreateTopicDto,
   DiffDocumentRevisionsDto,
-  EditDocumentByAiDto,
   EditDocumentDto,
   ListTopicsDto,
   RollbackDocumentDto,
@@ -82,7 +140,6 @@ import type {
   DocumentDetailView,
   DocumentDiffView,
   DocumentRevisionsView,
-  EditDocumentByAiView,
   EditDocumentView,
   ReferencingDocumentsView,
   RollbackDocumentView,
@@ -99,33 +156,26 @@ import type {
   EditMemoDto,
   JumpToDateDto,
   PostMemoDto,
-  RecentMemosDto,
   RollbackMemoDto,
   ShowMemoDto,
   TimelineQueryDto,
-  UpdateMemoByAiDto,
 } from "@repo/core/application/memo/gateway";
-import { getMemoProcedure } from "@repo/core/application/memo/getMemo";
 import { getTimelineProcedure } from "@repo/core/application/memo/getTimeline";
 import { jumpToDateProcedure } from "@repo/core/application/memo/jumpToDate";
 import { listMemoRevisionsProcedure } from "@repo/core/application/memo/listMemoRevisions";
 import { postMemoProcedure } from "@repo/core/application/memo/postMemo";
-import { recentMemosProcedure } from "@repo/core/application/memo/recentMemos";
 import { rollbackMemoProcedure } from "@repo/core/application/memo/rollbackMemo";
 import { showMemoInTimelineProcedure } from "@repo/core/application/memo/showMemoInTimeline";
 import { softDeleteMemoProcedure } from "@repo/core/application/memo/softDeleteMemo";
-import { updateMemoByAiProcedure } from "@repo/core/application/memo/updateMemoByAi";
 import type {
   EditMemoView,
   MemoRevisionsView,
   MemoView,
   MemoWindowView,
-  RecentMemosView,
   RevisionDiffView,
   RollbackMemoView,
   TimelinePageView,
   TimelineWindowView,
-  UpdateMemoByAiView,
 } from "@repo/core/application/memo/view";
 import { SystemClock } from "@repo/core/application/ports/clock";
 import { UuidV7Generator } from "@repo/core/application/ports/idGenerator";
@@ -162,6 +212,7 @@ import { rearm } from "./alarmSchedule";
 import {
   AsyncWorkDurableObject,
   type StateWorkerEnv,
+  serializeRpcError,
 } from "./durableObjectBase";
 import type { JobHandlerRegistry } from "./jobRunner";
 import { createLinkCleanupHandler } from "./jobs/cleanup/linkCleanup";
@@ -469,6 +520,18 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
     });
   }
 
+  /** S-BT-01. */
+  async enableBot(): Promise<RpcEnvelope<EnableBotOutput>> {
+    return this.envelope(() => {
+      const userId = this.requireSelfLocator();
+      const now = this.config.clock.now();
+      const id = this.config.idGenerator.next();
+      return this.runUnitOfWork((ctx) =>
+        enableBotProcedure(ctx, { userId }, id, now),
+      );
+    });
+  }
+
   async listAiClientConnections(): Promise<
     RpcEnvelope<{ connections: readonly AiClientConnectionView[] }>
   > {
@@ -531,6 +594,25 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
           ? ({ ok: true, clientName: client.clientName } as const)
           : ({ ok: false } as const);
       });
+    });
+  }
+
+  /** The MCP / REST entry to the AI operations; the bot's opens a unit of work of its own. */
+  async executeAiOperation({
+    name,
+    input,
+    actor,
+  }: ExecuteAiOperationDto): Promise<RpcEnvelope<unknown>> {
+    return this.envelope(() => {
+      const call = {
+        userId: this.requireSelfLocator(),
+        actor,
+        now: this.config.clock.now(),
+        nextId: () => this.config.idGenerator.next(),
+      };
+      return this.runUnitOfWork<unknown>((ctx) =>
+        dispatchAiOperation(ctx, name, input, call),
+      );
     });
   }
 
@@ -707,31 +789,6 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
     });
   }
 
-  async updateMemoByAi(
-    input: UpdateMemoByAiDto,
-  ): Promise<RpcEnvelope<UpdateMemoByAiView>> {
-    return this.envelope(() => {
-      const now = this.config.clock.now();
-      return this.runUnitOfWork((ctx) =>
-        updateMemoByAiProcedure(ctx, input, now),
-      );
-    });
-  }
-
-  async recentMemos(
-    input: RecentMemosDto,
-  ): Promise<RpcEnvelope<RecentMemosView>> {
-    return this.envelope(() =>
-      this.runUnitOfWork((ctx) => recentMemosProcedure(ctx, input)),
-    );
-  }
-
-  async getMemo(memoId: string): Promise<RpcEnvelope<MemoView>> {
-    return this.envelope(() =>
-      this.runUnitOfWork((ctx) => getMemoProcedure(ctx, memoId)),
-    );
-  }
-
   async softDeleteMemo(memoId: string): Promise<RpcEnvelope<void>> {
     return this.envelope(() => {
       const now = this.config.clock.now();
@@ -815,18 +872,6 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
     });
   }
 
-  async editDocumentByAi(
-    input: EditDocumentByAiDto,
-  ): Promise<RpcEnvelope<EditDocumentByAiView>> {
-    return this.envelope(() => {
-      const revisionId = this.config.idGenerator.next();
-      const now = this.config.clock.now();
-      return this.runUnitOfWork((ctx) =>
-        editDocumentByAiProcedure(ctx, input, revisionId, now),
-      );
-    });
-  }
-
   async rollbackDocument(
     input: RollbackDocumentDto,
   ): Promise<RpcEnvelope<RollbackDocumentView>> {
@@ -893,5 +938,246 @@ export class UserDataDurableObject extends AsyncWorkDurableObject<UserDataUnitOf
         listDocumentsReferencingMemoProcedure(ctx, memoId),
       ),
     );
+  }
+
+  async startConversation(
+    input: StartConversationDto,
+  ): Promise<RpcEnvelope<StartConversationView>> {
+    return this.envelope(() => {
+      const ids = {
+        conversationId: this.config.idGenerator.next(),
+        messageId: this.config.idGenerator.next(),
+      };
+      const now = this.config.clock.now();
+      const userId = this.requireSelfLocator();
+      return this.runUnitOfWork((ctx) =>
+        startConversationProcedure(ctx, { ...input, userId }, ids, now),
+      );
+    });
+  }
+
+  async listConversations(
+    input: ListConversationsDto,
+  ): Promise<RpcEnvelope<ConversationListView>> {
+    return this.envelope(() =>
+      this.runUnitOfWork((ctx) => listConversationsProcedure(ctx, input)),
+    );
+  }
+
+  async getConversation(
+    input: GetConversationDto,
+  ): Promise<RpcEnvelope<ConversationPageView>> {
+    return this.envelope(() =>
+      this.runUnitOfWork((ctx) => getConversationProcedure(ctx, input)),
+    );
+  }
+
+  async appendUserMessage(
+    input: AppendUserMessageDto,
+  ): Promise<RpcEnvelope<AppendUserMessageView>> {
+    return this.envelope(() => {
+      const id = this.config.idGenerator.next();
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        appendUserMessageProcedure(ctx, input, id, now),
+      );
+    });
+  }
+
+  async appendAssistantMessage(
+    input: AppendAssistantMessageDto,
+  ): Promise<RpcEnvelope<AppendAssistantMessageView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        appendAssistantMessageProcedure(
+          ctx,
+          input,
+          () => this.config.idGenerator.next(),
+          now,
+        ),
+      );
+    });
+  }
+
+  async executeBotToolCall(
+    input: ToolCallDto,
+  ): Promise<RpcEnvelope<ToolCallResultView>> {
+    return this.envelope(() =>
+      this.runToolCall({ ...input, alwaysAllow: false }, (ctx, run) =>
+        executeBotToolCallProcedure(ctx, input, run),
+      ),
+    );
+  }
+
+  async approveBotToolCall(
+    input: ApproveToolCallDto,
+  ): Promise<RpcEnvelope<ToolCallResultView>> {
+    return this.envelope(() =>
+      this.runToolCall(input, (ctx, run) =>
+        approveBotToolCallProcedure(ctx, input, run),
+      ),
+    );
+  }
+
+  /**
+   * One transaction for the operation and, where the operation itself
+   * failed, a second one that records the failure on the call. Nothing is
+   * awaited between the two, so no other request sees the call in between.
+   */
+  private async runToolCall(
+    call: Readonly<{
+      conversationId: string;
+      toolCallId: string;
+      alwaysAllow: boolean;
+    }>,
+    procedure: (
+      ctx: UserDataUnitOfWorkContext,
+      run: ToolCallRun,
+    ) => ToolCallResultView,
+  ): Promise<ToolCallResultView> {
+    await this.enterRpc();
+    const provider = this.createUnitOfWorkProvider();
+    const run: ToolCallRun = {
+      userId: this.requireSelfLocator(),
+      now: this.config.clock.now(),
+      nextId: () => this.config.idGenerator.next(),
+    };
+    const execute = (): ToolCallResultView => {
+      try {
+        return provider.run((ctx) => procedure(ctx, run));
+      } catch (error) {
+        const failure = classifyToolCallFailure(serializeRpcError(error));
+        if (failure === null) throw error;
+        return provider.run((ctx) =>
+          recordToolCallFailureProcedure(
+            ctx,
+            { ...call, error: failure },
+            run.now,
+          ),
+        );
+      }
+    };
+    const result = execute();
+    if (provider.takeRearmRequest()) await rearm(this.ctx.storage);
+    return result;
+  }
+
+  async rejectBotToolCall(
+    input: RejectToolCallDto,
+  ): Promise<RpcEnvelope<ToolCallResultView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        rejectBotToolCallProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async editUserMessage(
+    input: EditUserMessageDto,
+  ): Promise<RpcEnvelope<EditUserMessageView>> {
+    return this.envelope(() => {
+      const id = this.config.idGenerator.next();
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        editUserMessageProcedure(ctx, input, id, now),
+      );
+    });
+  }
+
+  async rewindConversation(
+    input: RewindConversationDto,
+  ): Promise<RpcEnvelope<RewindConversationView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        rewindConversationProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async compactConversation(
+    input: CompactConversationDto,
+  ): Promise<RpcEnvelope<CompactConversationView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        compactConversationProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async renameConversation(
+    input: TitleConversationDto,
+  ): Promise<RpcEnvelope<RenameConversationView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        renameConversationProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async applyGeneratedTitle(
+    input: TitleConversationDto,
+  ): Promise<RpcEnvelope<ApplyGeneratedTitleView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        applyGeneratedTitleProcedure(ctx, input, now),
+      );
+    });
+  }
+
+  async deleteConversation(conversationId: string): Promise<RpcEnvelope<void>> {
+    return this.envelope(() =>
+      this.runUnitOfWork((ctx) => {
+        deleteConversationProcedure(ctx, conversationId);
+        return undefined;
+      }),
+    );
+  }
+
+  async getBotSettings(): Promise<RpcEnvelope<BotSettingsStatusView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        getBotSettingsProcedure(ctx, AI_GUIDANCE_REVISIONS, now),
+      );
+    });
+  }
+
+  async changeApprovalMode(
+    input: ChangeApprovalModeDto,
+  ): Promise<RpcEnvelope<ChangedBotSettingsView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        changeApprovalModeProcedure(ctx, input, AI_GUIDANCE_REVISIONS, now),
+      );
+    });
+  }
+
+  async changeSystemPrompt(
+    input: ChangeSystemPromptDto,
+  ): Promise<RpcEnvelope<ChangedBotSettingsView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        changeSystemPromptProcedure(ctx, input, AI_GUIDANCE_REVISIONS, now),
+      );
+    });
+  }
+
+  async resetSystemPrompt(
+    input: ResetSystemPromptDto,
+  ): Promise<RpcEnvelope<ChangedBotSettingsView>> {
+    return this.envelope(() => {
+      const now = this.config.clock.now();
+      return this.runUnitOfWork((ctx) =>
+        resetSystemPromptProcedure(ctx, input, AI_GUIDANCE_REVISIONS, now),
+      );
+    });
   }
 }

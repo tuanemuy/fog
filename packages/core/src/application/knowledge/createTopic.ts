@@ -11,7 +11,7 @@ export type CreateTopicInput = Readonly<{
   description?: string | null;
 }>;
 
-/** S-DT-01, request side. Both faces (UI / `create_topic`). */
+/** S-DT-01, request side. */
 export async function createTopic({
   container,
   input,

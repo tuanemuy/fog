@@ -6,6 +6,7 @@ import type {
   CredentialKind,
   MappingLocator,
 } from "@repo/core/domain/identity/ports/credentialMappingRepository";
+import type { EnableBotOutput } from "./enableBot";
 import type { AiClientConnectionView } from "./view";
 
 /** `CredentialCoordinate` as it crosses the request Worker ↔ DO boundary. */
@@ -299,6 +300,8 @@ export interface IdentityGateway {
     userId: string,
     dto: ApproveAiClientAuthorizationDto,
   ): Promise<{ connectionId: string }>;
+  /** S-BT-01: an active bot connection exists when this returns. */
+  enableBot(userId: string): Promise<EnableBotOutput>;
   listAiClientConnections(
     userId: string,
   ): Promise<{ connections: readonly AiClientConnectionView[] }>;

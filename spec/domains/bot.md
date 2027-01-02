@@ -156,7 +156,6 @@ export type ToolCallState =
 export type RequestedState = Extract<ToolCallState, { status: "requested" }>;
 export type AwaitingApprovalState = Extract<ToolCallState, { status: "awaitingApproval" }>;
 export type OpenToolCallState = RequestedState | AwaitingApprovalState;
-export type SettledToolCallState = Exclude<ToolCallState, OpenToolCallState>;
 
 export type ToolCall = Readonly<{
   id: ToolCallId;                    // サーバーが採番する
@@ -258,7 +257,7 @@ export const Conversation = {
     now: Date,
   ): { conversation: Conversation; message: AssistantMessage };
 
-  /** 再生成: 指定した assistant メッセージ以降を消す */
+  /** 再生成: 指定した assistant メッセージ以降を消す。返事の途中の発言も指せる（返事の先頭を指すのはブラウザの責務） */
   rewind: (
     conversation: Conversation,
     target: ConversationMessageSummary & { role: "assistant" },
@@ -483,7 +482,7 @@ export const RecordedProvider = {
 ### ModelName
 
 - フィールド: `string`（ブランド型）
-- バリデーション: trim 後に非空、64 文字以下、改行・制御文字を含まない。違反は `InvalidModelName`
+- バリデーション: trim 後に非空、64 文字以下、改行・制御文字（U+2028 / U+2029 を含む）を含まない。違反は `InvalidModelName`
 - **ブラウザの自己申告を形の検証だけで受け入れる。** 実在するモデルかは確かめない（requirements 5.2）
 - 64 文字は `ClientName`（100 文字）に bot の Actor 名が収まるための上限である（後述 `BotActor`）
 
@@ -500,7 +499,7 @@ export type ApprovableAiOperationName = AiOperationNameOf<"write" | "delete">;
 ### ToolCallInput
 
 - フィールド: `string`（ブランド型。AI 操作の入力を直列化した JSON）
-- バリデーション: JSON として解釈できること。**UTF-8 で 1,800,000 バイト以内**（同上）。違反は `InvalidToolCallInput` / `ToolCallInputTooLarge`。上限を超える入力を持つ発言は記録できない（発言の記録ごと失敗する）
+- バリデーション: JSON として解釈できること。**UTF-8 で 1,800,000 バイト以内**（同上）。違反は `InvalidToolCallInput` / `ToolCallInputTooLarge`。**1件の発言が持つ入力の合計は 4,000,000 バイト以内**（`Conversation.appendAssistantMessage` が見る。違反は同じ `ToolCallInputTooLarge`） — 出力がすべて上限（500,000 バイト × 16 件）に達しても、発言1件が Durable Object の RPC の上限（直列化して 32 MiB。Latin-1 に収まらない文字列は1文字 2 バイトになる）に収まり、記録した発言は必ず読める。上限を超える入力を持つ発言は記録できない（発言の記録ごと失敗する）
 - 入力スキーマへの適合は本 VO の規則ではない。記録する時点の transport 境界と実行する時点の再水和が確かめ、合わない呼び出しは `failed` で記録される（「ツール呼び出し」）
 - 等価性: 文字列一致
 
@@ -549,7 +548,7 @@ export const ToolCallError = {
 
 - `invalidInput` / `unknownOperation` / `targetChanged` のコードは、サーバーが投げずに `failed` として直接記録するものである。投げるエラーのコードではないので `BotErrorCode` に入れない
 - AI 操作が投げたエラーのうち、どれを失敗として記録するかの分類は application 層が持つ（[usecases/bot.md](../usecases/bot.md)「ツール実行の業務エラーの記録（Durable Object の RPC 入口）」）。本 VO は記録する値と、その作り方だけを定める
-- `code` は 64 文字以内（`null` は空文字として記録する）、`message` は **1,000 文字以内**（超えるときは切り詰めて記録する。同上）
+- `code` は 64 文字以内（`null` は空文字として記録する）、`message` は **1,000 文字以内**（どちらも、超えるときは切り詰めて記録する。同上）
 
 ### RejectionReason
 
@@ -565,7 +564,7 @@ export const ToolCallError = {
 ### SystemPromptText
 
 - フィールド: `string`（ブランド型）
-- バリデーション: trim 後に非空、**20,000 文字以下**。違反は `EmptySystemPrompt` / `SystemPromptTooLong`
+- バリデーション: trim 後に非空（本文は trim せずに保存する）、**20,000 文字以下**。違反は `EmptySystemPrompt` / `SystemPromptTooLong`
 
 ### ConversationListCursor
 
@@ -781,6 +780,8 @@ export type ConversationListItem = Readonly<{
   conversation: Conversation;
   /** 最初の利用者メッセージの本文の先頭 headLength 文字（未命名の会話の代替表示用） */
   firstUserMessageHead: string;
+  /** 最後のメッセージの役割と、本文の先頭 latestMessageHeadLength 文字（一覧の抜粋用）。ツール呼び出しだけの発言は空文字 */
+  latestMessageHead: Readonly<{ role: ConversationMessage["role"]; text: string }>;
 }>;
 
 export interface ConversationRepository {
@@ -792,7 +793,12 @@ export interface ConversationRepository {
   findFirstUserMessageHead(id: ConversationId, headLength: number): string | null;
   count(): number;
   listByUpdatedAt(
-    query: Readonly<{ cursor: ConversationListCursor | null; limit: number; headLength: number }>,
+    query: Readonly<{
+      cursor: ConversationListCursor | null;
+      limit: number;
+      headLength: number;
+      latestMessageHeadLength: number;
+    }>,
   ): Readonly<{ items: readonly ConversationListItem[]; nextCursor: ConversationListCursor | null }>;
   listOldestByUpdatedAt(limit: number): readonly Versioned<Conversation>[];
 
@@ -829,25 +835,25 @@ export interface ConversationRepository {
 | save | ルートの上書き。0 行更新は競合 | — | `version` 不一致 → `ConflictError("OPTIMISTIC_LOCK_FAILURE")` |
 | delete | 会話と、そのメッセージ・ツール呼び出し・出力・要約を同じ UoW で物理削除する。**削除だけで完結し、ほかの書き込みを伴わない**（容量が逼迫しても通る回復経路。[database/index.md](../database/index.md)「物理境界」） | 対象の存在は呼び出し前の `findById` / `listOldestByUpdatedAt` で確定済みの前提 | `version` 不一致 → `ConflictError("OPTIMISTIC_LOCK_FAILURE")` |
 | findById | 単体取得 | — | 不在は `null` |
-| findFirstUserMessageHead | 最初の利用者メッセージ（`seq` 1）の本文の先頭 `headLength` 文字。`listByUpdatedAt` の `firstUserMessageHead` と同じ読み方で、本文の全体を読まない | — | 会話が無ければ `null`。`headLength` の範囲外は境界で `ValidationError` |
+| findFirstUserMessageHead | 最初の利用者メッセージ（`seq` 1）の本文の先頭 `headLength` 文字。`listByUpdatedAt` の `firstUserMessageHead` と同じ読み方で、本文の全体を読まない | — | 会話が無ければ `null` |
 | count | 会話の件数 | — | 共通 |
-| listByUpdatedAt | `updatedAt` 降順（同時刻は `id` 降順）のカーソルページング。絞り込みは無い。`nextCursor` が `null` なら終端 | — | デコード不能なカーソル・`limit` / `headLength` の範囲外は境界で `ValidationError` |
+| listByUpdatedAt | `updatedAt` 降順（同時刻は `id` 降順）のカーソルページング。絞り込みは無い。`nextCursor` が `null` なら終端 | — | デコード不能なカーソル・`limit` の範囲外は `ValidationError` |
 | listOldestByUpdatedAt | `updatedAt` 昇順（同時刻は `id` 昇順）で `limit` 件。件数上限による削除の対象を OCC トークン付きで返す | — | 共通 |
 | insertMessage | メッセージの追記。assistant メッセージはツール呼び出しを同じ呼び出しで書く（`requested` と、記録の時点で `failed` のもの） | `(conversationId, seq)` の一意性と `seq` の連番は、呼び出し側がルートの `messageCount` から `seq` を決め、同じ UoW でルートを `save` することで担保する。DB の一意制約は防衛線で、違反は `SystemError(DatabaseError)`。会話の存在も呼び出し側が同じ UoW で確かめる | 共通 |
 | removeMessagesFrom | `seq` が `fromSeq` 以上のメッセージを、そのツール呼び出し・出力ごと消す。対象が無ければ何もしない。要約は消さない（消すかは `rewind` / `editUserMessage` の `discardDigest` が決め、呼び出し側が `removeDigest` を呼ぶ） | `fromSeq` の妥当性は呼び出し側（`Conversation.rewind` / `editUserMessage`）が決める | 共通 |
 | findLastMessageSummary | `seq` が最大のメッセージの射影 | — | 会話が無ければ `null` |
 | findMessageSummary | 指定したメッセージの射影。**その会話に属さない ID は `null`** | — | 不在は `null` |
 | countToolCalls | 指定した発言のツール呼び出しの件数（状態を問わない）。入力も結果も読まない。その会話に属さない ID・利用者メッセージは 0 | — | 共通 |
-| listMessagePage | 新しい側から読むページング。`beforeSeq` より小さい `seq` を新しい順に最大 `limit` 件取り、**`seq` 昇順で返す**（ツール呼び出しと結果を含む）。`beforeSeq: null` は最新から。**1ページは件数に加えて総バイト数でも有界にする** — 上限に達したらそこで切り、`hasOlder` を真にする（最低1件は返す）。総バイト数の上限は運用値である | — | `limit` の範囲外は境界で `ValidationError` |
+| listMessagePage | 新しい側から読むページング。`beforeSeq` より小さい `seq` を新しい順に最大 `limit` 件取り、**`seq` 昇順で返す**（ツール呼び出しと結果を含む）。`beforeSeq: null` は最新から。**1ページは件数に加えて総バイト数でも有界にする** — 上限に達したらそこで切り、`hasOlder` を真にする（最低1件は返す）。総バイト数の上限は運用値である（1件がそれを超える発言は、その1件だけのページになる） | — | `limit` の範囲外は境界で `ValidationError` |
 | findToolCall | 指定したツール呼び出しを、入力・結果と、それを含む発言のプロバイダ・モデルとともに返す。**その会話に属さない ID は `null`** | — | 不在は `null` |
 | listOpenToolCallSummaries | 終端していない（`requested` / `awaitingApproval`）ツール呼び出しの射影。不変条件 5 により最後のメッセージのものだけが返る。入力も結果も読まない | — | 共通 |
 | saveToolCallState | ツール呼び出しの状態を書く。`completed` なら出力も同じ呼び出しで書く | 遷移の正しさは `ToolCallTransition` の型と、呼び出し側が同じ UoW で `findToolCall` / `listOpenToolCallSummaries` から読んだ現在の状態で担保する。ポートは現在の状態を条件にしない | 共通 |
 | findDigest | 会話の要約（本文を含む）。無ければ `null` | — | 共通 |
 | findDigestSummary | 要約の範囲だけの射影。本文を読まない。無ければ `null` | — | 共通 |
-| saveDigest | 会話の要約を書く。既にあれば置き換える（会話ごとに高々1つ） | 高々1つであることはポートが担保する（同じ会話への2度目の書き込みは置き換えになる） | 共通 |
+| saveDigest | 会話の要約を書く。既にあれば置き換える（会話ごとに高々1つ） | 高々1つであることはポートが担保する（同じ会話への2度目の書き込みは置き換えになる）。会話の存在は呼び出し側が同じ UoW で確かめる | 共通 |
 | removeDigest | 会話の要約を消す。無ければ何もしない | — | 共通 |
 
-- `listByUpdatedAt` / `listMessagePage` / `findFirstUserMessageHead` の `limit` と `headLength` の範囲はユースケースが持つ
+- `listByUpdatedAt` / `listMessagePage` の `limit` の範囲はユースケースが持つ。先頭の長さ（`headLength` / `latestMessageHeadLength`）はユースケースが定数を渡す
 - **件数上限による削除と、利用者の削除は同じ `delete` を使う。** 削除の前にルートを OCC トークン付きで読み直す。読み直しと削除は同じトランザクションで行うので、他の書き込みと競合しない
 
 #### BotSettingsRepository
@@ -1073,7 +1079,7 @@ export const ResumePoint = {
 
 ### 記録できない発言
 
-- モデルの発言がドメインの上限を超えると、発言を記録できない — ツール呼び出しが 16 件を超える（`TooManyToolCalls`）、本文が 100,000 文字を超える（`AssistantMessageTooLong`）、入力が 1,800,000 バイトを超える（`ToolCallInputTooLarge`）
+- モデルの発言がドメインの上限を超えると、発言を記録できない — ツール呼び出しが 16 件を超える（`TooManyToolCalls`）、本文が 100,000 文字を超える（`AssistantMessageTooLong`）、入力が1件で 1,800,000 バイト、または1発言の合計で 4,000,000 バイトを超える（`ToolCallInputTooLarge`）
 - **ブラウザは記録の失敗を `invalidResponse` と同じに扱う。** 発言を会話に残さず、ループは止まる（「1周の進み方」）。発言を切り詰めて記録することはしない（プロバイダのツール呼び出しごとに結果を返す組み立てと食い違うため）
 
 ## トランザクション境界

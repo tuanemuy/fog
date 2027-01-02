@@ -295,6 +295,10 @@ export function createIdentityGateway(
       );
     },
 
+    async enableBot(userId) {
+      return callDurableObject(() => userData(userId).enableBot());
+    },
+
     async listAiClientConnections(userId) {
       return callDurableObject(() =>
         userData(userId).listAiClientConnections(),

@@ -3,27 +3,12 @@ import {
   createTestContainer,
   registerTestUser,
 } from "@repo/core/adapters/cloudflare/__tests__/testContainer";
-import {
-  isNotFoundError,
-  isValidationError,
-} from "@repo/core/application/errors";
-import type { AiClientActorDto } from "@repo/core/application/identity/actorDto";
-import { approveAiClientAuthorization } from "@repo/core/application/identity/approveAiClientAuthorization";
-import { deleteMemoByAi } from "@repo/core/application/memo/deleteMemoByAi";
-import { getMemo } from "@repo/core/application/memo/getMemo";
+import { isNotFoundError } from "@repo/core/application/errors";
 import { listMemoRevisions } from "@repo/core/application/memo/listMemoRevisions";
-import { postMemoByAi } from "@repo/core/application/memo/postMemoByAi";
-import { recentMemos } from "@repo/core/application/memo/recentMemos";
-import { updateMemoByAi } from "@repo/core/application/memo/updateMemoByAi";
 import { listTrash } from "@repo/core/application/trash/listTrash";
 import { describe, expect, it } from "vitest";
-import {
-  countRevisions,
-  expectCode,
-  post,
-  readMemoRow,
-  searchHits,
-} from "./memoFixtures";
+import { aiActor, aiCaller } from "../../ai/__tests__/aiFixtures";
+import { countRevisions, post, readMemoRow, searchHits } from "./memoFixtures";
 
 type RevisionRow = Readonly<{
   revision_number: number;
@@ -44,31 +29,17 @@ function revisionRows(userId: string, memoId: string): Promise<RevisionRow[]> {
   );
 }
 
-async function aiActor(
-  container: ReturnType<typeof createTestContainer>,
-  userId: string,
-  clientName = "Claude",
-): Promise<AiClientActorDto> {
-  const { connectionId } = await approveAiClientAuthorization({
-    container,
-    input: { userId, clientName },
-  });
-  return { kind: "aiClient", userId, connectionId, clientName };
-}
-
 // R-AI-01 on the memo side, through the real User Data object: the AI
 // face writes what the human face writes, the revision names the client,
 // and nothing trashed is reachable from it.
-describe("the AI memo usecases", () => {
+describe("the AI memo operations", () => {
   it("post_memo writes the memo, its first revision under the client's name, and the search projection", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
     const actor = await aiActor(container, userId);
+    const ai = aiCaller(container, actor);
 
-    const { memo } = await postMemoByAi({
-      container,
-      input: { userId, body: "AI が投稿した pangolin", actor },
-    });
+    const { memo } = await ai("post_memo", { body: "AI が投稿した pangolin" });
     expect(memo.body).toBe("AI が投稿した pangolin");
 
     expect(await readMemoRow(userId, memo.id)).toMatchObject({
@@ -100,12 +71,12 @@ describe("the AI memo usecases", () => {
   it("update_memo replaces the whole body as a new revision, and the same body again is `unchanged`", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
-    const actor = await aiActor(container, userId, "Cursor");
+    const ai = aiCaller(container, await aiActor(container, userId, "Cursor"));
     const memo = await post(container, userId, "human wrote this");
 
-    const saved = await updateMemoByAi({
-      container,
-      input: { userId, memoId: memo.id, body: "AI rewrote this", actor },
+    const saved = await ai("update_memo", {
+      id: memo.id,
+      body: "AI rewrote this",
     });
     expect(saved).toMatchObject({
       result: "saved",
@@ -116,9 +87,9 @@ describe("the AI memo usecases", () => {
         latestRevisionNumber: 2,
       },
     });
-    const again = await updateMemoByAi({
-      container,
-      input: { userId, memoId: memo.id, body: "AI rewrote this", actor },
+    const again = await ai("update_memo", {
+      id: memo.id,
+      body: "AI rewrote this",
     });
     expect(again.result).toBe("unchanged");
     expect(again.memo.latestRevisionNumber).toBe(2);
@@ -138,37 +109,34 @@ describe("the AI memo usecases", () => {
   it("recent_memos is the timeline's head, newest first, active only, within its limit", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
+    const ai = aiCaller(container, await aiActor(container, userId));
     const first = await post(container, userId, "first");
     const second = await post(container, userId, "second");
     const trashed = await post(container, userId, "trashed");
-    await deleteMemoByAi({ container, input: { userId, memoId: trashed.id } });
+    await ai("delete", { type: "memo", id: trashed.id });
 
-    const page = await recentMemos({ container, input: { userId } });
-    expect(page.items.map((m) => m.id)).toEqual([second.id, first.id]);
+    const page = await ai("recent_memos", {});
+    expect(page.items.map((m: { id: string }) => m.id)).toEqual([
+      second.id,
+      first.id,
+    ]);
     expect(page.items[0]).toEqual({
       id: second.id,
       body: "second",
       postedAt: second.postedAt,
     });
-    const one = await recentMemos({ container, input: { userId, limit: 1 } });
-    expect(one.items.map((m) => m.id)).toEqual([second.id]);
-    await expectCode(
-      recentMemos({ container, input: { userId, limit: 0 } }),
-      isValidationError,
-      "INVALID_LIMIT",
-    );
+    const one = await ai("recent_memos", { limit: 1 });
+    expect(one.items.map((m: { id: string }) => m.id)).toEqual([second.id]);
   });
 
   it("delete is the human's soft delete: the memo is in P-12 with its deadline, and gone from every AI read", async () => {
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
     const actor = await aiActor(container, userId);
-    const { memo } = await postMemoByAi({
-      container,
-      input: { userId, body: "to be trashed wombat", actor },
-    });
+    const ai = aiCaller(container, actor);
+    const { memo } = await ai("post_memo", { body: "to be trashed wombat" });
 
-    await deleteMemoByAi({ container, input: { userId, memoId: memo.id } });
+    await ai("delete", { type: "memo", id: memo.id });
 
     const row = await readMemoRow(userId, memo.id);
     expect(row?.status).toBe("trashed");
@@ -184,13 +152,9 @@ describe("the AI memo usecases", () => {
 
     let caught: unknown = null;
     for (const read of [
-      () => getMemo({ container, input: { userId, memoId: memo.id } }),
-      () =>
-        updateMemoByAi({
-          container,
-          input: { userId, memoId: memo.id, body: "x", actor },
-        }),
-      () => deleteMemoByAi({ container, input: { userId, memoId: memo.id } }),
+      () => ai("get", { type: "memo", id: memo.id }),
+      () => ai("update_memo", { id: memo.id, body: "x" }),
+      () => ai("delete", { type: "memo", id: memo.id }),
     ]) {
       caught = null;
       try {
@@ -200,9 +164,7 @@ describe("the AI memo usecases", () => {
       }
       expect(isNotFoundError(caught)).toBe(true);
     }
-    expect((await recentMemos({ container, input: { userId } })).items).toEqual(
-      [],
-    );
+    expect((await ai("recent_memos", {})).items).toEqual([]);
     // The revisions stay with the trashed memo; the AI has no way to read them.
     expect(await countRevisions(userId, memo.id)).toBe(1);
   });

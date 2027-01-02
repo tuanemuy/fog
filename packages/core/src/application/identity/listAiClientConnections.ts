@@ -21,6 +21,7 @@ export function toAiClientConnectionView(
 ): AiClientConnectionView {
   return {
     connectionId: connection.id,
+    kind: connection.kind,
     clientName: connection.clientName,
     status: connection.status,
     connectedAt: connection.connectedAt,

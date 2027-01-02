@@ -27,6 +27,7 @@ vi.mock("@/components/settings/actions", () => ({
 const connections: AiClientConnectionView[] = [
   {
     connectionId: "conn-1",
+    kind: "oauth",
     clientName: "Claude",
     status: "active",
     connectedAt: new Date("2026-09-01T09:00:00.000Z"),
@@ -35,6 +36,7 @@ const connections: AiClientConnectionView[] = [
   },
   {
     connectionId: "conn-2",
+    kind: "oauth",
     clientName: "Cursor",
     status: "active",
     connectedAt: new Date("2025-12-31T09:00:00.000Z"),
@@ -43,6 +45,7 @@ const connections: AiClientConnectionView[] = [
   },
   {
     connectionId: "conn-old",
+    kind: "oauth",
     clientName: "Old Client",
     status: "revoked",
     connectedAt: new Date("2026-08-01T09:00:00.000Z"),
@@ -105,6 +108,31 @@ describe("AiConnectionsList", () => {
       "Cursor外部クライアント接続日時2025年12月31日 18:00最終利用日時未使用接続を解除",
     ]);
     expect(screen.queryByText("Old Client")).toBeNull();
+    expect(screen.queryByText("接続中のAIアプリはありません")).toBeNull();
+  });
+
+  it("draws the bot's connection as a row of its own kind, and it alone is no connected app", async () => {
+    await drawList(
+      connections.slice(1, 2).map((connection) => ({
+        ...connection,
+        kind: "bot",
+        clientName: "fog bot",
+      })),
+    );
+    expect(rows().map((item) => item.textContent)).toEqual([
+      "fog botbot接続日時2025年12月31日 18:00最終利用日時未使用接続を解除",
+    ]);
+    expect(screen.getByText("接続中のAIアプリはありません")).toBeTruthy();
+  });
+
+  it("with the bot's connection beside an AI app's, does not say that no app is connected", async () => {
+    await drawList(
+      connections.slice(0, 2).map((connection, index) => ({
+        ...connection,
+        kind: index === 0 ? "oauth" : "bot",
+      })),
+    );
+    expect(rows()).toHaveLength(2);
     expect(screen.queryByText("接続中のAIアプリはありません")).toBeNull();
   });
 

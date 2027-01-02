@@ -1,5 +1,7 @@
 import type { PasswordHasher } from "@repo/core/domain/identity/ports/passwordHasher";
 import type { SsoProvider } from "@repo/core/domain/identity/valueObject";
+import type { AiOperationGateway } from "../ai/gateway";
+import type { BotGateway } from "../bot/gateway";
 import type { ExportGateway } from "../export/gateway";
 import type { IdentityGateway } from "../identity/gateway";
 import type { IdentityTuning } from "../identity/tuning";
@@ -42,6 +44,8 @@ export type RequestContainer = SharedDeps &
     config: AppConfig;
     identityGateway: IdentityGateway;
     identityTuning: IdentityTuning;
+    aiOperationGateway: AiOperationGateway;
+    botGateway: BotGateway;
     memoGateway: MemoGateway;
     knowledgeGateway: KnowledgeGateway;
     searchGateway: SearchGateway;

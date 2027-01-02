@@ -60,6 +60,7 @@ const credentials: readonly CredentialView[] = [
 const connections: readonly AiClientConnectionView[] = [
   {
     connectionId: "conn-1",
+    kind: "oauth",
     clientName: "Claude Desktop",
     status: "active",
     connectedAt: new Date("2025-12-15T09:00:00.000Z"),

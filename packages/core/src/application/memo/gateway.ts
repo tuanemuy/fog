@@ -9,26 +9,16 @@ import type {
   MemoRevisionsView,
   MemoView,
   MemoWindowView,
-  RecentMemosView,
   RevisionDiffView,
   RollbackMemoView,
   TimelinePageView,
   TimelineWindowView,
-  UpdateMemoByAiView,
 } from "./view";
 
 export type { ActorDto, AiClientActorDto, UserActorDto };
 
-/** Both faces post through here; the request-side `postMemo` narrows its own input to a human. */
+/** What a memo is posted from, by a human or by an AI. */
 export type PostMemoDto = Readonly<{ body: string; actor: ActorDto }>;
-
-export type UpdateMemoByAiDto = Readonly<{
-  memoId: string;
-  body: string;
-  actor: AiClientActorDto;
-}>;
-
-export type RecentMemosDto = Readonly<{ limit: number }>;
 
 export type TimelineQueryDto = Readonly<{
   cursor: string | null;
@@ -88,13 +78,4 @@ export interface MemoGateway {
     input: RollbackMemoDto,
   ): Promise<RollbackMemoView>;
   softDeleteMemo(userId: string, memoId: string): Promise<void>;
-  /** MCP `update_memo`: whole-body replacement on the latest state, no version. */
-  updateMemoByAi(
-    userId: string,
-    input: UpdateMemoByAiDto,
-  ): Promise<UpdateMemoByAiView>;
-  /** MCP `recent_memos`: the newest active memos, no cursor. */
-  recentMemos(userId: string, input: RecentMemosDto): Promise<RecentMemosView>;
-  /** MCP `get` for a memo: active only. */
-  getMemo(userId: string, memoId: string): Promise<MemoView>;
 }

@@ -1,8 +1,3 @@
-import {
-  fromBase64Url,
-  toBase64Url,
-} from "@repo/core/adapters/webcrypto/encoding";
-import { ValidationError } from "@repo/core/application/errors";
 import type {
   ExpectedVersion,
   Versioned,
@@ -36,6 +31,11 @@ import {
 } from "@repo/core/domain/memo/valueObject";
 import { updateMatchedRow } from "../rowRunner";
 import { bindChunks, placeholders } from "./bindChunks";
+import {
+  decodeKeysetCursor,
+  encodeKeysetCursor,
+  type KeysetPosition,
+} from "./keysetCursor";
 import { occConflict } from "./occ";
 import {
   activeSourceDocumentIds,
@@ -69,8 +69,6 @@ type RevisionRow = Readonly<{
 const MEMO_COLUMNS =
   "id, body, latest_revision_number, posted_at, status, trashed_at, purge_after, version, updated_at";
 
-type CursorPayload = Readonly<{ p: number; i: string }>;
-
 /**
  * `keyword` as a `LIKE` pattern: a substring match with `%` / `_` / `\`
  * in the keyword taken literally (`ESCAPE '\'`). `LIKE` folds ASCII case
@@ -83,34 +81,15 @@ export function keywordLikePattern(keyword: string): string {
 
 const KEYWORD_CLAUSE = "body LIKE ? ESCAPE '\\'";
 
-/** `(posted_at, id)` as base64url JSON; undecodable is the transport's `ValidationError`. */
 export function encodeTimelineCursor(
   postedAt: number,
   id: string,
 ): TimelineCursor {
-  const payload: CursorPayload = { p: postedAt, i: id };
-  return TimelineCursor.create(
-    toBase64Url(new TextEncoder().encode(JSON.stringify(payload))),
-  );
+  return TimelineCursor.create(encodeKeysetCursor({ p: postedAt, i: id }));
 }
 
-export function decodeTimelineCursor(cursor: TimelineCursor): CursorPayload {
-  try {
-    const parsed = JSON.parse(
-      new TextDecoder().decode(fromBase64Url(cursor)),
-    ) as Partial<CursorPayload>;
-    if (
-      typeof parsed.p === "number" &&
-      Number.isFinite(parsed.p) &&
-      typeof parsed.i === "string" &&
-      parsed.i.length > 0
-    ) {
-      return { p: parsed.p, i: parsed.i };
-    }
-  } catch {
-    // fall through to the single rejection below
-  }
-  throw new ValidationError("INVALID_CURSOR", "The timeline cursor is invalid");
+export function decodeTimelineCursor(cursor: TimelineCursor): KeysetPosition {
+  return decodeKeysetCursor(cursor, "timeline");
 }
 
 function rehydrate(row: MemoRow, userId: UserId): Memo {
@@ -247,8 +226,8 @@ export function timelinePageStatement(shape: {
 function resolvePivot(
   sql: SqlStorage,
   anchor: TimelineAnchor,
-): CursorPayload | null {
-  const toPivot = (row: PivotRow | undefined): CursorPayload | null =>
+): KeysetPosition | null {
+  const toPivot = (row: PivotRow | undefined): KeysetPosition | null =>
     row ? { p: row.posted_at, i: row.id } : null;
   if (anchor.kind === "memo") {
     return toPivot(
@@ -286,7 +265,7 @@ export function createMemoRepository(
   // around an anchor must contain the anchor.
   const timelinePage = (
     query: TimelineQuery,
-    position: CursorPayload | null,
+    position: KeysetPosition | null,
     direction: "older" | "newer",
     inclusive = false,
   ): { rows: MemoRow[]; hasMore: boolean } => {

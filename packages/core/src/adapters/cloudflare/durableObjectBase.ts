@@ -716,7 +716,7 @@ function toQuarantinedSummary(row: QuarantinedRow): QuarantinedEventSummary {
  * the client). `kind` and `code` survive, which is what the caller
  * discriminates on.
  */
-function serializeRpcError(error: unknown): SerializedRpcError {
+export function serializeRpcError(error: unknown): SerializedRpcError {
   if (isCodedError(error)) return error.toSerialized();
   return new SystemError(
     SystemErrorCode.UnclassifiedError,

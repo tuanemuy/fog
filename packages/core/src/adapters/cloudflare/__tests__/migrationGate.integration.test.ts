@@ -17,25 +17,26 @@ import {
 import { createTestContainer, registerTestUser } from "./testContainer";
 
 const BULK = "tag-memos";
+const NEXT = USER_DATA_PLAN.targetVersion + 1;
 
-/** v2: no DDL, a reindex, and a bulk step that tags every memo body once. */
-const PLAN_V2: MigrationPlan<"reindex" | "migrate-bulk"> = {
-  targetVersion: 2,
+/** The version after the current one: no DDL, a reindex, and a bulk step that tags every memo body once. */
+const NEXT_PLAN: MigrationPlan<"reindex" | "migrate-bulk"> = {
+  targetVersion: NEXT,
   steps: [
     ...USER_DATA_PLAN.steps,
     {
-      version: 2,
+      version: NEXT,
       apply: () => {},
       seedJobs: [
         {
-          operationKey: reindexOperationKey(2),
+          operationKey: reindexOperationKey(NEXT),
           kind: "reindex",
-          payload: { targetVersion: 2 },
+          payload: { targetVersion: NEXT },
         },
         {
-          operationKey: migrateBulkOperationKey(2),
+          operationKey: migrateBulkOperationKey(NEXT),
           kind: "migrate-bulk",
-          payload: { targetVersion: 2 },
+          payload: { targetVersion: NEXT },
         },
       ],
       bulk: {
@@ -153,17 +154,17 @@ describe("the migration gate seeds reindex / migrate-bulk and they walk to compl
     });
     expect((await state(userId)).entries).toHaveLength(2);
 
-    await overrideUserDataPlan(userId, PLAN_V2);
+    await overrideUserDataPlan(userId, NEXT_PLAN);
     expect((await userDataStubOf(userId).readAccountState()).ok).toBe(true);
     const seeded = await state(userId);
-    expect(seeded.version).toBe(2);
+    expect(seeded.version).toBe(NEXT);
     expect(seeded.jobs.map((j) => j.operation_key)).toEqual([
-      migrateBulkOperationKey(2),
-      reindexOperationKey(2),
+      migrateBulkOperationKey(NEXT),
+      reindexOperationKey(NEXT),
     ]);
     for (const job of seeded.jobs) {
       expect(["pending", "done"]).toContain(job.status);
-      expect(JSON.parse(job.payload)).toEqual({ targetVersion: 2 });
+      expect(JSON.parse(job.payload)).toEqual({ targetVersion: NEXT });
     }
     expect(seeded.alarm).not.toBeNull();
 
@@ -187,14 +188,27 @@ describe("the migration gate seeds reindex / migrate-bulk and they walk to compl
       "alpha memo about gardening [v2]",
       "beta memo [v2]",
     ]);
+    // The walk covers every bulk step up to the target, the shipped ones
+    // included; on an object they have nothing to do in, they only say so.
     expect(done.progress).toEqual([
+      ...USER_DATA_PLAN.steps.flatMap(({ version, bulk }) =>
+        bulk
+          ? [
+              {
+                target_version: NEXT,
+                step: migrateBulkStep(version, bulk.name),
+                cursor: JSON.stringify({ done: true }),
+              },
+            ]
+          : [],
+      ),
       {
-        target_version: 2,
-        step: migrateBulkStep(2, BULK),
+        target_version: NEXT,
+        step: migrateBulkStep(NEXT, BULK),
         cursor: JSON.stringify({ done: true }),
       },
       {
-        target_version: 2,
+        target_version: NEXT,
         step: "reindex",
         cursor: JSON.stringify({ done: true }),
       },
@@ -212,13 +226,13 @@ describe("the migration gate seeds reindex / migrate-bulk and they walk to compl
     const container = createTestContainer();
     const { userId } = await registerTestUser(container);
     await seedContent(userId);
-    await overrideUserDataPlan(userId, PLAN_V2);
+    await overrideUserDataPlan(userId, NEXT_PLAN);
     await inUserDataStorage(userId, async (_s, _i, s) => {
       await s.storage.setAlarm(Date.now() + 60_000);
     });
     expect(await runDurableObjectAlarm(userDataStubOf(userId))).toBe(true);
     const seeded = await state(userId);
-    expect(seeded.version).toBe(2);
+    expect(seeded.version).toBe(NEXT);
     expect(seeded.jobs).toHaveLength(2);
     expect(seeded.alarm).not.toBeNull();
 
@@ -226,6 +240,8 @@ describe("the migration gate seeds reindex / migrate-bulk and they walk to compl
     const done = await state(userId);
     expect(done.jobs.map((j) => j.status)).toEqual(["done", "done"]);
     expect(done.bodies.every((b) => b.endsWith(" [v2]"))).toBe(true);
-    expect(done.progress).toHaveLength(2);
+    expect(done.progress.map((row) => row.cursor)).toEqual(
+      done.progress.map(() => JSON.stringify({ done: true })),
+    );
   });
 });

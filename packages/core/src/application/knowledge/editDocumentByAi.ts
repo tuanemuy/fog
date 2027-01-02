@@ -7,18 +7,20 @@ import {
 import { ValidationError } from "../errors";
 import type { UserDataUnitOfWorkContext } from "../execution/unitOfWork";
 import { type AiClientActorDto, rebuildActor } from "../identity/actorDto";
-import type { Needs, ServiceArgs } from "../types";
-import type { EditDocumentByAiDto } from "./gateway";
 import { documentNotFound } from "./shared";
 import type { EditDocumentByAiView } from "./view";
 
 export type EditDocumentByAiInput = Readonly<{
-  userId: string;
   actor: AiClientActorDto;
   documentId: string;
-  edit: EditDocumentByAiDto["edit"];
+  edit:
+    | Readonly<{
+        mode: "patch";
+        patches: readonly Readonly<{ oldText: string; newText: string }>[];
+      }>
+    | Readonly<{ mode: "replaceAll"; body: string }>;
   /** Required: no default is supplied on this face (requirements 4.5). */
-  changeReason: string | null | undefined;
+  changeReason: string;
 }>;
 
 export function changeReasonRequired(): ValidationError {
@@ -36,26 +38,9 @@ export function changeReasonRequired(): ValidationError {
  * is required here and not defaulted — the human face's 「手動編集」 is
  * exactly what an AI edit may not hide behind.
  */
-export async function editDocumentByAi({
-  container,
-  input,
-}: ServiceArgs<
-  EditDocumentByAiInput,
-  Needs<"knowledgeGateway">
->): Promise<EditDocumentByAiView> {
-  const changeReason = input.changeReason?.trim() ?? "";
-  if (changeReason.length === 0) throw changeReasonRequired();
-  return container.knowledgeGateway.editDocumentByAi(input.userId, {
-    actor: input.actor,
-    documentId: DocumentId.create(input.documentId),
-    edit: input.edit,
-    changeReason,
-  });
-}
-
 export function editDocumentByAiProcedure(
   ctx: UserDataUnitOfWorkContext,
-  input: EditDocumentByAiDto,
+  input: EditDocumentByAiInput,
   revisionId: string,
   now: Date,
 ): EditDocumentByAiView {

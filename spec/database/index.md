@@ -532,10 +532,10 @@ CHECK (seq <> 1 OR role = 'user')
 
 | 名前 | 定義 | 用途 |
 |---|---|---|
-| `conv_msgs_seq_uq` | UNIQUE (`conversation_id`, `seq`) | `seq` の一意性の防衛線（違反 → `SystemError(DatabaseError)`。一次的な担保はルートの OCC）。`findLastMessageSummary`（最大の `seq`）、`listMessagePage`（`seq` 降順の範囲）、`removeMessagesFrom`（`seq >= ?` の範囲）、`listByUpdatedAt` と `findFirstUserMessageHead` の先頭メッセージの引き当て（`seq = 1`） |
+| `conv_msgs_seq_uq` | UNIQUE (`conversation_id`, `seq`) | `seq` の一意性の防衛線（違反 → `SystemError(DatabaseError)`。一次的な担保はルートの OCC）。`findLastMessageSummary`（最大の `seq`）、`listMessagePage`（`seq` 降順の範囲）、`removeMessagesFrom`（`seq >= ?` の範囲）、`listByUpdatedAt` の先頭と最後のメッセージの引き当て（`seq = 1` / `seq = message_count`）、`findFirstUserMessageHead`（`seq = 1`） |
 
 - `findMessageSummary(conversationId, messageId)` は PK 引きに `conversation_id = ?` を足す（その会話に属さない ID は空になる）
-- `listByUpdatedAt` の `firstUserMessageHead` は、1ページ分の会話 ID について `seq = 1` の行の `text` の先頭を `substr` で引く。ID 群を `IN (?, …)` へ展開するので、**ページサイズを 100 bind parameter の内側に収める**（AGENTS.md「Storage limits」）
+- `listByUpdatedAt` の `firstUserMessageHead` と `latestMessageHead` は、`seq = 1` の行と `seq = message_count` の行を `conv_msgs_seq_uq` の結合で引き、`text` の先頭を `substr` で取る
 
 ### conversation_tool_calls
 
@@ -674,7 +674,7 @@ CHECK (
 - **ツール呼び出しの入力と出力を同じ行に置かないのはこの予算のためである。** 入力はドキュメント本文（`DocumentBody` の 400,000 文字。JSON に直列化すると 1,600,000 バイトを超えうる）を含みうるので、出力の 500,000 バイトと合わせると予算を超える。**限界: 上限いっぱいの本文を持つ入力は `ToolCallInput` の 1,800,000 バイトを超えることがあり、bot からは記録できない**（domains/index.md「AI 操作の本体と入口」の bot の入口の例外）
 - **大きな列の上限（domains/bot.md の各 VO が正本）と予算の照合**: `UserMessageText` 20,000 文字（80,000 バイト）/ `AssistantMessageText` 100,000 文字（400,000 バイト）/ `ConversationTitle` 100 文字（400 バイト）/ `ToolCallInput` 1,800,000 バイト / `ToolCallError` の `code` 64 文字・`message` 1,000 文字（合わせて 4,256 バイト）。最も大きい `conversation_tool_calls` の行は 1,800,000 + 179 + max(8, 2,000, 10 + 4,256) = 1,804,445 バイトで、予算に約 195,000 バイト（約 10%）の予備を残す。`conversation_messages` の行は最大 400,422 バイト、`conversation_digests` の行は最大 400,333 バイト、`conversations` の行は最大 584 バイト
 - **名前とプロバイダの列の最大は、書く時点の値オブジェクトが受ける値から数えた値であり、型から導けない。** `tool` の 15 バイトと `always_allowed_tools` の 100 バイトは目録から、`provider` の 9 バイトは `Provider` から数えた。記録済みの値は現在の集合に縛らないが、書く値はつねに書く時点の集合に入るので、目録に長い名前や書き込み・削除の操作を足すとき、`Provider` に長い値を足すときは、この予算を合わせて直す
-- **`listMessagePage` の1ページの総バイト数の上限（運用値）は、1件の発言では破れうる。** 1ページは最低1件を返すので、ツール呼び出し 16 件ぶんの入力と出力（それぞれ上の上限まで）を持つ1件の発言はそのまま返る
+- **`listMessagePage` の1ページの総バイト数の上限（運用値）は、1件の発言では破れうる。** 1ページは最低1件を返すので、上限いっぱいの入力（1発言の合計 4,000,000 バイト）と出力（500,000 バイト × 16 件）を持つ1件の発言は、約 12.4 MB でそのまま返る。Durable Object の RPC の上限（32 MiB）には収まる（domains/bot.md `ToolCallInput`）
 
 ### jobs
 
@@ -1109,11 +1109,11 @@ User Data DO 側と同じ2列（`schema_version` / `self_locator`）。違うの
 - **データ量に依存しない（単発適用で足りる）**: `CREATE TABLE`、**制約を伴わない** `ALTER TABLE ADD COLUMN` / `RENAME`
 - **データ量に依存する（分割か回避が要る）**: (i) CHECK 制約付きの列追加・NOT NULL の生成列追加・列削除、(ii) **`CREATE INDEX`**（索引構築は全行走査 + ソートである）
 - **索引は原則としてテーブル新設時に同時に張る**（空テーブルへの `CREATE INDEX` は安い）。既に大きく育ったテーブルへ索引を足す必要が生じたら、`CREATE INDEX` を直接発行せず「**索引つきの新テーブルを作る → `migrate-bulk` で行をコピーする → 参照を切り替える → 旧テーブルを落とす**」という多段の forward-only migration へ分解する。SQLite では `CREATE INDEX` をチャンク分割できないので、逃がし先がこれしか無い
-- **本ファイルの形は初回の `CREATE TABLE` で丸ごと作る。** 実装先の DO のアダプター（冒頭）は本ファイルの現在の形をそのまま張るので、`ALTER TABLE DROP COLUMN` を発行する必要はない。**未配備のあいだは、後から足す表も新しいバージョンを起こさず初回のバージョンの DDL を拡張する — `schema_version` を上げるのは最初の本番配備以降である。** 一方がバージョンを起こし他方が拡張すると、コードより新しい version を見た DO が fail-closed で沈黙する側へ倒れ、しかも**一度も実行されない migration step** が残る。既に初期化済みの開発環境の DO は拡張後の表を持たないので作り直す（配備前なので影響はそこに限られる）。**配備後に同じ変更を行う場合の分類は次のとおりである。**
+- **本ファイルの形は、新しい DO が全ステップを順に適用し終えた形である。** 初回のバージョン（v1）の DDL は本番に配備済みなので凍結し、以後の変更は新しいバージョンのステップとして足す。凍結したステップを書き換えても、既に適用した DO には届かない（ゲートは記録済みのバージョン以下のステップを飛ばす）。まだ配備していないステップは書き換えてよく、そのとき既に適用した開発環境の DO は作り直す。**変更の分類は次のとおりである。**
   - **`outbox_events`（両クラス）と `reset_request_windows` の追加は単発適用である。** `CREATE TABLE` はデータ量に依存せず、索引も**空テーブルへの `CREATE INDEX`** なので安い。**`migrate-bulk` は行のコピーのための機構であり、コピーすべき行が0件なら出番が無い。** DO 全体が 10 GB まで育っていても、新設・空の表には関係しない（上の多段分解は「**既に大きく育った既存テーブル**へ索引を足す」場合の逃がし方であって、この場合には当たらない）
   - **`jobs` からの列の削除、`credential_mappings` からの列の削除は、いずれも (i) の列削除に当たる。** 表の追加側だけ分類を書いて列削除側を書かないのは非対称なので、両方を書く
   - **bot の表（`conversations` / `conversation_messages` / `conversation_tool_calls` / `conversation_tool_outputs` / `conversation_digests` / `bot_settings`）の追加は単発適用である**（`CREATE TABLE` と空テーブルへの `CREATE INDEX`。`outbox_events` の追加と同じ理由）
-  - **`ai_client_connections` への `kind` 列の追加は (i)、`acc_active_bot_uq` の追加は (ii) に当たる。** 列は NOT NULL と CHECK を伴い（既存行の値は `oauth`）、SQLite は CHECK 付きの列追加で既存の全行を検査する。逃がし方は上の多段分解（索引つきの新テーブル → `migrate-bulk` でのコピー → 参照の切り替え → 旧テーブルの削除）である
+  - **`ai_client_connections` への `kind` 列の追加は (i)、`acc_active_bot_uq` の追加は (ii) に当たる。** 列は NOT NULL と CHECK を伴い（既存行の値は `oauth`）、SQLite は CHECK 付きの列追加で既存の全行を検査する。逃がし方は上の多段分解である。v2 は旧テーブルを `ai_client_connections_v1` へ改名して索引つきの新テーブルを作り、`migrate-bulk` が行を移す（コピーと旧テーブルからの削除を同じトランザクションで行うので、1行はどちらか一方の表にだけある）。移し終えるまでの読み取りは両方の表を読み、1件を引くときは先にその行を移す。最後の行を移したら旧テーブルを落とす
 - **データ書き換えを伴う部分はジョブへ逃がす。** DDL 部分だけを単発のトランザクションで適用して `schema_version` を進め、既存行の書き換え・コピーは `migrate-bulk`、FTS5 の全件再構築は `reindex` に載せる。ジョブの投入自体は同期の1行書き込みなので、ゲートの「`await` を挟まない」条件を破らない
   - **ただし起床を張るのはゲートの外である。** `setAlarm()` は非同期なのでゲートの中では呼べない。**ゲートが1行でもジョブを投入した起動では、ゲートが戻った直後・RPC 本体に入る前に、4本の min の合成で `setAlarm` を張る**（規約の正本は上の「Alarm の多重化」の張り直しの項。**`alarm()` から入ったゲートについては末尾 (4) が兼ねるので追加の呼び出しは要らない**）。**この経路はユースケースの `enqueueJob` を通らないので、投入口の側の規約からは掛からない** — 張らないと、ゴミ箱が空で保留ジョブを持たない User Data DO（実行可能集合が空なので定義上 `deleteAlarm()` 済みであり、大半の利用者の定常状態である）に `reindex` / `migrate-bulk` の `pending` 行だけが残り、**次に別のジョブが投入されるまで一度も走らない。** tokenizer や正規化規則を変えた migration では、検索インデックスが旧規則のまま静かに残る
 - **FTS5 の `'rebuild'` は使わない。** 1文で全索引を消して全行から作り直す単一 SQL 文であり、中断・再開の単位が存在しない。**`reindex` は projection の全行再実行（1行ずつ「旧値で delete → 新値で insert」）として実装する**
@@ -1143,7 +1143,7 @@ User Data DO 側と同じ2列（`schema_version` / `self_locator`）。違うの
 - **代替手段は PITR である**（object 単位・過去30日）。ただし**復旧単位は DO 1個であり、複数 DO を同一時点へ戻す手段は無い**
 - **PITR は「対象を知っている場合の復旧手段」であって「対象を発見する手段」ではない。** DO の内部 ID から `userId` へは戻せないので、影響範囲は Identity Directory bucket の全走査（`list-bucket-user-ids` で `userId` を集め、`read-schema-version` で1つずつ確かめる）でしか作れない
 - **現実的な防御線は PITR ではなく、fail-closed と部分適用の記録である。** PITR は個別救済の最後の手段であり、全ユーザー規模の巻き戻しを PITR で行う想定を持たない
-- **PITR は失効を巻き戻す。** User Data DO を戻すと `session_epoch` と `ai_client_connections.status` が過去へ戻り、Identity Directory bucket を戻すと消費済み・削除済みのリセットトークン行が復活する。したがって復旧には必須ステップが伴う — User Data DO 側は `session_epoch` を現在時刻由来の十分大きな単調値へ進め、`ai_client_connections` を全件 `revoked` にする。Identity Directory bucket 側は `password_reset_tokens` を全行削除し、`failed_attempts` を 0・`next_attempt_allowed_at` を過去へ戻す。**復旧できないなら全部切るのが既定である。手順・承認・監査の実体は運用設計が定める**
+- **PITR は失効を巻き戻す。** User Data DO を戻すと `session_epoch` と `ai_client_connections.status` が過去へ戻り、Identity Directory bucket を戻すと消費済み・削除済みのリセットトークン行が復活する。したがって復旧には必須ステップが伴う — User Data DO 側は `session_epoch` を現在時刻由来の十分大きな単調値へ進め、`ai_client_connections` を全件 `revoked` にする（バージョン 2 が退避した旧い表が残っていれば、その行も）。Identity Directory bucket 側は `password_reset_tokens` を全行削除し、`failed_attempts` を 0・`next_attempt_allowed_at` を過去へ戻す。**復旧できないなら全部切るのが既定である。手順・承認・監査の実体は運用設計が定める**
 - **PITR は配送も巻き戻す。** `outbox_events` の `published` が `pending` に戻るので、**再 relay で重複配送になる。** at-least-once なので正しさは壊れないが、復旧の手順には「戻した時点以降に publish 済みだったイベントが再配送される」ことを織り込む。**巻き戻し後の再配送が利用者に何を届けるかは、上の必須ステップとの実行順序に依存する** — `password_reset_tokens` を全行削除した後の再配送は送信材料 RPC が引く行を持たないので**すべて `nothing-to-send` になる**（配送の重複は無害だが、利用者へは何も届かない）。同じリンクが再送されうるのは、必須ステップを実行する前に Alarm が起きた場合だけである
   - **`owner_token` も巻き戻る。** 終端時に `NULL` にしない列なので、巻き戻し前に Queue / DLQ へ出ていた `(event.id, owner_token)` の対が再び呼び出しガードを通りうる（`outbox_events` の capability の項）。露出窓を閉じるには operator 経路の再駆動（`owner_token` を採番し直す）を通す
   - **`reset_request_windows` も巻き戻るので、スロットルの窓が過去の状態に戻る。** こちらは順序に依存せず効く副作用である — `claimWindow` が同じ窓で `true` を返し、未使用トークンの全置換（利用者の手元のリンクが死ぬ）と2通目の発行が起きうる

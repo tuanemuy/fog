@@ -97,6 +97,7 @@ const connection = (
   clientName: string,
 ): AiClientConnectionView => ({
   connectionId,
+  kind: "oauth",
   clientName,
   status: "active",
   connectedAt: AT,

@@ -17,6 +17,7 @@ import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { revokeAllAiClientConnectionsFn } from "../actions";
+import { CONNECTION_KIND_LABELS } from "../connectionKind";
 import { isConnectionsRevokedResult } from "../schema";
 
 const ALL_REVOKED_AT: MadeHere<number> = {
@@ -128,7 +129,7 @@ export function AiConnectionsPanel({
                       {connection.clientName}
                     </span>
                     <span className="shrink-0 text-control font-medium text-muted">
-                      外部クライアント
+                      {CONNECTION_KIND_LABELS[connection.kind]}
                     </span>
                   </div>
                   <p className="mt-md text-meta font-regular text-muted">
@@ -155,7 +156,7 @@ export function AiConnectionsPanel({
       <ConfirmDialog
         open={confirming}
         title={REVOKE_ALL_TITLE}
-        description="外部のAIアプリからのアクセスを停止します。"
+        description="外部のAIアプリとfogのbotからのアクセスを停止します。"
         confirmLabel="すべての接続を解除"
         pendingLabel="解除中…"
         onConfirm={() => {

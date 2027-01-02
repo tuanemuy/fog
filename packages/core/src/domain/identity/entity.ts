@@ -191,7 +191,6 @@ export const User = {
 export type AiClientConnectionBase = Readonly<{
   id: AiClientConnectionId;
   userId: UserId;
-  clientName: ClientName;
   connectedAt: Date;
   lastUsedAt: Date | null;
   /** The `resetVersion` at creation; fixed for the connection's life. */
@@ -201,15 +200,48 @@ export type AiClientConnectionBase = Readonly<{
   updatedAt: Date;
 }>;
 
+/** The one display name a bot connection can carry. */
+export const BOT_CLIENT_NAME = "fog bot";
+
+/** What the connection was made for; fixed for the connection's life. */
+export type AiClientConnectionOrigin =
+  | Readonly<{ kind: "oauth"; clientName: ClientName }>
+  | Readonly<{ kind: "bot"; clientName: typeof BOT_CLIENT_NAME }>;
+
+export type AiClientConnectionKind = AiClientConnectionOrigin["kind"];
+
 export type ActiveAiClientConnection = AiClientConnectionBase &
+  AiClientConnectionOrigin &
   Readonly<{ status: "active" }>;
 
 export type RevokedAiClientConnection = AiClientConnectionBase &
+  AiClientConnectionOrigin &
   Readonly<{ status: "revoked"; revokedAt: Date }>;
 
 export type AiClientConnection =
   | ActiveAiClientConnection
   | RevokedAiClientConnection;
+
+export type ActiveBotConnection = Extract<
+  ActiveAiClientConnection,
+  { kind: "bot" }
+>;
+
+function newConnection(
+  params: { id: string; userId: UserId; createdAtResetVersion: number },
+  now: Date,
+): AiClientConnectionBase {
+  return {
+    id: AiClientConnectionId.create(params.id),
+    userId: params.userId,
+    connectedAt: now,
+    lastUsedAt: null,
+    createdAtResetVersion: params.createdAtResetVersion,
+    version: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
 export const AiClientConnection = {
   /** 「許可する」 on the authorization screen; a denial creates nothing. */
@@ -222,15 +254,23 @@ export const AiClientConnection = {
     },
     now: Date,
   ): ActiveAiClientConnection => ({
-    id: AiClientConnectionId.create(params.id),
-    userId: params.userId,
+    ...newConnection(params, now),
+    kind: "oauth",
     clientName: ClientName.create(params.clientName),
-    connectedAt: now,
-    lastUsedAt: null,
-    createdAtResetVersion: params.createdAtResetVersion,
-    version: 0,
-    createdAt: now,
-    updatedAt: now,
+    status: "active",
+  }),
+
+  /**
+   * The user turning the bot on. That at most one is active at a time is
+   * `enableBot`'s to keep; the repository refuses a second one.
+   */
+  createBot: (
+    params: { id: string; userId: UserId; createdAtResetVersion: number },
+    now: Date,
+  ): ActiveBotConnection => ({
+    ...newConnection(params, now),
+    kind: "bot",
+    clientName: BOT_CLIENT_NAME,
     status: "active",
   }),
 

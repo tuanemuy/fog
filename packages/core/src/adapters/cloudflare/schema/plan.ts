@@ -74,21 +74,10 @@ export type MigrationStep<TKind extends MigrationSeedableJobKind> = Readonly<{
  * `schema_version` the code understands; a DO carrying more than that is
  * failed closed rather than written through.
  *
- * **v1 is the whole schema and stays that way until first deployment.**
- * Nothing is deployed yet, so later slices extend v1 in place rather than
- * adding a v2 — `schema_version` moves only after the first production
- * deploy. Without that rule one slice would add a v2 while another
- * extended v1, and the fail-closed gate's expected maximum would diverge
- * between them.
- *
- * Limit — what that rule covers is **adding new objects**. Changing the
- * definition of an existing index or table does not reach a DO that has
- * already run v1, because the step itself never runs there: the gate
- * skips every step whose `version` is `<= schema_version`, so the DDL is
- * not issued at all. `IF NOT EXISTS` is what makes a first application
- * re-runnable, not a way to carry a definition change to an existing DO
- * — so once a single DO instance exists, a definition change needs a v2
- * step of its own and `targetVersion` moved forward with it.
+ * **A step that has reached production is frozen.** The gate skips every
+ * step at or below the stored version, so an edit to one never reaches an
+ * object that already ran it; a change is a new step and a higher
+ * `targetVersion`.
  */
 export type MigrationPlan<
   TKind extends MigrationSeedableJobKind = MigrationSeedableJobKind,

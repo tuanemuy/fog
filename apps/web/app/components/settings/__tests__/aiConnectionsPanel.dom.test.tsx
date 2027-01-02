@@ -29,6 +29,7 @@ const connection = (
   overrides: Partial<AiClientConnectionView> = {},
 ): AiClientConnectionView => ({
   connectionId: id,
+  kind: "oauth",
   clientName: "Claude Desktop",
   status: "active",
   connectedAt: new Date("2026-05-10T00:30:00.000Z"),
@@ -69,6 +70,11 @@ describe("AiConnectionsPanel", () => {
         connectedAt: new Date("2025-12-31T09:00:00.000Z"),
         lastUsedAt: null,
       }),
+      connection("conn-3", {
+        kind: "bot",
+        clientName: "fog bot",
+        lastUsedAt: null,
+      }),
       connection("conn-old", { clientName: "Old", status: "revoked" }),
     ]);
     const list = screen.getByRole("list", { name: "AI クライアント" });
@@ -79,6 +85,7 @@ describe("AiConnectionsPanel", () => {
     ).toEqual([
       "Claude Desktop外部クライアント接続 5/10 09:30　·　最終利用 6/18 10:29",
       "Cursor外部クライアント接続 2025/12/31 18:00　·　最終利用 未使用",
+      "fog botbot接続 5/10 09:30　·　最終利用 未使用",
     ]);
     expect(within(list).queryByRole("button")).toBeNull();
   });
@@ -98,7 +105,7 @@ describe("AiConnectionsPanel", () => {
       "AIとの接続をすべて解除しますか？",
     );
     expect(dialog.textContent).toContain(
-      "外部のAIアプリからのアクセスを停止します。",
+      "外部のAIアプリとfogのbotからのアクセスを停止します。",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

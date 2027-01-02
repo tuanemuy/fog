@@ -1,3 +1,4 @@
+import type { AiClientConnectionKind } from "@repo/core/domain/identity/entity";
 import type { CredentialKind } from "@repo/core/domain/identity/ports/credentialMappingRepository";
 import type { Actor } from "@repo/core/domain/identity/valueObject";
 
@@ -11,6 +12,8 @@ export type CredentialView = Readonly<{
 /** S-AC-06's row; `revokedAt` is non-null exactly when `status` is `"revoked"`. */
 export type AiClientConnectionView = Readonly<{
   connectionId: string;
+  /** `oauth` is an external AI client, `bot` the built-in one. */
+  kind: AiClientConnectionKind;
   clientName: string;
   status: "active" | "revoked";
   connectedAt: Date;
