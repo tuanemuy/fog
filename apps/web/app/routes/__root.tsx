@@ -12,6 +12,7 @@ import { createServerFn } from "@tanstack/react-start";
 // unaffected). These side-effect imports register them.
 import "@/components/aiClients/actions";
 import "@/components/auth/actions";
+import "@/components/bot/actions";
 import "@/components/documents/actions";
 import "@/components/memoHistory/actions";
 import "@/components/search/actions";

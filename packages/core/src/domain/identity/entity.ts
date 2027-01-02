@@ -2,6 +2,7 @@ import { BusinessRuleError } from "@repo/core/domain/error";
 import { IdentityErrorCode } from "./errorCode";
 import {
   AiClientConnectionId,
+  BOT_CLIENT_NAME,
   ClientName,
   CredentialId,
   TrashRetentionDays,
@@ -199,9 +200,6 @@ export type AiClientConnectionBase = Readonly<{
   createdAt: Date;
   updatedAt: Date;
 }>;
-
-/** The one display name a bot connection can carry. */
-export const BOT_CLIENT_NAME = "fog bot";
 
 /** What the connection was made for; fixed for the connection's life. */
 export type AiClientConnectionOrigin =

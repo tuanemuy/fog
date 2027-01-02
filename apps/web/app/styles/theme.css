@@ -146,6 +146,9 @@
   --spacing-auth-refused: var(--size-auth-refused);
   --spacing-auth-settled: var(--size-auth-settled);
   --spacing-editor-body: var(--size-editor-body);
+  --spacing-composer: var(--size-composer);
+  --spacing-bubble: var(--size-bubble);
+  --spacing-model: var(--size-model);
   --spacing-document-body: var(--size-document-body);
   --spacing-sidebar: var(--width-sidebar);
   --spacing-rail: var(--width-rail);
@@ -167,6 +170,8 @@
   --radius-control: var(--radius-control);
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
+  --radius-composer: var(--radius-composer);
+  --radius-tail: var(--radius-tail);
   --radius-full: var(--radius-full);
 
   /* Shadow */

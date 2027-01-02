@@ -19,6 +19,7 @@ import {
 } from "react";
 import { useScreenScrollContainer } from "@/components/layout/ShellSlots";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { DayHeading } from "@/components/ui/DayHeading";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useLoadedAt } from "@/components/ui/Loaded";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -31,7 +32,6 @@ import { readServerFnResult } from "@/presentation/serverFnResult";
 import {
   calendarDateOf,
   formatCalendarDate,
-  formatDayHeading,
   shiftDate,
 } from "@/presentation/time";
 import { loadTimelinePageFn, softDeleteMemoFn } from "../actions";
@@ -156,17 +156,6 @@ export function groupByDay(
     groups.set(day, [...(groups.get(day) ?? []), memo]);
   }
   return [...groups.entries()];
-}
-
-/** Two items of the heading's row, which its gap sets apart. */
-function DayHeading({ day, today }: Readonly<{ day: string; today: string }>) {
-  const { near, label } = formatDayHeading(day, today);
-  return (
-    <>
-      {near === null ? null : <span className="shrink-0">{near}</span>}
-      <span>{label}</span>
-    </>
-  );
 }
 
 /** Which day stands in for the one that has no memo. */
@@ -483,6 +472,7 @@ export function TimelineBoard({
             {entries.map((memo) => (
               <Fragment key={memo.id}>
                 <MemoEntry
+                  justPosted={composer.justPosted === memo.id}
                   memo={memo}
                   onDelete={setDeleteTarget}
                   onSaved={onSaved}

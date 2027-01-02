@@ -4,12 +4,14 @@ import type {
   MemoView,
   TimelineItemView,
 } from "@repo/core/application/memo/view";
+import { Link } from "@tanstack/react-router";
 import { type MouseEvent, useRef, useState } from "react";
 import {
   ActionMenu,
   ActionMenuItem,
   ActionMenuLink,
 } from "@/components/ui/ActionMenu";
+import { Icon } from "@/components/ui/Icon";
 import { Markdown } from "@/components/ui/Markdown";
 import { formatTime } from "@/presentation/time";
 import { MemoEditDialog } from "../MemoEditDialog";
@@ -18,6 +20,8 @@ import { SourceDocumentLinks } from "../SourceDocumentLinks";
 
 export type MemoEntryProps = Readonly<{
   memo: TimelineItemView;
+  /** Leads on to the bot from the memo that was just written. */
+  justPosted?: boolean;
   /** Asks the list owner to run the delete; the leaf never runs it itself. */
   onDelete: (memo: TimelineItemView) => void;
   /** The saved memo, for the owner to re-base its list onto. */
@@ -31,51 +35,78 @@ export type MemoEntryProps = Readonly<{
  * deleting changes the list's membership, so it is handed up to the owner
  * (AGENTS.md, Frontend).
  */
-export function MemoEntry({ memo, onDelete, onSaved }: MemoEntryProps) {
+export function MemoEntry({
+  memo,
+  justPosted = false,
+  onDelete,
+  onSaved,
+}: MemoEntryProps) {
   const [editing, setEditing] = useState(false);
   return (
-    <article
-      id={`memo-${memo.id}`}
-      className="flex flex-col gap-sm border-b border-line pt-xs pb-lg font-base"
-    >
-      <div className="flex min-h-line-sm items-center justify-between gap-md">
-        <p className="text-meta font-regular text-muted">
-          <time dateTime={memo.postedAt.toISOString()}>
-            {formatTime(memo.postedAt)}
-          </time>
-        </p>
-        <ActionMenu label="メモの操作" placement="bare">
-          <ActionMenuItem icon="edit" onSelect={() => setEditing(true)}>
-            編集
-          </ActionMenuItem>
-          <ActionMenuLink
-            icon="history"
-            to="/memos/$memoId/history"
-            params={{ memoId: memo.id }}
-          >
-            履歴
-          </ActionMenuLink>
-          <ActionMenuItem
-            icon="delete"
-            tone="danger"
-            onSelect={() => onDelete(memo)}
-          >
-            削除
-          </ActionMenuItem>
-        </ActionMenu>
-      </div>
-      <MemoBody body={memo.body} onEdit={() => setEditing(true)} />
-      <SourceDocumentLinks documents={memo.sourceDocuments} />
-      {editing ? (
-        <OpeningPress>
-          <MemoEditDialog
-            memo={memo}
-            onSaved={onSaved}
-            onClose={() => setEditing(false)}
-          />
-        </OpeningPress>
+    <div className="flex flex-col gap-2xs">
+      <article
+        id={`memo-${memo.id}`}
+        className="flex flex-col gap-sm border-b border-line pt-xs pb-lg font-base"
+      >
+        <div className="flex min-h-line-sm items-center justify-between gap-md">
+          <p className="text-meta font-regular text-muted">
+            <time dateTime={memo.postedAt.toISOString()}>
+              {formatTime(memo.postedAt)}
+            </time>
+          </p>
+          <ActionMenu label="メモの操作" placement="bare">
+            <ActionMenuItem icon="edit" onSelect={() => setEditing(true)}>
+              編集
+            </ActionMenuItem>
+            <ActionMenuLink
+              icon="history"
+              to="/memos/$memoId/history"
+              params={{ memoId: memo.id }}
+            >
+              履歴
+            </ActionMenuLink>
+            <ActionMenuLink
+              icon="chat"
+              to="/bot/new"
+              search={{ memo: memo.id }}
+            >
+              この投稿について相談
+            </ActionMenuLink>
+            <ActionMenuItem
+              icon="delete"
+              tone="danger"
+              onSelect={() => onDelete(memo)}
+            >
+              削除
+            </ActionMenuItem>
+          </ActionMenu>
+        </div>
+        <MemoBody body={memo.body} onEdit={() => setEditing(true)} />
+        <SourceDocumentLinks documents={memo.sourceDocuments} />
+        {editing ? (
+          <OpeningPress>
+            <MemoEditDialog
+              memo={memo}
+              onSaved={onSaved}
+              onClose={() => setEditing(false)}
+            />
+          </OpeningPress>
+        ) : null}
+      </article>
+      {justPosted ? (
+        <Link
+          to="/bot/new"
+          search={{ memo: memo.id }}
+          className="inline-flex min-h-action items-center gap-sm self-start rounded-md font-base text-control font-medium text-ink transition-colors hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          <Icon name="chat" size="lg" />
+          このメモをbotと整理する
+          <span className="flex text-muted">
+            <Icon name="chevron-right" size="lg" />
+          </span>
+        </Link>
       ) : null}
-    </article>
+    </div>
   );
 }
 

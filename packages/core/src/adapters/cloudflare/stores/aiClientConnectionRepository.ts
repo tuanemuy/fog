@@ -3,14 +3,14 @@ import type {
   ExpectedVersion,
   Versioned,
 } from "@repo/core/domain/common/transactionalRepository";
-import {
-  type AiClientConnection,
-  type AiClientConnectionKind,
-  BOT_CLIENT_NAME,
+import type {
+  AiClientConnection,
+  AiClientConnectionKind,
 } from "@repo/core/domain/identity/entity";
 import type { AiClientConnectionRepository } from "@repo/core/domain/identity/ports/aiClientConnectionRepository";
 import {
   AiClientConnectionId,
+  BOT_CLIENT_NAME,
   ClientName,
   UserId,
 } from "@repo/core/domain/identity/valueObject";

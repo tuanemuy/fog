@@ -27,7 +27,7 @@ export function RailCard({ title, children }: RailCardProps) {
 }
 
 const LINE_CLASS =
-  "flex items-center justify-between gap-md rounded-sm text-body font-medium text-ink transition-colors hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+  "flex items-center justify-between gap-md rounded-sm text-body font-medium text-ink transition-colors not-disabled:hover:text-muted disabled:cursor-default disabled:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 function LineContent({ children }: Readonly<{ children: ReactNode }>) {
   return (
@@ -65,7 +65,7 @@ export function RailButton({ children, ...rest }: RailButtonProps) {
     <button
       {...rest}
       type="button"
-      className={`w-full cursor-pointer text-left ${LINE_CLASS}`}
+      className={`w-full not-disabled:cursor-pointer text-left ${LINE_CLASS}`}
       style={undefined}
     >
       <LineContent>{children}</LineContent>

@@ -1,3 +1,4 @@
+import { ModelName, Provider } from "@repo/core/domain/bot/valueObject";
 import {
   fireEvent,
   render,
@@ -7,6 +8,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LogoutButton } from "@/components/settings/LogoutButton";
+import { ApiKey } from "@/presentation/bot/apiKey";
+import { browserApiKeyStore } from "@/presentation/bot/apiKeyStore";
+import { browserModelPreferenceStore } from "@/presentation/bot/modelPreferenceStore";
 import { AppServerError } from "@/presentation/errorResponse";
 
 const mocks = vi.hoisted(() => ({
@@ -42,15 +46,76 @@ async function confirm() {
   return dialog;
 }
 
+describe("LogoutButton: what the browser keeps for the bot", () => {
+  const fill = async (userId: string) => {
+    for (const provider of ["anthropic", "openai"] as const) {
+      const key = ApiKey.parse(`sk-${userId}-${provider}`);
+      if (key === null) throw new Error("not a key");
+      await browserApiKeyStore.put(userId, key, {
+        provider: Provider.create(provider),
+        consentedAt: new Date(0),
+      });
+    }
+    await browserModelPreferenceStore.put(
+      userId,
+      Provider.create("anthropic"),
+      ModelName.create("claude-x"),
+    );
+  };
+  const kept = async (userId: string) => ({
+    keys: await browserApiKeyStore.listProviders(userId),
+    model: (await browserModelPreferenceStore.get(userId))?.model ?? null,
+  });
+  const EVERYTHING = { keys: ["anthropic", "openai"], model: "claude-x" };
+  const NOTHING = { keys: [], model: null };
+
+  beforeEach(async () => {
+    window.localStorage.clear();
+    await fill("u1");
+    await fill("u2");
+  });
+
+  it("takes this user's keys and model away before the server answers, and nobody else's", async () => {
+    mocks.logoutFn.mockReturnValue(new Promise(() => {}));
+    render(<LogoutButton userId="u1" />);
+    await ask();
+    expect(await kept("u1")).toEqual(EVERYTHING);
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "ログアウト",
+      }),
+    );
+    await waitFor(() => expect(mocks.logoutFn).toHaveBeenCalledTimes(1));
+    expect(await kept("u1")).toEqual(NOTHING);
+    expect(await kept("u2")).toEqual(EVERYTHING);
+  });
+
+  it("does not bring them back when the logout fails", async () => {
+    mocks.logoutFn.mockRejectedValue(new Error("offline"));
+    render(<LogoutButton userId="u1" />);
+    const dialog = await confirm();
+    await within(dialog).findByRole("alert");
+    expect(await kept("u1")).toEqual(NOTHING);
+  });
+
+  it("keeps them when the logout is called off", async () => {
+    render(<LogoutButton userId="u1" />);
+    const dialog = await ask();
+    fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await kept("u1")).toEqual(EVERYTHING);
+  });
+});
+
 describe("LogoutButton", () => {
   it("asks first; cancelling keeps the session", async () => {
-    render(<LogoutButton />);
+    render(<LogoutButton userId="u1" />);
     const dialog = await ask();
     expect(within(dialog).getByRole("heading").textContent).toBe(
       "ログアウトしますか？",
     );
     expect(dialog.textContent).toContain(
-      "もう一度使うには、ログインが必要です。",
+      "このブラウザに登録したbotのAPIキーと、前回選んだモデルも消えます。もう一度使うには、ログインが必要です。",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "キャンセル" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -65,7 +130,7 @@ describe("LogoutButton", () => {
         settle = resolve;
       }),
     );
-    render(<LogoutButton />);
+    render(<LogoutButton userId="u1" />);
     const dialog = await confirm();
     const running = await within(dialog).findByRole("button", {
       name: "ログアウト中",
@@ -98,7 +163,7 @@ describe("LogoutButton", () => {
     ],
   ])("stays in the question on %s", async (_label, fail) => {
     fail();
-    render(<LogoutButton />);
+    render(<LogoutButton userId="u1" />);
     const dialog = await confirm();
     const alert = await within(dialog).findByRole("alert");
     expect(alert.textContent).toBe("ログアウトできませんでした。再試行");
@@ -123,12 +188,12 @@ describe("LogoutButton", () => {
         settle = resolve;
       }),
     );
-    render(<LogoutButton />);
+    render(<LogoutButton userId="u1" />);
     const dialog = await confirm();
     fireEvent.click(
       await within(dialog).findByRole("button", { name: "再試行" }),
     );
-    expect(mocks.logoutFn).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(mocks.logoutFn).toHaveBeenCalledTimes(2));
     await within(dialog).findByRole("button", { name: "ログアウト中" });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(assign).not.toHaveBeenCalled();
@@ -144,7 +209,7 @@ describe("LogoutButton", () => {
         message: "x",
       }),
     );
-    render(<LogoutButton />);
+    render(<LogoutButton userId="u1" />);
     const dialog = await confirm();
     const alert = await within(dialog).findByRole("alert");
     expect(alert.textContent).not.toContain("ログアウトできませんでした。");

@@ -170,6 +170,28 @@ describe("DocumentEditor", () => {
     expect(toastsShown()).toEqual(["変更はありません"]);
   });
 
+  it("calls the bot 「bot」 in the notice, without its provider and model", async () => {
+    mocks.editDocumentFn.mockResolvedValueOnce({
+      ...CONFLICT,
+      conflict: {
+        ...CONFLICT.conflict,
+        latestRevision: revisionMeta({
+          revisionNumber: 3,
+          actor: {
+            kind: "aiClient",
+            clientName: "fog bot · Anthropic · claude-x",
+          },
+        }),
+      },
+    });
+    const { form, body } = await draw();
+    fireEvent.change(body, { target: { value: "私の本文" } });
+    fireEvent.submit(form);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "編集中にbotがドキュメントを更新しました。",
+    );
+  });
+
   it("asks before writing over somebody else's save, then writes on top of it", async () => {
     mocks.editDocumentFn.mockResolvedValueOnce(CONFLICT);
     mocks.editDocumentFn.mockResolvedValueOnce(SAVED);

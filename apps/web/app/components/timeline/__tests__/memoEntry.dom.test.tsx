@@ -17,7 +17,10 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
-import { actorLabel } from "@/components/timeline/actorLabel";
+import {
+  actorLabel,
+  conflictActorLabel,
+} from "@/components/timeline/actorLabel";
 import {
   MemoEntry,
   type MemoEntryProps,
@@ -200,6 +203,23 @@ describe("actorLabel", () => {
   });
 });
 
+describe("conflictActorLabel", () => {
+  it("names the bot 「bot」 and everybody else as the history does", () => {
+    expect(
+      conflictActorLabel({
+        kind: "aiClient",
+        clientName: "fog bot · Anthropic · claude-x",
+      }),
+    ).toBe("bot");
+    for (const actor of [
+      { kind: "user" },
+      { kind: "aiClient", clientName: "Claude" },
+    ] as const) {
+      expect(conflictActorLabel(actor)).toBe(actorLabel(actor));
+    }
+  });
+});
+
 describe("MemoEntry menu", () => {
   it("offers edit, the history and delete, and hands the delete to its owner", async () => {
     const onDelete = vi.fn();
@@ -213,10 +233,15 @@ describe("MemoEntry menu", () => {
       within(menu)
         .getAllByRole("listitem")
         .map((el) => el.textContent),
-    ).toEqual(["編集", "履歴", "削除"]);
+    ).toEqual(["編集", "履歴", "この投稿について相談", "削除"]);
     expect(
       within(menu).getByRole("link", { name: "履歴" }).getAttribute("href"),
     ).toBe("/memos/m1/history");
+    expect(
+      within(menu)
+        .getByRole("link", { name: "この投稿について相談" })
+        .getAttribute("href"),
+    ).toBe("/bot/new?memo=m1");
     expectInternalHrefsToResolve();
 
     fireEvent.click(within(menu).getByRole("button", { name: "削除" }));
@@ -357,6 +382,32 @@ describe("MemoEntry edit", () => {
     );
     await waitFor(() => expect(dialog()).toBeNull());
     expect(toastsShown()).toEqual(["メモを保存しました"]);
+  });
+
+  it("calls the bot 「bot」 in the notice, without its provider and model", async () => {
+    mocks.editMemoFn.mockResolvedValueOnce({
+      result: "conflict",
+      memo: savedView,
+      conflict: {
+        currentBody: "somebody else wrote this",
+        currentVersion: 5,
+        latestRevision: {
+          revisionNumber: 4,
+          actor: {
+            kind: "aiClient",
+            clientName: "fog bot · Anthropic · claude-x",
+          },
+          createdAt: new Date("2026-01-02T03:04:00Z"),
+        },
+      },
+    });
+    await draw({ memo: item });
+    const { form, textarea } = startEditing();
+    fireEvent.change(textarea, { target: { value: "mine" } });
+    fireEvent.submit(form);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "編集中にbotがメモを更新しました（",
+    );
   });
 
   it("keeps the version it started from when the memo is refetched under it", async () => {

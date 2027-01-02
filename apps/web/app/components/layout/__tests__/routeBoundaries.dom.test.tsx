@@ -257,15 +257,17 @@ describe("the production boundaries", () => {
     }
   });
 
-  it("are declared by the root and the two layouts under it only, all in the auth frame", () => {
+  // The conversation's says its own sentence, in the same card and place.
+  it("are declared by the root and the two layouts under it, all in the auth frame, and by the conversation", () => {
     const routes: AnyRoute[] = Object.values(production.routesById);
     const declaring = routes.filter(
       (route) => route.options.errorComponent !== undefined,
     );
     expect(declaring.map((route) => route.id).sort()).toEqual(
-      ["/_app", "/_auth", "__root__"].sort(),
+      ["/_app", "/_app/bot_/$conversationId", "/_auth", "__root__"].sort(),
     );
     for (const route of declaring) {
+      if (route.id === "/_app/bot_/$conversationId") continue;
       expect(route.options.errorComponent, route.id).toBe(AuthFrameRouteError);
     }
   });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   createContext,
@@ -28,6 +28,8 @@ export type MemoComposer = Readonly<{
   draft: string | null;
   /** Opens 「メモを書く」 on the draft or, given a body, on that instead. */
   open: (body?: string) => void;
+  /** The memo posted last, until the timeline that shows it is left. */
+  justPosted: string | null;
 }>;
 
 const Composer = createContext<MemoComposer | null>(null);
@@ -76,6 +78,16 @@ export function MemoComposerProvider({
   const [error, setError] = useState<string | null>(null);
   // A second submit in the same frame arrives before `pending` renders.
   const inFlight = useRef(false);
+  const [justPosted, setJustPosted] = useState<string | null>(null);
+  const onTimeline = useRouterState({
+    select: (state) => state.location.pathname === "/",
+  });
+  const wasOnTimeline = useRef(onTimeline);
+
+  useEffect(() => {
+    if (wasOnTimeline.current && !onTimeline) setJustPosted(null);
+    wasOnTimeline.current = onTimeline;
+  }, [onTimeline]);
 
   useEffect(() => {
     if (draftOwner !== null) setDraft(readMemoDraft(draftOwner));
@@ -118,11 +130,12 @@ export function MemoComposerProvider({
     setPending(true);
     setError(null);
     try {
-      readServerFnResult(
+      const { memo } = readServerFnResult(
         await post({ data: { body } }),
         isPostMemoResult,
         "postMemoFn",
       );
+      setJustPosted(memo.id);
     } catch (failure) {
       setError(
         displayFailure(
@@ -149,7 +162,10 @@ export function MemoComposerProvider({
     void showTimelineHead();
   };
 
-  const value = useMemo(() => ({ draft, open }), [draft, open]);
+  const value = useMemo(
+    () => ({ draft, open, justPosted }),
+    [draft, open, justPosted],
+  );
   return (
     <Composer.Provider value={value}>
       {children}

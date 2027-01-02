@@ -1,10 +1,9 @@
-import { AI_OPERATION_DESCRIPTIONS } from "@repo/core/application/ai/description";
 import { executeAiOperation } from "@repo/core/application/ai/executeAiOperation";
 import {
   AI_OPERATION_INPUT_SCHEMAS,
   type AiOperationInput,
-  aiOperationInputJsonSchema,
 } from "@repo/core/application/ai/inputSchema";
+import { aiToolDefinition } from "@repo/core/application/ai/toolDefinition";
 import type { AiToolContainer } from "@repo/core/application/di/aiToolContainer";
 import type { AiClientActorDto } from "@repo/core/application/identity/actorDto";
 import {
@@ -77,12 +76,7 @@ export function isAiToolName(value: string): value is AiToolName {
 
 /** What `tools/list` and `GET /api/ai` publish of one tool. */
 export function describeTool(name: AiToolName) {
-  return {
-    name,
-    description: AI_OPERATION_DESCRIPTIONS[name],
-    inputSchema: aiOperationInputJsonSchema(name),
-    annotations: ANNOTATIONS[name],
-  };
+  return { ...aiToolDefinition(name), annotations: ANNOTATIONS[name] };
 }
 
 export function parseToolInput(name: AiToolName, raw: unknown) {

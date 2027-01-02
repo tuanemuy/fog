@@ -1,3 +1,4 @@
+import { BotErrorCode } from "@repo/core/domain/bot/errorCode";
 import { IdentityErrorCode } from "@repo/core/domain/identity/errorCode";
 import { KnowledgeErrorCode } from "@repo/core/domain/knowledge/errorCode";
 import { MemoErrorCode } from "@repo/core/domain/memo/errorCode";
@@ -25,7 +26,7 @@ function renderConflictMessage(code: string | null): string {
   }
 }
 
-export type BlankField = "topicName" | "documentTitle";
+export type BlankField = "topicName" | "documentTitle" | "conversationTitle";
 
 /**
  * The wording for a required field left blank. A form shows it before
@@ -39,6 +40,8 @@ export function blankFieldMessage(field: BlankField): string {
       return "名前を入力してください";
     case "documentTitle":
       return "タイトルを入力してください";
+    case "conversationTitle":
+      return "会話の名前を入力してください。";
   }
 }
 
@@ -105,6 +108,38 @@ function renderBusinessMessage(code: string | null): string | null {
       return "パッチの置換元が本文に見つかりません";
     case KnowledgeErrorCode.PatchTargetAmbiguous:
       return "パッチの置換元が本文に複数あります";
+    case BotErrorCode.EmptyConversationTitle:
+      return blankFieldMessage("conversationTitle");
+    case BotErrorCode.ConversationTitleMultiline:
+      return "会話の名前に改行は使えません";
+    case BotErrorCode.ConversationTitleTooLong:
+      return "会話の名前は100文字以内で入力してください";
+    case BotErrorCode.EmptyUserMessage:
+      return "メッセージを入力してください";
+    case BotErrorCode.UserMessageTooLong:
+      return "メッセージは20,000文字以内で入力してください";
+    case BotErrorCode.RejectionReasonTooLong:
+      return "理由は500文字以内で入力してください";
+    case BotErrorCode.EmptySystemPrompt:
+      return "システムプロンプトを入力してください";
+    case BotErrorCode.SystemPromptTooLong:
+      return "システムプロンプトは20,000文字以内で入力してください";
+    case BotErrorCode.AssistantMessageTooLong:
+      return "返事が長すぎて、会話に記録できませんでした。";
+    case BotErrorCode.TooManyToolCalls:
+      return "一度に実行できる操作の数を超えたため、返事を会話に記録できませんでした。";
+    case BotErrorCode.ToolCallInputTooLarge:
+      return "操作の内容が大きすぎて、返事を会話に記録できませんでした。";
+    case BotErrorCode.EmptyDigest:
+    case BotErrorCode.DigestTooLong:
+      return "会話を要約できませんでした。";
+    // The conversation moved on in another tab.
+    case BotErrorCode.UnexpectedUserMessage:
+    case BotErrorCode.UnexpectedAssistantMessage:
+    case BotErrorCode.PendingToolCalls:
+    case BotErrorCode.DigestRangeOutOfBounds:
+    case BotErrorCode.DigestCoversOpenToolCalls:
+      return renderConflictMessage(code);
     default:
       return null;
   }
@@ -183,7 +218,9 @@ export function renderErrorMessage(error: SerializedError): string {
     case "unauthorized":
       return "認証が必要です";
     case "forbidden":
-      return "権限がありません";
+      return error.code === BotErrorCode.BotNotEnabled
+        ? "bot は無効です"
+        : "権限がありません";
     case "validation": {
       if (error.fieldErrors !== undefined) {
         const formatted = formatFieldErrors(error.fieldErrors);

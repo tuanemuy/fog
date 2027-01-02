@@ -57,7 +57,7 @@ export async function SettingsFeed() {
     return <SettingsMenu user={user} aiConnections={aiConnections} />;
   } catch (error) {
     if (isRedirect(error) || isNotFound(error)) throw error;
-    return <SettingsUnavailable />;
+    return <SettingsUnavailable userId={userId} />;
   }
 }
 

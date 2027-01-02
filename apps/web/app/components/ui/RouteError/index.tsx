@@ -16,7 +16,7 @@ import { ResultCard } from "@/components/ui/ResultCard";
  * frame. A screen that is there keeps its place when a reload of it fails, and
  * the frame says so instead (`ReloadNotice`).
  *
- * The sentence is fixed: nothing of the error — a message a layer wrote, a
+ * The sentence is the screen's: nothing of the error — a message a layer wrote, a
  * value that came off the wire — reaches the page. Logging is the router's
  * (`defaultOnCatch`).
  *
@@ -25,7 +25,9 @@ import { ResultCard } from "@/components/ui/ResultCard";
  * load, so a fragment that failed while streaming is rendered afresh from
  * the new promise.
  */
-export function RouteError() {
+export function RouteError({
+  title = "読み込めませんでした",
+}: Readonly<{ title?: string }>) {
   const router = useRouter();
   const owner = usePageHeadingOwner();
   const header = useStandInHeader();
@@ -46,7 +48,7 @@ export function RouteError() {
       {header}
       <div role="alert" data-load-failed="">
         <ResultCard
-          title="読み込めませんでした"
+          title={title}
           description="通信環境を確認してください。"
           asPageHeading={owner === "screen"}
           action={

@@ -96,7 +96,7 @@ export function SettingsMenu({ user, aiConnections }: SettingsMenuProps) {
         />
       </section>
       <div className="mt-auto pt-xs">
-        <LogoutButton />
+        <LogoutButton userId={user.userId} />
       </div>
     </div>
   );

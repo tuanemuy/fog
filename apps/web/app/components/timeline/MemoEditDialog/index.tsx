@@ -13,7 +13,7 @@ import {
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime, formatPostedAt } from "@/presentation/time";
 import { editMemoFn } from "../actions";
-import { actorLabel } from "../actorLabel";
+import { conflictActorLabel } from "../actorLabel";
 import { MemoEditor } from "../MemoEditor";
 import { isEditMemoResult } from "../schema";
 
@@ -117,7 +117,7 @@ export function MemoEditDialog({
             role="alert"
             className="text-control font-medium text-urgent wrap-anywhere"
           >
-            編集中に{actorLabel(latest.actor)}がメモを更新しました（
+            編集中に{conflictActorLabel(latest.actor)}がメモを更新しました（
             {formatDateTime(latest.createdAt, today)}
             ）。上書きすると、あなたの編集内容が保存されます。
           </p>

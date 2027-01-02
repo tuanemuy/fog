@@ -60,6 +60,7 @@ function Openers() {
         例文で試す
       </button>
       <DraftCard />
+      <p data-testid="just-posted">{composer.justPosted}</p>
     </>
   );
 }
@@ -199,6 +200,46 @@ describe("MemoComposerProvider: posting", () => {
   });
 });
 
+describe("MemoComposerProvider: the memo just posted", () => {
+  const justPosted = () => screen.getByTestId("just-posted").textContent;
+  const post = async (id: string) => {
+    mocks.postMemoFn.mockResolvedValueOnce({ memo: { id } });
+    click("書く");
+    write("朝の散歩");
+    fireEvent.click(submit());
+    await waitFor(() => expect(editor()).toBeNull());
+  };
+
+  it("is the last one, until the timeline is left", async () => {
+    const { router } = await draw();
+    await post("m1");
+    expect(justPosted()).toBe("m1");
+    await post("m2");
+    expect(justPosted()).toBe("m2");
+    await act(() => router.navigate({ to: "/topics" }));
+    expect(justPosted()).toBe("");
+    await act(() => router.navigate({ to: "/" }));
+    expect(justPosted()).toBe("");
+  });
+
+  it("waits for the timeline when it was posted from another screen", async () => {
+    const { router } = await draw({ path: "/topics" });
+    await post("m1");
+    await act(() => router.navigate({ to: "/" }));
+    expect(justPosted()).toBe("m1");
+  });
+
+  it("is none after a failed post", async () => {
+    mocks.postMemoFn.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await draw();
+    click("書く");
+    write("朝の散歩");
+    fireEvent.click(submit());
+    await screen.findByRole("alert");
+    expect(justPosted()).toBe("");
+  });
+});
+
 describe("MemoComposerProvider: a failed post", () => {
   it("keeps the body, says why and turns the button into a retry", async () => {
     mocks.postMemoFn
@@ -315,19 +356,24 @@ describe("MemoComposerProvider: the draft", () => {
     },
   );
 
-  it("does not leave a form that is being written behind the editor", async () => {
-    const { router, scrollTo } = await draw({
-      path: "/documents/$documentId/edit",
-    });
-    const before = router.state.location.pathname;
-    click("書く");
-    write("書きかけ");
-    click("キャンセル");
-    click("下書きに保存");
-    await waitFor(() => expect(readMemoDraft(OWNER)).toBe("書きかけ"));
-    expect(router.state.location.pathname).toBe(before);
-    expect(scrollTo).not.toHaveBeenCalled();
-  });
+  it.each([
+    "/documents/$documentId/edit",
+    "/bot/new",
+    "/bot/$conversationId",
+  ] as const)(
+    "does not leave what is being written behind the editor on %s",
+    async (path) => {
+      const { router, scrollTo } = await draw({ path });
+      const before = router.state.location.pathname;
+      click("書く");
+      write("書きかけ");
+      click("キャンセル");
+      click("下書きに保存");
+      await waitFor(() => expect(readMemoDraft(OWNER)).toBe("書きかけ"));
+      expect(router.state.location.pathname).toBe(before);
+      expect(scrollTo).not.toHaveBeenCalled();
+    },
+  );
 
   it("stays where it is when the writing is thrown away", async () => {
     const { router } = await draw({ path: "/topics" });

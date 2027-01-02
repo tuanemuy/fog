@@ -4,6 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode, Ref } from "react";
 import { BrandLockup } from "@/components/layout/BrandLockup";
 import { ReloadNotice } from "@/components/layout/ReloadNotice";
+import { IconButton } from "@/components/ui/IconButton";
 import { IconButtonLink } from "@/components/ui/IconButtonLink";
 import type { FileRouteTypes } from "@/routeTree.gen";
 
@@ -50,6 +51,10 @@ export function HeaderBar({ children }: Readonly<{ children: ReactNode }>) {
 
 export type ScreenHeaderProps = Readonly<{
   title: string;
+  /** The title may run on for sentences: two lines of it are shown. */
+  clamped?: boolean | undefined;
+  /** The title from `lg` up, where the navigation calls the screen that. */
+  wideTitle?: string | undefined;
   /** Where the way back leads, on a page under a destination. */
   back?: FileRouteTypes["to"] | undefined;
   /** The controls at the right end. */
@@ -65,11 +70,47 @@ const DETAIL_TITLE_CLASS =
 
 const TITLE_ROW_CLASS = "flex min-w-[0] items-center gap-back";
 
+type HeaderTitleProps = Pick<
+  ScreenHeaderProps,
+  "title" | "clamped" | "wideTitle" | "back"
+> &
+  Readonly<{ lockup?: boolean }>;
+
+/** The words of the title, or what stands for them on a narrow screen. */
+function TitleText({
+  title,
+  wideTitle,
+  lockup,
+}: Pick<HeaderTitleProps, "title" | "wideTitle" | "lockup">) {
+  if (lockup) {
+    return (
+      <>
+        <span
+          aria-hidden="true"
+          className="-ml-xs flex h-action items-center lg:hidden"
+        >
+          <BrandLockup smallName />
+        </span>
+        <span className="max-lg:sr-only">{title}</span>
+      </>
+    );
+  }
+  if (wideTitle === undefined) return title;
+  return (
+    <>
+      <span className="lg:hidden">{title}</span>
+      <span className="hidden lg:inline">{wideTitle}</span>
+    </>
+  );
+}
+
 function HeaderTitle({
   title,
+  clamped = false,
+  wideTitle,
   back,
   lockup = false,
-}: Pick<ScreenHeaderProps, "title" | "back"> & Readonly<{ lockup?: boolean }>) {
+}: HeaderTitleProps) {
   return (
     <>
       {back === undefined ? null : (
@@ -78,32 +119,31 @@ function HeaderTitle({
         </span>
       )}
       <h1
-        className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${back === undefined ? "" : DETAIL_TITLE_CLASS}`}
+        className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${clamped ? "line-clamp-2" : ""} ${back === undefined ? "" : DETAIL_TITLE_CLASS}`}
       >
-        {lockup ? (
-          <>
-            <span
-              aria-hidden="true"
-              className="-ml-xs flex h-action items-center lg:hidden"
-            >
-              <BrandLockup smallName />
-            </span>
-            <span className="max-lg:sr-only">{title}</span>
-          </>
-        ) : (
-          title
-        )}
+        <TitleText title={title} wideTitle={wideTitle} lockup={lockup} />
       </h1>
     </>
   );
 }
 
 /** The page's `h1` with its way back and its controls. */
-export function ScreenHeader({ title, back, actions }: ScreenHeaderProps) {
+export function ScreenHeader({
+  title,
+  clamped,
+  wideTitle,
+  back,
+  actions,
+}: ScreenHeaderProps) {
   return (
     <HeaderBar>
       <div className={TITLE_ROW_CLASS}>
-        <HeaderTitle title={title} back={back} />
+        <HeaderTitle
+          title={title}
+          clamped={clamped}
+          wideTitle={wideTitle}
+          back={back}
+        />
       </div>
       {actions === undefined ? null : (
         <div
@@ -112,6 +152,37 @@ export function ScreenHeader({ title, back, actions }: ScreenHeaderProps) {
           {actions}
         </div>
       )}
+    </HeaderBar>
+  );
+}
+
+/**
+ * The header of a step a screen takes without a route of its own. The way back
+ * leads to the screen it opened over, so it stands at every width.
+ */
+export function StepHeader({
+  title,
+  onBack,
+  disabled = false,
+}: Readonly<{ title: string; onBack: () => void; disabled?: boolean }>) {
+  return (
+    <HeaderBar>
+      <div className={TITLE_ROW_CLASS}>
+        <span className={`flex ${DETAIL_DISC_CLASS}`}>
+          <IconButton
+            icon="back-detail"
+            label="戻る"
+            placement="round"
+            disabled={disabled}
+            onClick={onBack}
+          />
+        </span>
+        <h1
+          className={`min-w-[0] font-base text-headline font-medium text-ink wrap-anywhere lg:text-display ${DETAIL_TITLE_CLASS}`}
+        >
+          {title}
+        </h1>
+      </div>
     </HeaderBar>
   );
 }

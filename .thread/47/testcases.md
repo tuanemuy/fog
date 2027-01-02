@@ -2,6 +2,108 @@
 
 `spec/testcases/` の bot の各行（と identity の bot 接続の行）を固定している自動テストの対応表で、行の文言は spec のものが正である。
 
+## agentLoop.md
+
+| 行 | テスト | 備考 |
+| --- | --- | --- |
+| 1 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` runs nothing on an unanswered message<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` does not take a second message before the first is answered |  |
+| 2 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` runs nothing on a requested call<br>`apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` runs the rest of the calls before the model when it goes on |  |
+| 3 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` runs nothing on an awaiting call<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` shows the operation, its target and what would change |  |
+| 4 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` runs nothing on settled calls<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` stops at the limit of model calls and goes on when told to |  |
+| 5 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` runs nothing on a finished reply<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` sends a message, draws the reply and never sends the key to fog |  |
+| 6 | `apps/web/app/presentation/bot/__tests__/browserStores.dom.test.ts` takes the last bot message's model, and the last pick without one<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` starts with the model of the last reply, over the one last picked<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` does not count the model it starts with as picked |  |
+| 7 | `apps/web/app/presentation/bot/__tests__/browserStores.dom.test.ts` chooses none without a key of its provider, and does once there is one<br>`apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` starts nothing while no model is chosen<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` does not go on without a model |  |
+| 8 | `apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` what stopped the bot > providerUnavailable<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` lets a bot that was disabled be enabled again, with its key | 開いたときにプロバイダへ問い合わせないことは `initialModelChoice` の入力の型（プロバイダのクライアントを受け取らない）が固定 |
+| 9 | `apps/web/app/presentation/bot/__tests__/browserStores.dom.test.ts` chooses none without a key of its provider, and does once there is one<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` takes a key where there is none, and goes on with the conversation's model<br>`apps/web/app/components/bot/__tests__/newConversation.dom.test.tsx` asks for a model when none was ever picked<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` keeps the model that was picked when a key is registered again |  |
+| 10 | `apps/web/app/presentation/bot/__tests__/browserStores.dom.test.ts` takes the last bot message's model, and the last pick without one |  |
+| 11 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` stops after the 20th message's tools and starts over when told to go on<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` stops at the limit of model calls and goes on when told to |  |
+| 12 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` goes on counting over an approval |  |
+| 13 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` forgets the count when the page is loaded again |  |
+| 14 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` does not count a summary |  |
+| 15 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` leaves the oldest out when the summary was too long to make<br>`apps/web/app/presentation/bot/__tests__/contextWindow.test.ts` leaves out the oldest first, and the digest after the messages<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` says that older messages no longer reach the model |  |
+| 16 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` stops on any other failure of the summary<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` what stopped the bot > rateLimited<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` says that a summary failed, and tries again |  |
+| 17 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` covers the settled bot message before the next round |  |
+| 18 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` keeps the message being answered out of the summary |  |
+| 19 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` summarizes with the chosen model and without tools |  |
+| 20 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` leaves the digest out, but keeps it recorded, when only the last message fits<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` says that older messages no longer reach the model |  |
+| 21 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` treats a summary over the limit like one that was too long to make<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` says that older messages no longer reach the model |  |
+| 22 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` summarizes and tries once more when the model finds it too long |  |
+| 23 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` stops when the second try is too long as well<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` offers a new conversation when a summary cannot make room |  |
+| 24 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` does not try again when there is nothing to leave out<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` offers a new conversation when a summary cannot make room |  |
+| 25 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` tries again without the digest when a new one would reach no further<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` says that older messages no longer reach the model |  |
+| 26 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` does not try the summary again that this model found too long<br>`apps/web/app/presentation/bot/__tests__/contextWindow.test.ts` leaves out the oldest first, and the digest after the messages<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` says that older messages no longer reach the model |  |
+| 27 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` lowers the limit of that model alone |  |
+| 28 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` records nothing and goes no further when it is stopped |  |
+| 29 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` covers up to the message that waits for its answer |  |
+| 30 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` does not try the summary again that this model found too long<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` offers a new conversation when a summary is too long to make, and records none |  |
+| 31 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` leaves a digest that can reach no further alone, near the limit |  |
+| 32 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` cuts the outputs of a last message that is too long by itself<br>`apps/web/app/presentation/bot/__tests__/contextWindow.test.ts` cuts the longest outputs of the last message to one length<br>`apps/web/app/presentation/bot/providers/__tests__/turns.test.ts` answers every call, in order, ahead of the user's next message | 切り詰めたことを添える点は `contextWindow.test.ts` と `turns.test.ts` が固定（`conversationSession.test.ts` の出力は初めから `truncated: true`） |
+| 33 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` is not recorded when it holds more calls than a message can<br>`packages/core/src/domain/bot/__tests__/conversation.test.ts` takes 16 tool calls, numbered 0 to 15, and refuses 17<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` what stopped the bot > invalidResponse |  |
+| 34 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` is recorded as complete when only its text was cut |  |
+| 35 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` is not recorded when it was cut within its calls |  |
+| 36 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` does not name it after a second reply |  |
+| 37 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` names it right after a next message over an open first reply |  |
+| 38 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` waits until an interrupted first reply has ended |  |
+| 39 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` stays unnamed after a failure, until the first reply is made again |  |
+| 40 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` hands the version on from write to write |  |
+| 41 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` leaves the calls after the running one for later |  |
+| 42 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` waits for every call before the model is called<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` passes the reason of a refusal on, or none |  |
+| 43 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` goes on with the calls of an operation that was always allowed<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` asks before it allows an operation for good, and says what follows |  |
+| 44 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` does not approve on its own what was always allowed earlier |  |
+| 45 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` starts nothing while the bot is disabled<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` does not go on by itself or when told to while the bot is disabled |  |
+| 46 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` refuses everything that would start another run | 動いているあいだは、本文の途中ではなく発言の記録中で止めて確かめる |
+| 47 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` refuses while a summary is made, and then sends the summary |  |
+| 48 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` keeps the text so far as a stopped message<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` stops the bot and offers the reply again |  |
+| 49 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` goes back to the first message of the last reply |  |
+| 50 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` goes to the model with its body |  |
+| 51 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` goes to the model as deleted<br>`apps/web/app/presentation/bot/providers/__tests__/turns.test.ts` gives an attached memo's id, date and body, or says it was deleted |  |
+| 52 | `apps/web/app/presentation/bot/__tests__/conversationStart.test.ts` finds what was made though the answer was lost: %s<br>`apps/web/app/components/bot/__tests__/newConversation.dom.test.tsx` opens the one that was made when only the answer was lost, without a reply<br>`apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` runs nothing on an unanswered message |  |
+| 53 | `apps/web/app/presentation/bot/__tests__/conversationStart.test.ts` fails without asking again when nothing was made<br>`apps/web/app/components/bot/__tests__/newConversation.dom.test.tsx` keeps the text when it could not be made |  |
+| 54 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` shows what another screen changed and stops |  |
+| 55 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` tells that the conversation is gone<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` leads to the list when the conversation is gone |  |
+| 56 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` does not run a call twice when its answer was lost |  |
+| 57 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` does not record a reply again after a server failure |  |
+| 58 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` throws the text away when the screen is left<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` records nothing of a reply that was left behind |  |
+| 59 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` tells when the reply wrote something that stays<br>`apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` goes back to the first message of the last reply<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` asks before it makes a reply again that wrote something |  |
+| 60 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` goes back to the first message of the last reply<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` makes a reply again, asking first only when writes stay behind |  |
+| 61 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` settles a lost message by reading again (recorded: true)<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` sends a message, draws the reply and never sends the key to fog |  |
+| 62 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` settles a lost message by reading again (recorded: false)<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` keeps a text that was not saved, and sends it again |  |
+| 63 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` settles a lost edit by reading again |  |
+| 64 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` writes nothing for the name it already has |  |
+| 65 | `apps/web/app/presentation/bot/__tests__/conversationSession.test.ts` fails for the name it had once another screen changed the name, and shows that |  |
+| 66 | `apps/web/app/components/bot/__tests__/botRoutes.dom.test.tsx` to a screen that is shown is not opened over it, and the bot does nothing<br>`apps/web/app/components/bot/__tests__/botRoutes.dom.test.tsx` is opened once they are back, answered before that, and waits for them |  |
+| 67 | `apps/web/app/components/bot/__tests__/botRoutes.dom.test.tsx` waits for them when it is opened later |  |
+
+## apiKey.md
+
+| 行 | テスト | 備考 |
+| --- | --- | --- |
+| 1 | `apps/web/app/presentation/bot/__tests__/keyRegistration.test.ts` stores nothing without consent, and asks the provider nothing<br>`apps/web/app/components/bot/__tests__/conversationList.dom.test.tsx` keeps nothing without consent |  |
+| 2 | `apps/web/app/presentation/bot/__tests__/keyRegistration.test.ts` refuses a blank key: %j<br>`apps/web/app/components/bot/__tests__/conversationList.dom.test.tsx` registers a key, enables the bot and opens a new conversation |  |
+| 3 | `apps/web/app/presentation/bot/__tests__/keyRegistration.test.ts` stores the key with the consent, and does not ask again for the next one |  |
+| 4 | `apps/web/app/presentation/bot/__tests__/keyRegistration.test.ts` stores nothing when the provider answers %j<br>`apps/web/app/components/bot/__tests__/conversationList.dom.test.tsx` does not enable the bot for a key the provider refuses |  |
+| 5 | `apps/web/app/presentation/bot/__tests__/keyRegistration.test.ts` stores nothing when the provider answers %j<br>`apps/web/app/presentation/bot/__tests__/modelFamilies.test.ts` %s %s is not among them<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` says that a key reaches no model a conversation can use |  |
+| 6 | `apps/web/app/presentation/bot/__tests__/keyRegistration.test.ts` offers only the models on the list<br>`apps/web/app/components/bot/__tests__/conversationList.dom.test.tsx` registers a key, enables the bot and opens a new conversation<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` asks for a model when the last one is not offered any more |  |
+| 7 | `apps/web/app/components/bot/__tests__/conversationList.dom.test.tsx` does only what is left when enabling fails: the key is kept |  |
+| 8 | `apps/web/app/components/bot/__tests__/conversationList.dom.test.tsx` does not enable the bot for a key the provider refuses |  |
+| 9 | `apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` keeps the chosen model when its provider does not answer for the key |  |
+| 10 | `apps/web/app/presentation/bot/__tests__/browserStores.dom.test.ts` keeps one key and its consent for a user and a provider |  |
+| 11 | `apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` finds out that the bot was disabled elsewhere when it is refused<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` keeps the key when the session has ended | パスワードのリセットはセッションの失効として画面に届く。キーを消す経路はログアウトだけ（`LogoutButton` が呼ぶ `clearUser`） |
+| 12 | `apps/web/app/presentation/bot/__tests__/browserStores.dom.test.ts` clears every key of one user and of no other<br>`apps/web/app/components/settings/__tests__/logoutButton.dom.test.tsx` takes this user's keys and model away before the server answers, and nobody else's |  |
+| 13 | `apps/web/app/presentation/bot/__tests__/browserStores.dom.test.ts` keeps the last pick by user and forgets it on clearUser<br>`apps/web/app/presentation/bot/__tests__/browserStores.dom.test.ts` forgets the pick and the keys together on logging out<br>`apps/web/app/components/settings/__tests__/logoutButton.dom.test.tsx` takes this user's keys and model away before the server answers, and nobody else's |  |
+| 14 | `apps/web/app/presentation/bot/__tests__/browserStores.dom.test.ts` does not answer with another user's key |  |
+| 15 | `apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` sends a message, draws the reply and never sends the key to fog<br>`apps/web/app/components/bot/__tests__/conversationList.dom.test.tsx` registers a key, enables the bot and opens a new conversation |  |
+| 16 | `apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` asks the model list why, when the browser may not read a failure<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` what stopped the bot > invalidKey |  |
+| 17 | `apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` calls an unreadable failure the network's when the model list answers<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` what stopped the bot > network |  |
+| 18 | `apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` anthropic > reads as invalidKey a refusal with status 403<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` what stopped the bot > invalidKey |  |
+| 19 | `apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` anthropic > reads as providerUnavailable a refusal with status 404<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` what stopped the bot > providerUnavailable |  |
+| 20 | `apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` fails a turn that ends in a refusal<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` what stopped the bot > invalidResponse<br>`apps/web/app/components/bot/__tests__/conversation.dom.test.tsx` records nothing of a reply that failed midway |  |
+| 21 | `apps/web/app/presentation/bot/providers/__tests__/turns.test.ts` opens with the digest and then the mark of what was left out |  |
+| 22 | `apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` sends neither tools nor calls when it is offered none<br>`apps/web/app/presentation/bot/providers/__tests__/turns.test.ts` sends calls and results as text when no tool is offered |  |
+| 23 | `apps/web/app/presentation/bot/providers/__tests__/turns.test.ts` answers every call, in order, ahead of the user's next message<br>`apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` anthropic requests > carries the conversation, its results and the tools |  |
+| 24 | `apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` asks for direct browser access on every request |  |
+| 25 | `apps/web/app/presentation/__tests__/connectPolicy.test.ts` lets a page connect to fog and every registered provider, and nowhere else<br>`apps/web/app/__tests__/server.cloudflare.test.ts` holds the page at %s to the connect policy<br>`apps/web/app/presentation/bot/providers/__tests__/providerClients.test.ts` sends the key in a header alone, to the origin the CSP allows | ほかのオリジンへの fetch をブラウザが拒否することは未固定 |
+
 ## appendAssistantMessage.md
 
 | 行 | テスト | 備考 |
@@ -40,7 +142,7 @@
 | --- | --- | --- |
 | 1 | `packages/core/src/application/bot/__tests__/conversations.integration.test.ts` applyGeneratedTitle > names a conversation that has no title |  |
 | 2 | `packages/core/src/application/bot/__tests__/conversations.integration.test.ts` applyGeneratedTitle > leaves the title the user gave |  |
-| 3 | `packages/core/src/application/bot/__tests__/conversations.integration.test.ts` applyGeneratedTitle > refuses a title of several lines<br>`packages/core/src/application/bot/__tests__/conversations.integration.test.ts` listConversations > shows the head of the first and of the latest message |  |
+| 3 | `packages/core/src/application/bot/__tests__/conversations.integration.test.ts` applyGeneratedTitle > refuses a title of several lines<br>`packages/core/src/application/bot/__tests__/conversations.integration.test.ts` listConversations > shows the head of the first and of the latest message<br>`apps/web/app/components/bot/__tests__/conversationList.dom.test.tsx` are listed by day, with their names and last words |  |
 | 4 | `packages/core/src/application/bot/__tests__/conversations.integration.test.ts` applyGeneratedTitle > answers a stale screen with the conflict |  |
 | 5 | `packages/core/src/application/bot/__tests__/conversations.integration.test.ts` applyGeneratedTitle > needs the bot connection |  |
 
