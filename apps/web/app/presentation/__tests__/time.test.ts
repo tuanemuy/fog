@@ -94,19 +94,20 @@ describe("formatDateTime and formatPostedAt", () => {
 
 describe("formatDayHeading", () => {
   it.each([
-    ["2026-06-18", "今日　6月18日（木）"],
-    ["2026-06-17", "昨日　6月17日（水）"],
-    ["2026-06-16", "6月16日（火）"],
-    ["2026-06-19", "6月19日（金）"],
-    ["2025-06-18", "2025年6月18日（水）"],
-  ])("heads %s as %s", (day, heading) => {
-    expect(formatDayHeading(day, TODAY)).toBe(heading);
+    ["2026-06-18", "今日", "6月18日（木）"],
+    ["2026-06-17", "昨日", "6月17日（水）"],
+    ["2026-06-16", null, "6月16日（火）"],
+    ["2026-06-19", null, "6月19日（金）"],
+    ["2025-06-18", null, "2025年6月18日（水）"],
+  ])("heads %s as %s and %s", (day, near, label) => {
+    expect(formatDayHeading(day, TODAY)).toEqual({ near, label });
   });
 
   it("knows yesterday over the turn of the year", () => {
-    expect(formatDayHeading("2025-12-31", "2026-01-01")).toBe(
-      "昨日　2025年12月31日（水）",
-    );
+    expect(formatDayHeading("2025-12-31", "2026-01-01")).toEqual({
+      near: "昨日",
+      label: "2025年12月31日（水）",
+    });
   });
 });
 

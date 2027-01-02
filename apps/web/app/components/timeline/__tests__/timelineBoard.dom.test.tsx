@@ -145,8 +145,8 @@ function deferred<T>() {
 
 /** The day the board is drawn on: `JAN_2_EARLY`'s, in Tokyo. */
 const TODAY = "2026-01-02";
-const JAN_1_HEADING = "昨日　1月1日（木）";
-const JAN_2_HEADING = "今日　1月2日（金）";
+const JAN_1_HEADING = "昨日1月1日（木）";
+const JAN_2_HEADING = "今日1月2日（金）";
 
 /** The board as production draws it: inside the shell that hosts its parts. */
 function renderBoard(

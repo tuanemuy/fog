@@ -25,7 +25,7 @@ const headerOf = (
 
 /** `spec/pages/index.md`: every signed-in screen, by its path. */
 const HEADERS: Readonly<Record<string, PageHeaderDeclaration>> = {
-  "/": { kind: "top", title: "タイムライン" },
+  "/": { kind: "top", title: "タイムライン", lockup: true },
   "/topics": { kind: "top", title: "トピック" },
   "/search": { kind: "top", title: "検索" },
   "/settings": { kind: "top", title: "設定" },
