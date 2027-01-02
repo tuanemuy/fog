@@ -41,6 +41,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource-variable/google-sans':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@fontsource-variable/manrope':
         specifier: ^6.0.0
         version: 6.0.0
@@ -765,6 +768,9 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource-variable/google-sans@6.0.2':
+    resolution: {integrity: sha512-w4JIRX31Tn+q9fAtY0/9mU1WrwLwCQONBPXKiYGu/I/wlE+UMbMuGPpJEAxgFd33nsyzuXt+vBAfrkCLwmET9w==}
 
   '@fontsource-variable/manrope@6.0.0':
     resolution: {integrity: sha512-O4giCPekPifcPoOHtKctNVySRelMBhV90JWQr5hWvU/nwRndJ2vl18owMAxeGh4mn2FY2L4+nEyBKLt2wxm9nQ==}
@@ -3879,6 +3885,8 @@ snapshots:
     optional: true
 
   '@exodus/bytes@1.15.1': {}
+
+  '@fontsource-variable/google-sans@6.0.2': {}
 
   '@fontsource-variable/manrope@6.0.0': {}
 

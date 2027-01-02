@@ -19,6 +19,7 @@ import "@/components/settings/actions";
 import "@/components/timeline/actions";
 import "@/components/topics/actions";
 import "@/components/trash/actions";
+import googleSansCss from "@fontsource-variable/google-sans/index.css?url";
 import manropeCss from "@fontsource-variable/manrope/index.css?url";
 import notoSansJpCss from "@fontsource-variable/noto-sans-jp/index.css?url";
 import { type ReactNode, useEffect } from "react";
@@ -28,10 +29,9 @@ import { errorResponseMiddleware } from "@/presentation/errorResponseMiddleware"
 import { buildHead } from "@/presentation/head";
 import appCss from "../styles/index.css?url";
 
-const STYLESHEETS = [manropeCss, notoSansJpCss, appCss].map((href) => ({
-  rel: "stylesheet",
-  href,
-}));
+const STYLESHEETS = [manropeCss, notoSansJpCss, googleSansCss, appCss].map(
+  (href) => ({ rel: "stylesheet", href }),
+);
 
 export const loadAppContext = createServerFn({ method: "GET" })
   .middleware([errorResponseMiddleware])

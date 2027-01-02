@@ -207,6 +207,24 @@ describe("AuthForm — SSO and the entries around the form", () => {
     expectInternalHrefsToResolve();
   });
 
+  // The logo is beside the words that name the button, so it has none itself.
+  it.each([
+    ["login", drawLogin, "Google で続行", "Apple で続行"],
+    ["signup", drawSignup, "Google で登録", "Apple で登録"],
+  ] as const)(
+    "draws Google's logo before its words on %s, and none on another provider",
+    async (_, drawForm, google, apple) => {
+      await drawForm();
+      const link = screen.getByRole("link", { name: google });
+      const logo = link.querySelector("img");
+      expect(link.firstChild).toBe(logo);
+      expect(logo?.getAttribute("alt")).toBe("");
+      expect(
+        screen.getByRole("link", { name: apple }).querySelector("img, svg"),
+      ).toBeNull();
+    },
+  );
+
   // P-01: the form's own button first, the providers under it.
   it("puts the providers after the form's button", async () => {
     await drawLogin();

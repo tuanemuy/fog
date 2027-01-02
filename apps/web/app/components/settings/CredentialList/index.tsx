@@ -11,14 +11,13 @@ import {
   useTransition,
 } from "react";
 import { type FormFailure, formFailure } from "@/components/auth/failure";
+import { ProviderButton } from "@/components/auth/ProviderButton";
 import { providerName } from "@/components/auth/SsoButtons";
 import { useLeaving } from "@/components/auth/useLeaving";
 import { Button } from "@/components/ui/Button";
-import { ButtonAnchor } from "@/components/ui/ButtonAnchor";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Icon } from "@/components/ui/Icon";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
 import { useFocusKept } from "@/components/ui/useFocusKept";
@@ -35,7 +34,7 @@ export const LINK_INTENT = "link";
 /**
  * `/auth/sso/:provider/start` with `intent=link` — the only entry that
  * creates something P-03 can unlink. A bare handler of the request Worker,
- * not a route, so the row links to it with `ButtonAnchor`.
+ * not a route, so the row links to it with `ProviderButton`.
  */
 export function linkStartHref(provider: string): string {
   return `/auth/sso/${provider}/start?intent=${LINK_INTENT}`;
@@ -229,9 +228,11 @@ export function CredentialList({
           {addable.map((provider) => {
             const linking = leaving && linkingTo === provider;
             return (
-              <ButtonAnchor
+              <ProviderButton
                 key={provider}
+                provider={provider}
                 variant="primary"
+                busy={linking}
                 href={linkStartHref(provider)}
                 aria-disabled={leaving ? true : undefined}
                 onClick={(event) => {
@@ -240,9 +241,8 @@ export function CredentialList({
                   link(provider);
                 }}
               >
-                {linking ? <Icon name="spinner" size="sm" /> : null}
                 {linking ? "連携中…" : `${providerName(provider)} と連携`}
-              </ButtonAnchor>
+              </ProviderButton>
             );
           })}
         </div>
