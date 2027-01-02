@@ -41,7 +41,8 @@
     "deploy:production:state": "pnpm --filter @repo/web deploy:production:state",
     "deploy:production:state:dry": "pnpm --filter @repo/web deploy:production:state:dry",
     "secrets:check": "pnpm --filter @repo/web secrets:check",
-    "secrets:push": "pnpm --filter @repo/web secrets:push"
+    "secrets:push": "pnpm --filter @repo/web secrets:push",
+    "release:verify": "pnpm --filter @repo/web release:verify"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.5",

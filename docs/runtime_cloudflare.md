@@ -296,7 +296,7 @@ Getting one wrong **works locally and breaks first in staging** — see below.
 
 ## 4. Deploying
 
-**A stage deploys from GitHub Actions** — staging on every push to `main`, production on every version tag — through the steps of 4.1 and 4.2 in one run (4.6). Running those steps by hand is for the first bootstrap of a stage (4.7) and for when the workflow cannot run.
+**A stage deploys from GitHub Actions** — staging on every push to `main`, production when the release pull request is merged — through the steps of 4.1 and 4.2 in one run (4.6). Running those steps by hand is for the first bootstrap of a stage (4.7) and for when the workflow cannot run.
 
 ### 4.1 Steps you can run today (before the deploy)
 
@@ -403,11 +403,19 @@ Section 8.6 refers back to this paragraph rather than restating it.
 | Workflow | Runs on | GitHub environment |
 | -------- | ------- | ------------------ |
 | `.github/workflows/deploy-staging.yml` | every push to `main`; `workflow_dispatch` | `staging` |
-| `.github/workflows/deploy-production.yml` | every tag `v*.*.*`; `workflow_dispatch` | `production` — its required reviewers hold the run until one approves |
+| `.github/workflows/deploy-production.yml` | a version tag handed over by `.github/workflows/release.yml`, or named by hand in `workflow_dispatch` | `production` |
 
-Both call `.github/workflows/deploy.yml` with their stage name, which is the only thing the two differ in besides the trigger. Each runs in `concurrency` group `deploy-<stage>` with `cancel-in-progress: false`: a run never cancels the one in progress, since a deploy stopped between the two Workers is the skew of 4.4. GitHub keeps one pending run per group, so a newer push or tag replaces a run still waiting there — the deploy that follows carries the newer commit. A staging deploy does not wait for CI: it runs beside the CI run of the same commit.
+Both call `.github/workflows/deploy.yml` with their stage name and the commit to deploy. Each runs in `concurrency` group `deploy-<stage>` with `cancel-in-progress: false`: a run never cancels the one in progress, since a deploy stopped between the two Workers is the skew of 4.4. GitHub keeps one pending run per group, so a newer push or tag replaces a run still waiting there — the deploy that follows carries the newer commit. A staging deploy does not wait for CI: it runs beside the CI run of the same commit.
 
-One job, in this order:
+**Production is released by merging one pull request.** On every push to `main`, `release.yml` runs [tagpr](https://github.com/Songmu/tagpr), which keeps a pull request open from a `tagpr-from-*` branch, listing the pull requests merged since the last version. Merging it makes that merge commit `vX.Y.Z`, with a GitHub Release, and hands the tag to `deploy-production.yml`. The version goes up by a patch unless the release pull request carries the label `tagpr:minor` or `tagpr:major` when it is merged; `.tagpr` holds the settings and `.github/tagpr.tmpl` the pull request's text. Nothing else starts a production deploy: a tag pushed by hand does not.
+
+**A tag reaches production only after CI and the staging deploy of its commit have succeeded.** `pnpm release:verify <tag>` waits for both and then hands the deploy the commit it checked. It refuses when either ended otherwise, including when a newer push replaced its pending run: re-run that run, then the failed job of the release. It trusts the two workflows' results and looks at nothing in staging itself.
+
+- **Deploying a tag again, or going back to one**: run `Deploy production` by hand from `main` with the tag. The checks are the same, and so are the limits of going back (4.3).
+- **`release.yml` has no concurrency group**, because tagpr tags a merged release only in the run of its own merge commit, and a group would let a newer push drop that run.
+- **CI on the release pull request waits for an approval**, since `GITHUB_TOKEN` opened it. Merging does not need it: the same checks run on the merge commit before production.
+
+The deploy itself is one job, in this order:
 
 1. `pnpm secrets:check <stage>` — **before anything reaches Cloudflare or Pulumi**, so a bad secret file fails the run with both Workers and both stacks untouched
 2. `pulumi up` of the `resources` stack
@@ -419,7 +427,7 @@ One job, in this order:
 
 These are the steps of 4.1 and 4.2, numbered the same. A step that fails stops the run there: a push that finds a stale secret (chapter 3) leaves step 7 for the run after it is dealt with.
 
-Every step is safe to repeat, so a run that failed partway is re-run from the start. `deployWorkflow.test.ts` pins the triggers, the concurrency, the environment, this order, that each Pulumi and wrangler step names the run's own stage, that no step may fail without failing the run, that neither the job itself nor any step before the check refers to a secret, that Worker code goes up only through `deploy:<stage>:all`, that the age key reaches the two secret steps alone (a reference is any `secrets` inside a `${{ … }}` expression, by name or as the whole context), that the job's tools come only from `.github/actions/setup`, whose mise runs locked so Node, `sops` and the Pulumi CLI arrive at `mise.toml`'s versions and `mise.lock`'s checksums, and that both Pulumi steps name `mise.toml`'s Pulumi version, which lets `pulumi/actions` use that CLI rather than download its own; `wranglerConfig.test.ts` pins the retention seconds against `dlqRetentionMs`. `wrangler` is the one the lockfile pins, run through the same scripts as by hand. A job that hits `timeout-minutes` stops wherever it is, including between the two Worker uploads; re-running the workflow closes that skew (4.4).
+Every step is safe to repeat, so a run that failed partway is re-run from the start. `deployWorkflow.test.ts` pins the triggers, the concurrency, the environment, that production takes only the commit `release:verify` passed, this order, that each Pulumi and wrangler step names the run's own stage, that no step may fail without failing the run, that neither the job itself nor any step before the check refers to a secret, that Worker code goes up only through `deploy:<stage>:all`, that the age key reaches the two secret steps alone (a reference is any `secrets` inside a `${{ … }}` expression, by name or as the whole context), that the job's tools come only from `.github/actions/setup`, whose mise runs locked so Node, `sops` and the Pulumi CLI arrive at `mise.toml`'s versions and `mise.lock`'s checksums, and that both Pulumi steps name `mise.toml`'s Pulumi version, which lets `pulumi/actions` use that CLI rather than download its own; `wranglerConfig.test.ts` pins the retention seconds against `dlqRetentionMs`. `wrangler` is the one the lockfile pins, run through the same scripts as by hand. A job that hits `timeout-minutes` stops wherever it is, including between the two Worker uploads; re-running the workflow closes that skew (4.4).
 
 ### 4.7 Bootstrapping a stage
 
@@ -466,8 +474,10 @@ Every step is safe to repeat, so a run that failed partway is re-run from the st
    | `PULUMI_CONFIG_PASSPHRASE` | the Pulumi CLI, when the stacks use the passphrase secrets provider |
    | `SOPS_AGE_KEY` | `sops`: the `AGE-SECRET-KEY-…` line of the stage's key file |
 
-   and the **variable** `MAIL_FROM_ADDRESS`. On `production`, add required reviewers — they are what holds a production run for approval — and restrict its deployment branches and tags to `v*.*.*`, after which a `workflow_dispatch` of production has to name a tag.
+   and the **variable** `MAIL_FROM_ADDRESS`. On `production`, restrict the deployment branches to `main`, which every production run starts from, and add no required reviewers: merging the release pull request is the approval.
 5. **The first run**: `workflow_dispatch` on the stage's workflow, or the trigger itself.
+
+Once for the repository, under Settings → Actions → General → Workflow permissions: **Allow GitHub Actions to create and approve pull requests**, without which tagpr cannot open the release pull request.
 
 ## 5. Out-of-band settings nothing here can observe
 

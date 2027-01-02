@@ -36,6 +36,10 @@ Run from the repo root — root scripts delegate to `@repo/web` where relevant:
 
 After changes: `pnpm typecheck && pnpm lint:fix && pnpm format`.
 
+## Releases
+
+Merging the pull request from a `tagpr-from-*` branch deploys production (`docs/runtime_cloudflare.md` 4.6). Merge it only when the user asks for a release, never as one more open pull request. Nothing in the repository stops a merge that was not asked for.
+
 ## Architecture
 
 Hexagonal architecture with DDD. Dependencies point inward: presentation → application → domain, with adapters implementing ports defined inward of them.

@@ -1,0 +1,8 @@
+# Read by .github/workflows/release.yml. The version lives in the git tag
+# alone; `tagpr:minor` / `tagpr:major` on the release pull request raise more
+# than the patch number.
+[tagpr]
+	releaseBranch = main
+	versionFile = -
+	vPrefix = true
+	template = .github/tagpr.tmpl

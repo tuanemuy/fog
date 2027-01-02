@@ -1,0 +1,47 @@
+name: Release
+
+# Keeps one release pull request open over what main has gained since the last
+# version. Merging it tags the version and deploys that commit to production.
+on:
+  push:
+    branches: [main]
+
+# No `concurrency`: tagpr recognises a merged release pull request only in the
+# run of its own merge commit, and GitHub drops a pending run of a group when a
+# newer one arrives, which would leave that release untagged.
+
+permissions:
+  contents: read
+
+jobs:
+  release-pr:
+    name: Update the release pull request, or tag the merged one
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+    outputs:
+      tag: ${{ steps.tagpr.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - id: tagpr
+        uses: Songmu/tagpr@73186501bab29a71f1a712b7b2268ee84ba29ed4 # v1.22.1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Called from here because a tag pushed with GITHUB_TOKEN starts no workflow.
+  deploy-production:
+    needs: release-pr
+    if: ${{ needs.release-pr.outputs.tag != '' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/deploy-production.yml
+    with:
+      tag: ${{ needs.release-pr.outputs.tag }}
+    secrets: inherit

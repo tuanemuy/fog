@@ -19,4 +19,5 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       stage: staging
+      ref: ${{ github.sha }}
     secrets: inherit

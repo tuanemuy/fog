@@ -32,7 +32,8 @@
     "deploy:production:state": "wrangler deploy --config wrangler.state.production.toml",
     "deploy:production:state:dry": "wrangler deploy --config wrangler.state.production.toml --dry-run --outdir=dist/state",
     "secrets:check": "tsx scripts/stage-secrets.ts check",
-    "secrets:push": "tsx scripts/stage-secrets.ts push"
+    "secrets:push": "tsx scripts/stage-secrets.ts push",
+    "release:verify": "tsx scripts/verify-release.ts"
   },
   "dependencies": {
     "@fontsource-variable/google-sans": "^6.0.2",
