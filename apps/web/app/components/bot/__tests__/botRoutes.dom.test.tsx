@@ -1548,7 +1548,7 @@ describe("where a conversation is read", () => {
   });
 
   /** The browser's own history, in which a link within the screen is a visit. */
-  async function openInBrowser() {
+  async function openInBrowser(text = "最初の返事") {
     window.history.pushState(null, "", "/bot/c1");
     const history = createBrowserHistory();
     onTestFinished(() => {
@@ -1558,7 +1558,7 @@ describe("where a conversation is read", () => {
     const router = await open("/", (router) =>
       router.update({ ...router.options, history }),
     );
-    await screen.findByText("最初の返事");
+    await screen.findByText(text);
     await browserRead();
     return router;
   }
@@ -1680,11 +1680,82 @@ describe("where a conversation is read", () => {
     await browserRead();
     await go(router, "/bot/c1");
     expect(frame().scrollTop).toBe(HEIGHT + 36);
-    // A name of nothing is no place.
+  });
+
+  it.each([
+    [200, 200],
+    [0, 0],
+    [HEIGHT, HEIGHT + 36],
+  ])(
+    "stays where it is read (%i) when a link names nothing that is there, as a note of a reply does",
+    async (place, then) => {
+      hold(userMessage(1, "質問"), botMessage(2, "根拠[^1]\n\n[^1]: 出典"));
+      const router = await openInBrowser("出典");
+      readAt(place);
+      fireEvent.click(screen.getByText("1", { selector: "a" }));
+      await waitFor(() => expect(router.latestLocation.hash).not.toBe(""));
+      await browserRead();
+      expect(document.getElementById(router.latestLocation.hash)).toBeNull();
+      expect(frame().scrollTop).toBe(place);
+      resize(HEIGHT + 36);
+      expect(frame().scrollTop).toBe(then);
+    },
+  );
+
+  it("is read on while a link that names nothing is followed", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
     readAt(200);
-    await name("nothing");
+    const answer = holdSession();
+    act(
+      () => void router.navigate({ to: "/bot/c1", hash: "nothing" } as never),
+    );
+    await waitFor(() => expect(router.latestLocation.hash).toBe("nothing"));
+    readAt(350);
+    await act(async () => answer());
     await browserRead();
+    expect(frame().scrollTop).toBe(350);
+    act(() => router.history.back());
+    await browserRead();
+    expect(frame().scrollTop).toBe(200);
+  });
+
+  it("is its end when it is opened by an address that names nothing in it", async () => {
+    await open("/bot/c1#nothing");
+    await screen.findByText("最初の返事");
+    await browserRead();
+    expect(frame().scrollTop).toBe(HEIGHT);
+  });
+
+  it.each([200, HEIGHT])(
+    "is not pulled back (to %i) by a reply while 「本文へ移動」 is followed",
+    async (place) => {
+      const router = await openInBrowser();
+      readAt(place);
+      const answer = holdSession();
+      await skipToMain(router);
+      resize(HEIGHT + 36);
+      expect(frame().scrollTop).toBe(0);
+      readAt(400);
+      resize(HEIGHT + 72);
+      expect(frame().scrollTop).toBe(400);
+      await act(async () => answer());
+      await browserRead();
+      expect(frame().scrollTop).toBe(0);
+    },
+  );
+
+  it("follows its end on, while a link that has not moved it is followed", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    const answer = holdSession();
+    act(
+      () => void router.navigate({ to: "/bot/c1", hash: "nothing" } as never),
+    );
+    await waitFor(() => expect(router.latestLocation.hash).toBe("nothing"));
+    resize(HEIGHT + 36);
     expect(frame().scrollTop).toBe(HEIGHT + 36);
+    await act(async () => answer());
   });
 
   it("is its end again after a step, which itself is not scrolled", async () => {

@@ -70,13 +70,15 @@ function createReader(
     }
     seen = frame.scrollTop;
   };
-  const arrive = (frame: HTMLElement, to: ParsedLocation) => {
+  const enter = (to: ParsedLocation) => {
     at = to;
+    place = keptPlace(visitOf(to)) ?? (to.hash === "" ? "end" : place);
+  };
+  const arrive = (frame: HTMLElement, to: ParsedLocation) => {
+    enter(to);
     const named = document.getElementById(to.hash);
-    if (named === null) {
-      place = keptPlace(visitOf(to)) ?? "end";
-      put(frame);
-    } else {
+    if (named === null) put(frame);
+    else {
       named.scrollIntoView();
       read(frame);
     }
@@ -92,10 +94,12 @@ function createReader(
       ? latestLocation
       : null;
   };
+  // The browser shows what a link names before the router has it as a visit: the
+  // one that is left is not read there, and the frame is no longer its own.
+  const ahead = (frame: HTMLElement) =>
+    frame.scrollTop !== seen && next() !== null;
   const scrolled = (frame: HTMLElement) => {
-    // The browser shows what a link names before the router has it as a visit:
-    // the one that is left was not read there.
-    if (frame.scrollTop !== seen && next() === null) read(frame);
+    if (frame.scrollTop !== seen && !ahead(frame)) read(frame);
   };
 
   return {
@@ -110,21 +114,20 @@ function createReader(
       // A link in what was there makes a visit, too, and the conversation has
       // not moved for it.
       const to = next();
-      if (to !== null) {
-        at = to;
-        place = keptPlace(visitOf(to)) ?? (to.hash === "" ? "end" : place);
-      }
+      if (to !== null) enter(to);
       put(frame);
     },
     /** The conversation, or the frame, is not as high as it was. */
     resized(frame: HTMLElement) {
+      if (ahead(frame)) return;
       scrolled(frame);
       put(frame);
     },
     /**
-     * The router has moved the frame to where it would have a visit begin. What
-     * the address names, it shows after this, but not when the address was the
-     * same before.
+     * The router has moved the frame to where it would have a visit begin,
+     * unless its address names a place. That place, it shows after this, but not
+     * when the address was the same before, and a name of nothing leaves the
+     * reader where they are.
      */
     visited(frame: HTMLElement, to: ParsedLocation) {
       if (at !== undefined && visitOf(at) === visitOf(to)) {
@@ -132,6 +135,8 @@ function createReader(
         return;
       }
       keep();
+      at = to;
+      scrolled(frame);
       arrive(frame, to);
     },
   };
