@@ -1,6 +1,13 @@
 "use client";
 
-import { type FormEvent, type Ref, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type Ref,
+  useRef,
+  useState,
+} from "react";
+import { writingFailure } from "@/components/auth/failure";
 import { useRequiredText } from "@/components/knowledge/useRequiredText";
 import { Button } from "@/components/ui/Button";
 import { FormGroup } from "@/components/ui/FormGroup";
@@ -11,7 +18,6 @@ import {
   TEXT_INPUT_CLASS,
 } from "@/components/ui/TextField/styles";
 import { useFocusKept } from "@/components/ui/useFocusKept";
-import { displayFailure } from "@/presentation/errorDisplay";
 
 export type TopicDraft = Readonly<{
   name: string;
@@ -51,7 +57,7 @@ export function TopicForm({
 }: TopicFormProps) {
   const name = useRequiredText(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
 
@@ -69,7 +75,7 @@ export function TopicForm({
         description: note === "" ? null : note,
       });
     } catch (failure) {
-      setError(displayFailure(failure, whatFailed));
+      setError(writingFailure(failure, whatFailed));
     } finally {
       inFlight.current = false;
       setPending(false);

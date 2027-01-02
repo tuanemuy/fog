@@ -26,6 +26,7 @@ import { useFocusKept } from "@/components/ui/useFocusKept";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import { trashTopicFn, updateTopicFn } from "../actions";
 import { RelatedMemos } from "../RelatedMemos";
 import { isTopicResult, isTrashTopicResult } from "../schema";
@@ -82,7 +83,9 @@ export function TopicDetail({ detail }: Readonly<{ detail: TopicDetailView }>) {
   const save = async (draft: TopicDraft) => {
     setSaved(
       readServerFnResult(
-        await update({ data: { topicId: topic.id, ...draft } }),
+        await stayingHere(
+          updateTopicFn({ data: { topicId: topic.id, ...draft } }),
+        ),
         isTopicResult,
         "updateTopicFn",
       ),

@@ -5,11 +5,13 @@ import { TOPIC_NAME_MAX_CODE_POINTS } from "@repo/core/domain/knowledge/valueObj
 import { useServerFn } from "@tanstack/react-start";
 import {
   type FormEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
+import { writingFailure } from "@/components/auth/failure";
 import { topicLabel } from "@/components/search/TopicFilterSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -39,7 +41,7 @@ export type RestoreDestinationSheetProps = Readonly<{
 }>;
 
 /** Why the document stayed in the trash; asking again helps unless the choice was at fault. */
-type Refusal = Readonly<{ message: string; retryable: boolean }>;
+type Refusal = Readonly<{ message: ReactNode; retryable: boolean }>;
 
 /** The value of 「トピックを作成」; every other one is a topic id. */
 const NEW_TOPIC = "";
@@ -131,7 +133,7 @@ export function RestoreDestinationSheet({
         setNameError(displayFailure(failure, WHAT_FAILED));
       } else {
         setError({
-          message: displayFailure(failure, WHAT_FAILED),
+          message: writingFailure(failure, WHAT_FAILED),
           retryable: true,
         });
       }

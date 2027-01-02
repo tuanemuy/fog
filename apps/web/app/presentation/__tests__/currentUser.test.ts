@@ -19,8 +19,9 @@ import { createIdentityTuning } from "@repo/core/application/identity/tuning";
 import { UuidV7Generator } from "@repo/core/application/ports/idGenerator";
 import { ConsoleLogger } from "@repo/core/application/ports/logger";
 import { content } from "@repo/core/config";
+import { isRedirect } from "@tanstack/react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getCurrentUserId } from "../currentUser";
+import { getCurrentUserId, requireUserId } from "../currentUser";
 
 const mocks = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
@@ -28,7 +29,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-start/server", () => ({
   getCookie: () => mocks.cookie,
-  getRequestUrl: () => new URL("https://app.example/"),
+  getRequestUrl: () => new URL("https://app.example/topics?view=all"),
   setResponseHeader: () => undefined,
 }));
 
@@ -112,6 +113,15 @@ describe("getCurrentUserId", () => {
     expect(await getCurrentUserId()).toBeNull();
   });
 
+  // An expired token and a forged one are the codec's `null` alike.
+  it("is nobody with a token the codec refuses, without reading the account", async () => {
+    mocks.cookie = "expired.session.token";
+    installContainer(async () => {
+      throw new Error("must not read the account of a refused token");
+    });
+    expect(await getCurrentUserId()).toBeNull();
+  });
+
   it("is nobody when the account has moved past the token's generation", async () => {
     installContainer(async () => ({
       status: "active",
@@ -152,4 +162,29 @@ describe("getCurrentUserId", () => {
         isSystemError(error) && error.code === SystemErrorCode.DatabaseError,
     );
   });
+});
+
+describe("requireUserId", () => {
+  it.each([
+    ["there is no cookie", undefined, SESSION_EPOCH],
+    ["the token has expired", "expired.session.token", SESSION_EPOCH],
+    ["another device ended the session", TOKEN, SESSION_EPOCH + 1],
+  ])(
+    "goes to the login, and back from it, when %s",
+    async (_, cookie, epoch) => {
+      mocks.cookie = cookie;
+      installContainer(async () => ({
+        status: "active",
+        sessionEpoch: epoch,
+        resetVersion: 0,
+      }));
+      await expect(requireUserId()).rejects.toSatisfy(
+        (reason) =>
+          isRedirect(reason) &&
+          reason.options.to === "/login" &&
+          (reason.options.search as { redirect?: string }).redirect ===
+            "/topics?view=all",
+      );
+    },
+  );
 });

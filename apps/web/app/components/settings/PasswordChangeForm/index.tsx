@@ -1,6 +1,5 @@
 "use client";
 
-import { useServerFn } from "@tanstack/react-start";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { type FormFailure, formFailure } from "@/components/auth/failure";
 import {
@@ -13,13 +12,16 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import { PasswordField } from "@/components/ui/PasswordField";
 import { useToast } from "@/components/ui/Toast";
 import { useFocusKept } from "@/components/ui/useFocusKept";
-import { toDisplayError } from "@/presentation/errorDisplay";
+import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import { changePasswordFn } from "../actions";
 import { isPasswordChangedResult } from "../schema";
 
 export const PASSWORD_CHANGED_MESSAGE = "パスワードを変更しました";
 export const CURRENT_REQUIRED_MESSAGE = "現在のパスワードを入力してください";
+
+const WHAT_FAILED = "保存できませんでした。";
 
 /** The first step of the attempt limit; asking sooner is refused again. */
 export const LIMIT_WAIT_MS = 30_000;
@@ -57,10 +59,13 @@ export function classifyPasswordChangeError(
   ) {
     return { newError: PASSWORD_TOO_SHORT_MESSAGE, holds: "values" };
   }
-  const form = formFailure(serialized, "保存できませんでした。");
+  const form = formFailure(serialized, WHAT_FAILED);
   if (serialized.kind === "validation") {
     if (serialized.code === "CURRENT_PASSWORD_MISMATCH") {
-      return { currentError: form.message, holds: null };
+      return {
+        currentError: displayFailure(serialized, WHAT_FAILED),
+        holds: null,
+      };
     }
     if (serialized.code === "TOO_MANY_ATTEMPTS")
       return { form, holds: "limit" };
@@ -78,7 +83,6 @@ export function classifyPasswordChangeError(
  * the server function, so the user continues without logging in again.
  */
 export function PasswordChangeForm() {
-  const change = useServerFn(changePasswordFn);
   const toast = useToast();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -94,7 +98,9 @@ export function PasswordChangeForm() {
     }
     try {
       readServerFnResult(
-        await change({ data: { currentPassword, newPassword } }),
+        await stayingHere(
+          changePasswordFn({ data: { currentPassword, newPassword } }),
+        ),
         isPasswordChangedResult,
         "changePasswordFn",
       );

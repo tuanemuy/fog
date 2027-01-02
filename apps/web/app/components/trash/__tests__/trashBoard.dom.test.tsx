@@ -12,6 +12,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastRegion } from "@/components/__tests__/toastFrame";
 import { TrashBoard } from "@/components/trash/TrashBoard";
@@ -592,6 +596,16 @@ describe("choosing where a document without its topic goes", () => {
         name: "ここに復元",
       }).disabled,
     ).toBe(false);
+  });
+
+  it("keeps the new topic's name when the session has ended", async () => {
+    const { sheet } = await open();
+    await choose(sheet, /トピックを作成/);
+    fireEvent.change(nameField(sheet), { target: { value: "活版印刷" } });
+    mocks.restoreDocumentFn.mockRejectedValueOnce(sessionEnded());
+    confirm(sheet, "作成して復元");
+    expectSessionEnded(await within(sheet).findByRole("alert"));
+    expect(nameField(sheet).value).toBe("活版印刷");
   });
 
   it("restores into the same new topic on 再試行", async () => {

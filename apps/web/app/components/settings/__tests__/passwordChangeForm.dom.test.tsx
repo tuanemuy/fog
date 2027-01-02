@@ -7,6 +7,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import {
   LIMIT_WAIT_MS,
@@ -206,6 +210,23 @@ describe("PasswordChangeForm", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps what was typed when the session has ended, and saves it after a login in another tab", async () => {
+    mocks.changePasswordFn
+      .mockRejectedValueOnce(sessionEnded())
+      .mockResolvedValueOnce({ ok: true });
+    await drawForm();
+    fill("old-pass-1", "new-pass-12");
+    expectSessionEnded(await screen.findByRole("alert"));
+    expect(input(CURRENT).value).toBe("old-pass-1");
+    expect(input(NEXT).value).toBe("new-pass-12");
+    expect(save().disabled).toBe(false);
+    fireEvent.submit(form());
+    await waitFor(() =>
+      expect(toastsShown()).toEqual([PASSWORD_CHANGED_MESSAGE]),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("keeps what was typed on a failed save and tries it again from the message", async () => {

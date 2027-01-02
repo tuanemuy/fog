@@ -18,6 +18,7 @@ import { useToast } from "@/components/ui/Toast";
 import { displayFailure, toDisplayError } from "@/presentation/errorDisplay";
 import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import {
   emptyTrashFn,
   hardDeleteTrashItemFn,
@@ -287,8 +288,12 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
       destination?: RestoreDestination;
     }>,
   ): Promise<readonly string[]> => {
+    const input = { data: { documentId: item.id, ...options } };
     const answer = readServerFnResult(
-      await restoreDocument({ data: { documentId: item.id, ...options } }),
+      // A topic may have been named for it in the sheet.
+      await (options.destination === undefined
+        ? restoreDocument(input)
+        : stayingHere(restoreDocumentFn(input))),
       isRestoreDocumentResult,
       "restoreDocumentFn",
     );

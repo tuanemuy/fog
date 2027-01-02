@@ -1,6 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
 import { DocumentEditor } from "@/components/documents/DocumentEditor";
@@ -220,6 +224,25 @@ describe("DocumentEditor", () => {
     fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the draft when the session has ended, and 再試行 saves it after a login in another tab", async () => {
+    mocks.editDocumentFn.mockRejectedValueOnce(sessionEnded());
+    mocks.editDocumentFn.mockResolvedValueOnce(SAVED);
+    const { form, body, reason, navigate } = await draw();
+    fireEvent.change(body, { target: { value: "draft" } });
+    fireEvent.change(reason, { target: { value: "理由" } });
+    fireEvent.submit(form);
+    const alert = await screen.findByRole("alert");
+    expectSessionEnded(alert);
+    expect(body.value).toBe("draft");
+    expect(reason.value).toBe("理由");
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    expect(mocks.editDocumentFn).toHaveBeenLastCalledWith(
+      sent({ body: "draft", changeReason: "理由" }),
+    );
   });
 
   it("brings what the save turned up into view, each time", async () => {

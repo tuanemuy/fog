@@ -21,6 +21,7 @@ import { useToast } from "@/components/ui/Toast";
 import { displayFailure } from "@/presentation/errorDisplay";
 import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import { createTopicFn, trashTopicFn, updateTopicFn } from "../actions";
 import { type TopicChange, withChanges } from "../changes";
 import { isTopicResult, isTrashTopicResult } from "../schema";
@@ -94,8 +95,6 @@ export function useHiddenCreateButton(hidden: boolean): void {
 export function TopicsBoard({ children }: Readonly<{ children: ReactNode }>) {
   const router = useRouter();
   const toast = useToast();
-  const create = useServerFn(createTopicFn);
-  const update = useServerFn(updateTopicFn);
   const trash = useServerFn(trashTopicFn);
   const [openedAt] = useState(() => Date.now());
   const [confirmed, setConfirmed] = useMadeHere(MADE);
@@ -124,7 +123,7 @@ export function TopicsBoard({ children }: Readonly<{ children: ReactNode }>) {
 
   const createTopic = async (draft: TopicDraft) => {
     const topic = readServerFnResult(
-      await create({ data: draft }),
+      await stayingHere(createTopicFn({ data: draft })),
       isTopicResult,
       "createTopicFn",
     );
@@ -142,7 +141,7 @@ export function TopicsBoard({ children }: Readonly<{ children: ReactNode }>) {
     draft: TopicDraft,
   ) => {
     const topic = readServerFnResult(
-      await update({ data: { topicId, ...draft } }),
+      await stayingHere(updateTopicFn({ data: { topicId, ...draft } })),
       isTopicResult,
       "updateTopicFn",
     );

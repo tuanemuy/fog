@@ -86,6 +86,7 @@ apps/web/app/
 │   ├── errorDisplay.ts            displayFailure, reportRouteError (the router's defaultOnCatch)
 │   ├── serverAction.ts            loadServerDeps, serverData — internal-only, intentionally schemaless
 │   ├── serverFnResult.ts          readServerFnResult — the client-side shape check on a server function's answer
+│   ├── stayingHere.ts             stayingHere, isSessionEnded — keeps a form on the screen when the session has ended
 │   ├── validator.ts               validateInput(schema) — transport-boundary shape check
 │   ├── currentUser.ts, session.ts, sessionCookie.ts, requestSession.ts, authState.ts
 │   ├── streamingRoute.ts, head.ts, time.ts, pagination.ts, redirectSearch.ts, diff.ts

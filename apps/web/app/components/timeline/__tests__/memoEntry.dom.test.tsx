@@ -16,12 +16,17 @@ import {
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import { actorLabel } from "@/components/timeline/actorLabel";
 import {
   MemoEntry,
   type MemoEntryProps,
 } from "@/components/timeline/MemoEntry";
+import { MemoOpenerProvider } from "@/components/timeline/MemoOpener";
 import { TodayProvider } from "@/components/ui/Today";
 import { AppServerError } from "@/presentation/errorResponse";
 
@@ -73,12 +78,14 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-/** The entry inside the frame's halves it reads: the toasts and today. */
+/** The entry inside the shell's parts it uses: the toasts, today, the editor. */
 const draw = (props: Partial<MemoEntryProps> & Pick<MemoEntryProps, "memo">) =>
   renderWithRouter(
     withToasts(
       <TodayProvider today="2026-01-03">
-        <MemoEntry onDelete={() => {}} onSaved={() => {}} {...props} />
+        <MemoOpenerProvider>
+          <MemoEntry onDelete={() => {}} onSaved={() => {}} {...props} />
+        </MemoOpenerProvider>
       </TodayProvider>,
     ),
   );
@@ -377,7 +384,13 @@ describe("MemoEntry edit", () => {
         />
       );
     }
-    await renderWithRouter(withToasts(<Refetched />));
+    await renderWithRouter(
+      withToasts(
+        <MemoOpenerProvider>
+          <Refetched />
+        </MemoOpenerProvider>,
+      ),
+    );
     const { form } = startEditing();
     act(() => refetch());
     fireEvent.submit(form);
@@ -412,6 +425,29 @@ describe("MemoEntry edit", () => {
     await waitFor(() => expect(dialog()).toBeNull());
     expect(mocks.editMemoFn).toHaveBeenLastCalledWith({
       data: { memoId: "m1", body: "will fail", expectedVersion: 1 },
+    });
+  });
+
+  it("keeps the editor and the body when the session has ended, and saves after a login in another tab", async () => {
+    mocks.editMemoFn
+      .mockRejectedValueOnce(sessionEnded())
+      .mockResolvedValueOnce({
+        result: "saved",
+        memo: savedView,
+        conflict: null,
+      });
+    const { router } = await draw({ memo: item });
+    const { form, textarea, save } = startEditing();
+    fireEvent.change(textarea, { target: { value: "edited body" } });
+    fireEvent.submit(form);
+    expectSessionEnded(await screen.findByRole("alert"));
+    expect(editor()?.value).toBe("edited body");
+    expect(router.state.location.pathname).toBe("/");
+    await waitFor(() => expect(save().textContent).toBe("再試行"));
+    fireEvent.click(save());
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(mocks.editMemoFn).toHaveBeenLastCalledWith({
+      data: { memoId: "m1", body: "edited body", expectedVersion: 1 },
     });
   });
 

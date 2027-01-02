@@ -12,6 +12,10 @@ import {
   renderWithRouter,
   type StubPath,
 } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import { DraftCard } from "@/components/timeline/DraftCard";
 import {
@@ -221,6 +225,24 @@ describe("MemoComposerProvider: a failed post", () => {
       data: { body: "朝の散歩" },
     });
     expect(toastsShown()).toEqual(["メモを投稿しました"]);
+  });
+
+  it("keeps the body when the session has ended, and posts it after a login in another tab", async () => {
+    mocks.postMemoFn
+      .mockRejectedValueOnce(sessionEnded())
+      .mockResolvedValueOnce({ memo: { id: "m1" } });
+    const { router } = await draw({ path: "/topics" });
+    click("書く");
+    write("朝の散歩");
+    fireEvent.click(submit());
+    expectSessionEnded(await screen.findByRole("alert"));
+    expect(field().value).toBe("朝の散歩");
+    expect(router.state.location.pathname).toBe("/topics");
+    fireEvent.click(submit("再試行"));
+    await waitFor(() => expect(editor()).toBeNull());
+    expect(mocks.postMemoFn).toHaveBeenLastCalledWith({
+      data: { body: "朝の散歩" },
+    });
   });
 
   it("says what the domain refused in its own words", async () => {

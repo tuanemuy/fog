@@ -4,7 +4,7 @@ import type {
   MemoView,
   TimelineItemView,
 } from "@repo/core/application/memo/view";
-import { type MouseEvent, useRef, useState } from "react";
+import { type MouseEvent, useRef } from "react";
 import {
   ActionMenu,
   ActionMenuItem,
@@ -12,27 +12,30 @@ import {
 } from "@/components/ui/ActionMenu";
 import { Markdown } from "@/components/ui/Markdown";
 import { formatTime } from "@/presentation/time";
-import { MemoEditDialog } from "../MemoEditDialog";
-import { OpeningPress } from "../OpeningPress";
+import { useEditMemo } from "../MemoOpener";
 import { SourceDocumentLinks } from "../SourceDocumentLinks";
 
 export type MemoEntryProps = Readonly<{
   memo: TimelineItemView;
   /** Asks the list owner to run the delete; the leaf never runs it itself. */
   onDelete: (memo: TimelineItemView) => void;
-  /** The saved memo, for the owner to re-base its list onto. */
+  /**
+   * The saved memo, for the owner to re-base its list onto. It may come after
+   * the list was left.
+   */
   onSaved: (memo: MemoView) => void;
 }>;
 
 /**
  * One memo on the timeline: its time and its `…` over the body and the
  * documents made from it. A press on the body opens the edit, as 「編集」 does.
- * Editing is an in-item change, so the leaf owns it;
- * deleting changes the list's membership, so it is handed up to the owner
- * (AGENTS.md, Frontend).
+ * The edit runs in the shell, where a save outlasts the timeline
+ * (`MemoOpenerProvider`); deleting changes the list's membership, so it is
+ * handed up to the owner (AGENTS.md, Frontend).
  */
 export function MemoEntry({ memo, onDelete, onSaved }: MemoEntryProps) {
-  const [editing, setEditing] = useState(false);
+  const editMemo = useEditMemo();
+  const edit = () => editMemo(memo, onSaved);
   return (
     <article
       id={`memo-${memo.id}`}
@@ -45,7 +48,7 @@ export function MemoEntry({ memo, onDelete, onSaved }: MemoEntryProps) {
           </time>
         </p>
         <ActionMenu label="メモの操作" placement="bare">
-          <ActionMenuItem icon="edit" onSelect={() => setEditing(true)}>
+          <ActionMenuItem icon="edit" onSelect={edit}>
             編集
           </ActionMenuItem>
           <ActionMenuLink
@@ -64,17 +67,8 @@ export function MemoEntry({ memo, onDelete, onSaved }: MemoEntryProps) {
           </ActionMenuItem>
         </ActionMenu>
       </div>
-      <MemoBody body={memo.body} onEdit={() => setEditing(true)} />
+      <MemoBody body={memo.body} onEdit={edit} />
       <SourceDocumentLinks documents={memo.sourceDocuments} />
-      {editing ? (
-        <OpeningPress>
-          <MemoEditDialog
-            memo={memo}
-            onSaved={onSaved}
-            onClose={() => setEditing(false)}
-          />
-        </OpeningPress>
-      ) : null}
     </article>
   );
 }

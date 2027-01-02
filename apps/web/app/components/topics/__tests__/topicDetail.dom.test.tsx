@@ -6,6 +6,10 @@ import {
   renderWithReloadingRoutes,
   renderWithRouter,
 } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
 import { TopicDetail } from "@/components/topics/TopicDetail";
@@ -279,6 +283,17 @@ describe("TopicDetail: edit", () => {
     await waitFor(() => expect(document.activeElement).toBe(form));
     expect(name.value).toBe("後");
     expect(title()).toBe("読書メモ");
+  });
+
+  it("keeps the form and the draft when the session has ended", async () => {
+    mocks.updateTopicFn.mockRejectedValue(sessionEnded());
+    await draw();
+    fireEvent.click(editButton());
+    const { form, name } = editForm();
+    fireEvent.change(name, { target: { value: "後" } });
+    fireEvent.submit(form);
+    expectSessionEnded(await within(form).findByRole("alert"));
+    expect(name.value).toBe("後");
   });
 
   it("drops the draft on キャンセル", async () => {

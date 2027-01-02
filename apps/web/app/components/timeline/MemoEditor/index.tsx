@@ -12,7 +12,7 @@ export type MemoEditorProps = Readonly<{
   onBodyChange: (body: string) => void;
   pending: boolean;
   /** The last save's failure: shown under the body, and it asks for a retry. */
-  error: string | null;
+  error: ReactNode;
   /** A line above the body (when the memo was posted). */
   meta?: string;
   /** Something to weigh before saving, under the body. */

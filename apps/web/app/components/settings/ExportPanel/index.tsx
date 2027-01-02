@@ -1,6 +1,12 @@
 "use client";
 
-import { type FormEvent, useEffect, useState, useTransition } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useState,
+  useTransition,
+} from "react";
 import { formFailure } from "@/components/auth/failure";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -24,7 +30,7 @@ type Phase =
   | Readonly<{ kind: "done"; url: string; filename: string }>
   | Readonly<{
       kind: "error";
-      message: string;
+      message: ReactNode;
       /** A lost session needs the login, not another run. */
       recovery: "retry" | "login" | "none";
     }>;
