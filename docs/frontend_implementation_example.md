@@ -420,7 +420,7 @@ readServerFnResult(
 
 `requireUserId` answers an ended session with a redirect to the login. Following it is right for a press or a screen that loads, and costs the reader the text when it is the save of something typed. So the save calls the server function through `stayingHere(answer)` (`apps/web/app/presentation/stayingHere.ts`), which turns that redirect into a failure, and the form words it with `writingFailure(error, whatFailed)` or `formFailure` (`apps/web/app/components/auth/failure.tsx`): the session ended, with a link that opens the login in a new tab. The cookie is shared between tabs, so the same form can save after that.
 
-A read made while a form is open over it (`SourceMemoPicker`) goes the same way. An operation with nothing typed (a delete, a topic's 完了, a restore) and a screen's own load keep `useServerFn`. Each form's suite holds its side; where one server function serves both, `topicDetail` and `trashBoard` hold the other. Limit: nothing fails when a new form is written without `stayingHere`.
+A read made while a form is open over it (`SourceMemoPicker`) goes the same way. An operation with nothing typed (a delete, a topic's 完了, a restore) and a screen's own load keep `useServerFn`. Each form's suite holds its side. Where one server function serves both, the other side is held too (`topicDetail`, `trashBoard`, `timelineBoard`). Limit: nothing fails when a new form is written without `stayingHere`, or when another press or load is given it.
 
 ### Form submission uses `useActionState`
 

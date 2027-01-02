@@ -61,7 +61,7 @@ export const loadMemoToEditFn = createServerFn({ method: "GET" })
     );
   });
 
-/** S-TL-04. The leaf owns this call; `expectedVersion` is the OCC token it started from. */
+/** S-TL-04. The editor the shell hosts runs this; `expectedVersion` is the OCC token it started from. */
 export const editMemoFn = createServerFn({ method: "POST" })
   .middleware([errorResponseMiddleware, noStoreMiddleware])
   .inputValidator(validateInput(editMemoSchema))

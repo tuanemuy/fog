@@ -12,7 +12,7 @@
 | AC-4 | `MemoComposer` | 本文が残り、ログイン後に投稿できる | `memoComposer` |
 | AC-5 | `DocumentForm`、`DocumentComposer`、`DocumentEditor`、`SourceMemoPicker`、`TopicForm`、`TopicsBoard`、`TopicDetail`、`TrashBoard`、`RestoreDestinationSheet` | 7 つの操作のそれぞれで入力が残り、ログイン後に保存できる | `documentComposer`、`documentEditor`、`topicList`、`topicDetail`、`trashBoard` |
 | AC-6 | `MemoOpenerProvider`、`OpenedMemo` | 応答まで閉じない。成功はトーストと戻ったあとの本文、失敗と競合は原因と本文。次の移動で閉じる（375px、430px）。「再試行」「上書き保存」で保存できる（390px、1280px）。セッション切れの保存中の移動はログイン画面 | `memoOpener`（タイムラインからの編集と、ほかの画面からの編集の両方） |
-| AC-7 | `useServerFn` のままの呼び出し | 削除、完了の切り替え、既存のトピックへの復元でログイン画面へ移る。画面の読み込みは AC-6 の最後の観測 | `topicDetail`（完了の切り替え）、`trashBoard`（復元、既存のトピックへの復元） |
+| AC-7 | `useServerFn` のままの呼び出し | 削除、完了の切り替え、既存のトピックへの復元でログイン画面へ移る。画面の読み込みは AC-6 の最後の観測 | `topicDetail`（完了の切り替え）、`trashBoard`（復元、既存のトピックへの復元）、`timelineBoard`（削除、続きの読み込み） |
 | AC-8 | `MemoOpenerProvider` | 保存中でない移動で閉じる | `memoEntry`、`memoOpener`、`timelineBoard` |
 | AC-9 | `spec/pages/index.md`、`spec/scenario/timeline.md` | 差分 | なし |
 | AC-10 | `RetentionForm`、`PasswordChangeForm`、`formFailure` | 入力が残り、ログイン後に保存できる | `retentionForm`、`passwordChangeForm` |
@@ -29,7 +29,7 @@
 | `isSessionEnded`: `code` を見ない | `stayingHere` |
 | ログインのリンクを同じタブにする | `retentionForm` |
 | `stayingHere` を外す（10 個のファイルを 1 つずつ。`TopicsBoard` は作成と編集の両方） | それぞれのフォームのテスト |
-| `TopicDetail` の完了と `TrashBoard` の復元を常に `stayingHere` に通す | `topicDetail`、`trashBoard` |
+| `TopicDetail` の完了、`TrashBoard` の復元、`TimelineBoard` の削除と続きの読み込みを `stayingHere` に通す | `topicDetail`、`trashBoard`、`timelineBoard` |
 | `OpenedMemo`: `onSaved` を渡さない、保存中を伝えない、移動後の閉じ方を分けない、移動を無視する | `memoOpener` |
 | `getCurrentUserId`: 検証に落ちたトークンを通す、世代の比較を 1 ずらす | `currentUser` |
 
