@@ -105,20 +105,31 @@ describe("AiConnectionsList", () => {
       "Cursor外部クライアント接続日時2025年12月31日 18:00最終利用日時未使用接続を解除",
     ]);
     expect(screen.queryByText("Old Client")).toBeNull();
-    expect(screen.queryByText("接続中のAIアプリはありません")).toBeNull();
+    expect(screen.queryByText("まだ接続がありません")).toBeNull();
   });
 
-  it("with no active connection, says how to connect one and where", async () => {
+  it("with no active connection, has the URL an AI app takes, to copy", async () => {
+    const writeText = vi
+      .fn<(text: string) => Promise<void>>()
+      .mockResolvedValueOnce()
+      .mockRejectedValueOnce(new Error("denied"));
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
     await drawList(connections.slice(2));
-    expect(screen.getByText("接続中のAIアプリはありません")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "AIアプリに次の接続先を登録し、アクセスを許可すると使えます。",
-      ),
-    ).toBeTruthy();
-    expect(screen.getByText(`接続先: ${MCP_URL}`)).toBeTruthy();
+    expect(screen.getByText("まだ接続がありません")).toBeTruthy();
+    expect(screen.getByText("AIアプリに登録するURL")).toBeTruthy();
+    expect(screen.getByText(MCP_URL)).toBeTruthy();
     expect(screen.queryByRole("list")).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+
+    const copy = screen.getByRole("button", { name: "コピー" });
+    fireEvent.click(copy);
+    expect(await screen.findByText("URLをコピーしました")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(MCP_URL);
+    fireEvent.click(copy);
+    expect(await screen.findByText("コピーできませんでした")).toBeTruthy();
+    Reflect.deleteProperty(navigator, "clipboard");
   });
 
   it("revoke asks first; cancelling keeps the row and calls nothing", async () => {
@@ -177,9 +188,7 @@ describe("AiConnectionsList", () => {
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(row(0).textContent).toContain("Cursor");
     await revoke("Cursor");
-    expect(
-      await screen.findByText("接続中のAIアプリはありません"),
-    ).toBeTruthy();
+    expect(await screen.findByText("まだ接続がありません")).toBeTruthy();
   });
 
   it("the row stays gone when a list read before the revocation comes last", async () => {

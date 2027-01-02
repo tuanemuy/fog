@@ -332,12 +332,10 @@ describe("groupByDay", () => {
 });
 
 describe("TimelineBoard", () => {
-  it("says there is no memo, where one goes, and opens the editor, while there is none", async () => {
+  it("says there is no memo yet and opens the editor", async () => {
     await renderBoard(page([]));
     const list = screen.getByRole("region", { name: "メモ一覧" });
-    expect(list.textContent).toBe(
-      "メモはまだありません書いたメモは、日付ごとにここへ並びます。メモを書く",
-    );
+    expect(list.textContent).toBe("まだメモがありませんメモを書く");
     expect(liveTargets()).toEqual([]);
 
     fireEvent.click(within(list).getByRole("button", { name: "メモを書く" }));

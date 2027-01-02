@@ -9,6 +9,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState, useTransition } from "react";
 import { useOpenMemo } from "@/components/timeline/MemoOpener";
 import { ButtonLink } from "@/components/ui/ButtonLink";
+import { EmptyList } from "@/components/ui/EmptyList";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { LoadMore } from "@/components/ui/LoadMore";
 import { ResultCard } from "@/components/ui/ResultCard";
@@ -17,7 +18,7 @@ import { toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { searchMoreFn } from "../actions";
-import { ResultsSection, SearchGuide, useOfferedTopics } from "../SearchScreen";
+import { ResultsSection, useOfferedTopics } from "../SearchScreen";
 import { isSearchOutput } from "../schema";
 import {
   compactSearch,
@@ -43,7 +44,7 @@ export function SearchResults({ topics, search, outcome }: SearchResultsProps) {
   useOfferedTopics(topics);
   switch (outcome.kind) {
     case "idle":
-      return <SearchGuide />;
+      return null;
     case "topicMissing":
       return (
         <div role="status">
@@ -64,10 +65,7 @@ export function SearchResults({ topics, search, outcome }: SearchResultsProps) {
       );
     case "results":
       return outcome.page.count === 0 ? (
-        <NothingFound
-          keyword={outcome.keyword}
-          scoped={search.topic !== undefined}
-        />
+        <NothingFound keyword={outcome.keyword} />
       ) : (
         <Results
           keyword={outcome.keyword}
@@ -79,20 +77,10 @@ export function SearchResults({ topics, search, outcome }: SearchResultsProps) {
   }
 }
 
-function NothingFound({
-  keyword,
-  scoped,
-}: Readonly<{ keyword: string; scoped: boolean }>) {
+function NothingFound({ keyword }: Readonly<{ keyword: string }>) {
   return (
-    <div role="status" className="flex flex-col gap-sm px-sm py-2xl font-base">
-      <p className="text-section font-medium wrap-anywhere">
-        {`「${keyword}」は見つかりませんでした`}
-      </p>
-      {scoped ? (
-        <p className="text-body font-medium text-muted">
-          「すべて」を選ぶと、ほかのトピックも検索できます。
-        </p>
-      ) : null}
+    <div role="status">
+      <EmptyList>{`「${keyword}」は見つかりませんでした`}</EmptyList>
     </div>
   );
 }

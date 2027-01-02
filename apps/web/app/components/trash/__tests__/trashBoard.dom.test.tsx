@@ -207,13 +207,10 @@ describe("the list", () => {
     ]);
   });
 
-  it("says the trash is empty, for how long it keeps things, with 空にする out of reach", async () => {
+  it("says the trash is empty, without 空にする", async () => {
     await draw(list([], { retentionDays: 14 }));
     expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
-    expect(
-      screen.getByText("削除した項目はここに14日間残ります。"),
-    ).toBeTruthy();
-    expect(button("空にする").disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "空にする" })).toBeNull();
     expect(rows()).toEqual([]);
   });
 
@@ -824,7 +821,7 @@ describe("空にする", () => {
     answer.resolve({ deletedCount: 12, failedCount: 0 });
     await toasted("ゴミ箱を空にしました");
     expect(await screen.findByText("ゴミ箱は空です")).toBeTruthy();
-    expect(button("空にする").disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "空にする" })).toBeNull();
   });
 
   it("keeps the count of what went and what stayed above the rest, and 再試行 goes on", async () => {
@@ -979,7 +976,7 @@ describe("a fresh list from the server", () => {
       arrive(pages());
       expect(rows()).toHaveLength(0);
       expect(screen.getByText("ゴミ箱は空です")).toBeTruthy();
-      expect(button("空にする").disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: "空にする" })).toBeNull();
       expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
     });
 
@@ -1076,7 +1073,7 @@ describe("a fresh list from the server", () => {
       await emptyPartly(1, { deletedCount: 0, failedCount: 1 });
       press("三条の川辺で夕方の光を撮る。 を復元");
       expect(await screen.findByText("ゴミ箱は空です")).toBeTruthy();
-      expect(button("空にする").disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: "空にする" })).toBeNull();
     });
 
     // What is left may be one this list never had.

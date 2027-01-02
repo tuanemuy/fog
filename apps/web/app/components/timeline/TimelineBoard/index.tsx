@@ -20,7 +20,7 @@ import {
 import { useScreenScrollContainer } from "@/components/layout/ShellSlots";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { EmptyList } from "@/components/ui/EmptyList";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useLoadedAt } from "@/components/ui/Loaded";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -465,15 +465,15 @@ export function TimelineBoard({
         />
       )}
       {shown.length === 0 ? (
-        <EmptyState
-          title="メモはまだありません"
-          description="書いたメモは、日付ごとにここへ並びます。"
+        <EmptyList
           action={
-            <Button variant="quiet" onClick={composer.open}>
+            <Button variant="primary-pill" onClick={composer.open}>
               メモを書く
             </Button>
           }
-        />
+        >
+          まだメモがありません
+        </EmptyList>
       ) : (
         groupByDay(shown).map(([day, entries], index) => (
           <section

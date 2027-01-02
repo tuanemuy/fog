@@ -9,7 +9,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { EmptyList } from "@/components/ui/EmptyList";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useLoadedAt } from "@/components/ui/Loaded";
 import { LoadMore } from "@/components/ui/LoadMore";
@@ -472,17 +472,7 @@ export function TrashBoard({ initial }: { initial: TrashListView }) {
         </InlineAlert>
       )}
       {isEmpty ? (
-        <>
-          <EmptyState
-            title="ゴミ箱は空です"
-            description={`削除した項目はここに${initial.retentionDays}日間残ります。`}
-          />
-          <div className="flex flex-col">
-            <Button variant="primary" disabled>
-              空にする
-            </Button>
-          </div>
-        </>
+        <EmptyList>ゴミ箱は空です</EmptyList>
       ) : (
         <>
           <SectionHeading

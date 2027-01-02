@@ -8,7 +8,6 @@ import { type FormFailure, formFailure } from "@/components/auth/failure";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
@@ -87,6 +86,16 @@ export function AiConnectionsList({
     await router.invalidate();
   };
 
+  const copyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(mcpUrl);
+    } catch {
+      toast("コピーできませんでした");
+      return;
+    }
+    toast("URLをコピーしました");
+  };
+
   return (
     <div ref={list} tabIndex={-1} className="font-base outline-none">
       {active.length > 0 ? (
@@ -155,15 +164,28 @@ export function AiConnectionsList({
           })}
         </ul>
       ) : (
-        <EmptyState
-          title="接続中のAIアプリはありません"
-          description="AIアプリに次の接続先を登録し、アクセスを許可すると使えます。"
-          action={
-            <p className="text-meta font-regular text-muted wrap-anywhere">
-              接続先: {mcpUrl}
-            </p>
-          }
-        />
+        <div className="flex flex-col gap-lg">
+          <p className="text-body font-medium text-muted">
+            まだ接続がありません
+          </p>
+          <Card>
+            <div className="flex items-center justify-between gap-md">
+              <div className="min-w-[0]">
+                <p className="text-control font-medium text-muted">
+                  AIアプリに登録するURL
+                </p>
+                <p className="mt-xs text-body font-medium wrap-anywhere">
+                  {mcpUrl}
+                </p>
+              </div>
+              <span className="flex shrink-0">
+                <Button variant="text-sm" onClick={() => void copyUrl()}>
+                  コピー
+                </Button>
+              </span>
+            </div>
+          </Card>
+        </div>
       )}
       <ConfirmDialog
         open={confirming !== null}

@@ -18,7 +18,6 @@ import { BackButton } from "@/components/layout/PageHeader";
 import { HeaderTakeover } from "@/components/layout/ShellSlots";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
 import { ResultCard } from "@/components/ui/ResultCard";
 import { SearchField } from "@/components/ui/SearchField";
@@ -227,7 +226,7 @@ function KeywordField({
     <SearchField
       ref={field}
       label="メモとドキュメントを検索"
-      placeholder="キーワードで検索"
+      placeholder="メモとドキュメントを検索"
       value={value}
       onChange={setValue}
       onClear={() => {
@@ -326,21 +325,11 @@ export function ResultsSection({
   );
 }
 
-/** What can be searched, while there is nothing to search for yet. */
-export function SearchGuide() {
-  return (
-    <EmptyState
-      title="メモとドキュメントを検索します"
-      description="完了済みのトピックも含まれます。"
-    />
-  );
-}
-
-/** The results' place until there are any. */
+/** The results' place until there are any: empty before a keyword. */
 export function SearchWaiting({
   keyword,
 }: Readonly<{ keyword: string | undefined }>) {
-  if (keyword === undefined) return <SearchGuide />;
+  if (keyword === undefined) return null;
   return (
     <ResultsSection keyword={keyword}>
       <ResultsSkeleton />
