@@ -64,6 +64,9 @@ const { TrashBoard } = await import("@/components/trash/TrashBoard");
 
 // The production router and route tree around the real screens: what is judged
 // is what the router's cache shows of a screen that was left after a change.
+//
+// Limit: the screens are listed by hand. Add a new screen that has changes of
+// its own.
 
 const AT = new Date("2026-06-18T01:24:00Z");
 

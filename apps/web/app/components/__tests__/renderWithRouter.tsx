@@ -135,6 +135,11 @@ export type ReloadingScreen = {
  * `staleTime: 0` re-reads): take the count as a baseline after the render and
  * compare against it.
  *
+ * Limit: the loaders are plain functions in a tree built here, so this holds
+ * the router's own reload decision at `staleTime: 0`. The production route
+ * modules, their `renderServerComponent` loaders and the SSR streaming path
+ * are browser checks.
+ *
  * Returns the render plus the router, `runs` (loader runs by path) and
  * `missing` (the paths whose sentence was drawn).
  */

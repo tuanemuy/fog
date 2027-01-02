@@ -7,8 +7,8 @@ import { defineConfig } from "vitest/config";
 // `await`ing the component and rendering the element it returned. What it
 // does not draw: routes, loaders, `renderServerComponent` (Flight),
 // hydration and CSS — except the route trees a few tests draw to hold what
-// only the router decides. `docs/test.md` (the DOM section) is the authority
-// on that boundary.
+// only the router decides. `docs/test.md` (DOM, Limits) is the authority on
+// that boundary.
 //
 // `include` is an explicit allow-list rooted at `apps/web/app/`, matching
 // the shape `vitest.config.d1.ts` / `vitest.config.do.ts` already use: a

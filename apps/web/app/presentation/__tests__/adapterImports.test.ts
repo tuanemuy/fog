@@ -10,6 +10,9 @@ const appDir = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
  * only modules under `apps/web/app` that may name a concrete adapter; every
  * other module reaches one through the container or a dependency the entry
  * point hands it.
+ *
+ * Limit: the scan reads `from "@repo/core/adapters/…"` as text, so a dynamic
+ * `import()` and a re-export through another package are outside it.
  */
 const COMPOSITION_ROOTS = ["server.cloudflare.ts", "worker/cloudflare/"];
 
