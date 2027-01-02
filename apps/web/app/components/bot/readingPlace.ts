@@ -22,13 +22,13 @@ export function keepPlace(visit: string, place: ReadingPlace) {
   }
 }
 
-/** Its end, unless it was left somewhere else. */
-export function keptPlace(visit: string): ReadingPlace {
+/** `null` when the visit has not been left before. */
+export function keptPlace(visit: string): ReadingPlace | null {
   try {
     return JSON.parse(
-      window.sessionStorage.getItem(keyOf(visit)) ?? '"end"',
-    ) as ReadingPlace;
+      window.sessionStorage.getItem(keyOf(visit)) ?? "null",
+    ) as ReadingPlace | null;
   } catch {
-    return "end";
+    return null;
   }
 }

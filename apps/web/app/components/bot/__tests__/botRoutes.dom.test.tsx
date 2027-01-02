@@ -1,5 +1,5 @@
 import type { ToolCallStateView } from "@repo/core/application/bot/view";
-import { createBrowserHistory } from "@tanstack/react-router";
+import { type AnyRouter, createBrowserHistory } from "@tanstack/react-router";
 import {
   act,
   cleanup,
@@ -45,7 +45,9 @@ vi.mock("@/presentation/bot/providers", async () => {
   return { LLM_PROVIDER_CLIENTS: fakeClients };
 });
 
-const { keptPlace, visitOf } = await import("@/components/bot/readingPlace");
+const { keepPlace, keptPlace, visitOf } = await import(
+  "@/components/bot/readingPlace"
+);
 const { backend, hold, keepKey, listItem, USER } = await import(
   "./fakeBackend"
 );
@@ -1280,6 +1282,19 @@ describe("where a conversation is read", () => {
     expect(frame().scrollTop).toBe(200);
   });
 
+  it("is what its address names, also once it has loaded slowly", async () => {
+    const router = await open("/");
+    await screen.findByText("Timeline 1");
+    const opens = backend.hold("getConversation");
+    act(() => void router.navigate({ to: "/bot/c1", hash: "main" } as never));
+    await screen.findAllByText("会話");
+    opens();
+    await screen.findByText("最初の返事");
+    expect(frame().scrollTop).toBe(0);
+    resize(HEIGHT + 36);
+    expect(frame().scrollTop).toBe(0);
+  });
+
   it("is its end when its first load failed and was tried again", async () => {
     const router = await open("/");
     await screen.findByText("Timeline 1");
@@ -1316,6 +1331,27 @@ describe("where a conversation is read", () => {
       top: -200,
     });
   });
+
+  it.each([
+    ["/bot/c1", 200],
+    ["/bot/c1#main", 0],
+  ])(
+    "is the place kept for a reload of %s, when that is over",
+    async (path, place) => {
+      await open(path, (router) => {
+        keepPlace(visitOf(router.latestLocation), {
+          message: backend.conversation.messages[0]?.messageId ?? "",
+          top: -200,
+        });
+        // What the server has drawn is there before anyone listens.
+        vi.spyOn(router, "emit").mockReturnValue(undefined);
+      });
+      await screen.findByText("最初の返事");
+      expect(frame().scrollTop).toBe(place);
+      resize(HEIGHT + 36);
+      expect(frame().scrollTop).toBe(place);
+    },
+  );
 
   it("is its end when the browser keeps no place", async () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
@@ -1511,35 +1547,118 @@ describe("where a conversation is read", () => {
     expect(frame().scrollTop).toBe(400);
   });
 
+  /** The browser's own history, in which a link within the screen is a visit. */
+  async function openInBrowser() {
+    window.history.pushState(null, "", "/bot/c1");
+    const history = createBrowserHistory();
+    onTestFinished(() => {
+      history.destroy();
+      window.history.pushState(null, "", "/");
+    });
+    const router = await open("/", (router) =>
+      router.update({ ...router.options, history }),
+    );
+    await screen.findByText("最初の返事");
+    await browserRead();
+    return router;
+  }
+  const openStep = async () => {
+    press("会話の操作");
+    await waitFor(() => press("bot の設定"));
+    await waitFor(() => expect(document.querySelector("textarea")).toBeNull());
+  };
+  /** As the browser does it: it scrolls first. */
+  const skipToMain = async (router: AnyRouter) => {
+    const from = router.latestLocation;
+    const again = from.hash === "main";
+    fireEvent.click(screen.getByText("本文へ移動"));
+    frame().scrollTop = 0;
+    if (again) {
+      // jsdom takes the same address for no visit.
+      History.prototype.pushState.call(window.history, null, "", "#main");
+      fireEvent(window, new PopStateEvent("popstate", { state: null }));
+    }
+    await waitFor(() => expect(router.latestLocation).not.toBe(from));
+    fireEvent.scroll(frame());
+  };
+
   it.each([200, HEIGHT])(
     "is where it was left (%i) by 「本文へ移動」, which the browser follows first",
     async (place) => {
-      window.history.pushState(null, "", "/bot/c1");
-      const history = createBrowserHistory();
-      onTestFinished(() => {
-        history.destroy();
-        window.history.pushState(null, "", "/");
-      });
-      const router = await open("/", (router) =>
-        router.update({ ...router.options, history }),
-      );
-      await screen.findByText("最初の返事");
-      await browserRead();
+      const router = await openInBrowser();
       readAt(place);
       const answer = holdSession();
-      fireEvent.click(screen.getByText("本文へ移動"));
-      await waitFor(() => expect(router.latestLocation.hash).toBe("main"));
-      readAt(0);
+      await skipToMain(router);
       await act(async () => answer());
       await browserRead();
       expect(frame().scrollTop).toBe(0);
       readAt(300);
-      act(() => history.back());
+      act(() => router.history.back());
       await waitFor(() => expect(router.latestLocation.hash).toBe(""));
       await browserRead();
       expect(frame().scrollTop).toBe(place);
     },
   );
+
+  it.each([500, HEIGHT])(
+    "is the top each time 「本文へ移動」 is pressed, also from %i",
+    async (place) => {
+      const router = await openInBrowser();
+      await skipToMain(router);
+      await browserRead();
+      readAt(place);
+      await skipToMain(router);
+      await browserRead();
+      expect(frame().scrollTop).toBe(0);
+      resize(HEIGHT + 36);
+      expect(frame().scrollTop).toBe(0);
+    },
+  );
+
+  it.each([
+    [200, 200],
+    [HEIGHT, HEIGHT + 24],
+  ])(
+    "is where it was (%i) after a step in which 「本文へ移動」 was pressed, and can be read on from there",
+    async (place, then) => {
+      const router = await openInBrowser();
+      readAt(place);
+      await openStep();
+      await skipToMain(router);
+      await browserRead();
+      press("戻る");
+      await waitFor(() => expect(composer()).toBeDefined());
+      expect(frame().scrollTop).toBe(place);
+      resize(HEIGHT + 24);
+      expect(frame().scrollTop).toBe(then);
+      readAt(400);
+      resize(HEIGHT + 124);
+      expect(frame().scrollTop).toBe(400);
+    },
+  );
+
+  it("is the place of the visit that came while a step was open", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(200);
+    await go(router, "/trash");
+    await go(router, "/bot/c1");
+    await screen.findByText("最初の返事");
+    readAt(100);
+    await openStep();
+    act(() => router.history.go(-2));
+    await browserRead();
+    press("戻る");
+    await waitFor(() => expect(composer()).toBeDefined());
+    expect(frame().scrollTop).toBe(200);
+    await act(() => router.navigate({ to: "/bot/c1", hash: "main" } as never));
+    await browserRead();
+    await openStep();
+    await go(router, "/bot/c1");
+    press("戻る");
+    await waitFor(() => expect(composer()).toBeDefined());
+    expect(frame().scrollTop).toBe(HEIGHT);
+  });
 
   it("is left alone when the address names a place in the screen", async () => {
     const router = await openFromTimeline();
