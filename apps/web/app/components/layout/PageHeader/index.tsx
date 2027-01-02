@@ -86,7 +86,7 @@ function HeaderTitle({
               aria-hidden="true"
               className="-ml-xs flex h-action items-center lg:hidden"
             >
-              <BrandLockup />
+              <BrandLockup smallName />
             </span>
             <span className="max-lg:sr-only">{title}</span>
           </>

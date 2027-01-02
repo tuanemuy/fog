@@ -32,6 +32,16 @@ describe("BrandLockup", () => {
     const points = [...svg.querySelectorAll("circle")];
     expect(points).toHaveLength(1);
     expect(points[0]?.classList.contains("fill-new")).toBe(true);
+    expect(svg.querySelector("[transform]")).toBeNull();
+  });
+
+  it("sets the letters smaller, and not the mark, with `smallName`", () => {
+    render(<BrandLockup smallName />);
+    const svg = screen.getByRole("img", { name: "fog" });
+    const scaled = [...svg.querySelectorAll("[transform]")];
+    expect(scaled.map((part) => part.getAttribute("fill"))).toEqual([
+      "currentColor",
+    ]);
   });
 });
 
