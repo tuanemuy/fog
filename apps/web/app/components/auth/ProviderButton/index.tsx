@@ -1,3 +1,4 @@
+import type { ButtonVariant } from "@/components/ui/Button";
 import {
   ButtonAnchor,
   type ButtonAnchorProps,
@@ -6,8 +7,8 @@ import { Icon } from "@/components/ui/Icon";
 import googleG from "./google-g.png";
 
 /**
- * Google's "G" as Google distributes it, colours and clear space included. A
- * bitmap, because the distributed SVG paints its gradient with a CSS
+ * Google's "G", cut from the button Google distributes, white ground included.
+ * A bitmap, because the distributed SVG paints its gradient with a CSS
  * `conic-gradient` inside a `foreignObject`, which not every browser draws.
  */
 function GoogleLogo() {
@@ -37,7 +38,12 @@ export function ProviderButton({
   busy = false,
   children,
   ...rest
-}: ButtonAnchorProps & Readonly<{ provider: string; busy?: boolean }>) {
+}: Omit<ButtonAnchorProps, "variant"> &
+  Readonly<{
+    provider: string;
+    variant: Exclude<ButtonVariant, "google">;
+    busy?: boolean;
+  }>) {
   const google = provider === "google";
   return (
     <ButtonAnchor {...rest} variant={google ? "google" : variant}>

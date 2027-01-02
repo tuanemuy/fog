@@ -172,7 +172,7 @@ describe("CredentialList on P-13", () => {
     expect(entry.textContent).toBe("Google と連携");
   });
 
-  it("has Google's logo on its entry, and a spinner there only while that link is on its way", async () => {
+  it("has Google's look and logo on its entry alone, and a spinner there only while that link is on its way", async () => {
     vi.stubGlobal("location", { ...window.location, assign: mocks.assign });
     await draw([EMAIL], P13);
     const google = screen.getByRole("link", { name: "Google と連携" });
@@ -183,6 +183,8 @@ describe("CredentialList on P-13", () => {
           (mark) => mark.getAttribute("data-icon") ?? mark.tagName,
         ),
       );
+    expect(google.classList.contains("bg-google-fill")).toBe(true);
+    expect(apple.classList.contains("bg-dock")).toBe(true);
     expect(marks()).toEqual([["IMG"], []]);
     fireEvent.click(google);
     expect(marks()).toEqual([["spinner"], []]);

@@ -14,25 +14,17 @@ describe("google-g.png", async () => {
     .raw({ depth: "uchar" })
     .toBuffer({ resolveWithObject: true });
 
-  it("is square, four pixels to each of the 20 it is drawn at, and clear around the G", () => {
+  it("is square, four pixels to each of the 20 it is drawn at", () => {
     expect([info.width, info.height]).toEqual([80, 80]);
-    const alphaAt = (x: number, y: number) =>
-      data.readUInt8((y * info.width + x) * info.channels + 3);
-    expect(
-      [
-        [0, 0],
-        [79, 0],
-        [0, 79],
-        [79, 79],
-      ].map(([x = 0, y = 0]) => alphaAt(x, y)),
-    ).toEqual([0, 0, 0, 0]);
   });
 
   // Google allows no redrawn, recoloured or outdated "G". The digest is of the
-  // decoded pixels; a new one needs a comparison with what Google distributes.
+  // decoded pixels of `signin-assets.zip` from Google's branding guidelines:
+  // `Android + Web/PNG @4x/Light`, the square button with text, the 80x80 at
+  // (48, 40).
   it("holds the logo as Google distributes it", () => {
     expect(createHash("sha256").update(data).digest("hex")).toBe(
-      "317dfd88a726867b7310908fee661524f02bbb4cb4fb1a428a0be12ac72234b8",
+      "982a792d0da99607374c6feff79c6e3a9fece80b1b5b0dccd3cc22a8560bc39a",
     );
   });
 });

@@ -3,8 +3,8 @@
 ## ADR-001: ロゴは PNG で持つ
 
 - Context: Google の配布物は SVG と PNG。SVG の「G」は `foreignObject` の中の CSS の `conic-gradient` と、ぼかした楕円で描かれている
-- Decision: 配布物の SVG からボタンの地と枠線を除き、20×20 の枠で切り出して、地が透明な 80×80px の PNG にする
-- Consequences: 描画がブラウザの `foreignObject` の対応に左右されない。Google がロゴを変えたら、画像とテストのダイジェストを作り直す
+- Decision: 配布物の PNG @4x のボタンから、ロゴの 20×20 の枠（80×80px）を白い地ごと切り出す。はじめは SVG から地の透明な PNG を描き出したが、青い横棒の上端などの画素が配布物と違ったので、配布物の画素をそのまま使う形に変えた
+- Consequences: 描画がブラウザの `foreignObject` の対応に左右されない。白でない地には置けないが、Google のボタンの地は常に白い。Google がロゴを変えたら、画像とテストのダイジェストを作り直す
 
 ## ADR-002: Google の見た目をボタンの段にする
 

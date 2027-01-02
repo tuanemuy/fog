@@ -24,7 +24,7 @@ Google で始めるボタンを、利用者が Google のものだと見分け�
 | --- | --- | --- |
 | AC-1 | `/login` と `/signup` の Google のボタンで、20×20px の「G」が文字の左に並ぶ。ほかの provider のボタンには出ない | 自動テスト、`browser` |
 | AC-2 | `/settings/login-methods` で Google が未連携のとき、「Google と連携」が P-01 と同じ白いボタンで出る。連携済みなら出ない。押すと「連携中…」になり、ロゴの場所に進行の印が出て、もう一度押しても始まらない。戻ると元に戻る。Apple の連携中は Google のロゴが残る | 自動テスト、`browser` |
-| AC-3 | ロゴの画像は 80×80px（表示の4倍）で、地は透明。白に重ねると Google の配布物（`signin-assets.zip` の `Android + Web/PNG @4x/Light`）の 20×20px の枠と、輪郭のアンチエイリアスのほかは同じになる | コマンド出力（配布物との比較）、自動テスト |
+| AC-3 | ロゴの画像は 80×80px（表示の4倍）で、Google の配布物（`signin-assets.zip` の `Android + Web/PNG @4x/Light`、文字入りの四角いボタン）の (48, 40) から切り出した 80×80px と、全画素が同じ | コマンド出力（配布物との比較）、自動テスト |
 | AC-4 | 背景 `#ffffff`（ホバー・フォーカス・連携中も同じ）、内側の枠線 1px `#747775`、文字 `#1f1f1f`、太さ 500・14px・行の高さ 20px、欧文は Google Sans、和文は Noto Sans JP、ロゴと文字の間 10px。余白の指定は左右 12px で、幅いっぱいのボタンではロゴと文字を中央に寄せる | `browser`（計算後のスタイル、読み込まれた書体、寸法） |
 | AC-5 | P-01・P-02 で並ぶ Apple のボタンと、幅・高さが同じ。P-13 でも高さが同じ | `browser`（`SSO_DEV_STUB="true"`） |
 | AC-6 | 3 つのリンクの読み上げ名が文言と一致し、ロゴは読み上げられない（連携中の「連携中…」は変更前と同じ） | 自動テスト |
@@ -57,17 +57,17 @@ Google で始めるボタンを、利用者が Google のものだと見分け�
 
 | AC | 結果 | 根拠 |
 | --- | --- | --- |
-| AC-1 | PASS | `authForm.dom.test.tsx` の `draws Google's logo before its words`。本番ビルドと開発サーバーの `/login`・`/signup` を 320・390・1280px で観測 |
-| AC-2 | PASS | `credentialList.dom.test.tsx` の `has Google's logo on its entry`、`links the entry to the provider's start`、`lists the address under the email method`（連携済みなら出ない）。390・1280px で観測し、連携中に 2 回押して始まったのは 1 回 |
-| AC-3 | PASS | `googleLogo.test.ts`。配布物の PNG @4x との差は、6400 画素のうち輪郭の 264 画素 |
-| AC-4 | PASS | 計算後のスタイルは背景 `rgb(255, 255, 255)`（通常・ホバー・フォーカス・連携中）、枠線 `rgb(116, 119, 117)` 1px 内側、文字 `rgb(31, 31, 31)`、500・14px・20px。`document.fonts` で Google Sans の読み込みを確認。ロゴと文字の間は 10px |
-| AC-5 | PASS | 390px の P-01・P-02 はどちらも 174×53px、P-13 はどちらも 360×53px、1280px の P-13 は 588×53px |
+| AC-1 | PASS | `authForm.dom.test.tsx` の `draws Google's logo before its words`。本番ビルドの `/login`・`/signup` を 320・390・1280px で観測 |
+| AC-2 | PASS | `credentialList.dom.test.tsx` の `has Google's logo on its entry`、`links the entry to the provider's start`、`lists the address under the email method`（連携済みなら出ない）。本番ビルドを 320・390・1280px で観測し、2 回押して始まったのは 1 回 |
+| AC-3 | PASS | `googleLogo.test.ts`（画素のダイジェスト）。切り出した配布物と画像の画素が一致 |
+| AC-4 | PASS | 本番ビルドの 3 画面 × 320・390・1280px で測った。計算後のスタイルは背景 `rgb(255, 255, 255)`（通常・ホバー・フォーカス・連携中）、枠線 `rgb(116, 119, 117)` 1px 内側、文字 `rgb(31, 31, 31)`、500・14px・20px。`document.fonts` で Google Sans の読み込みを確認。ロゴと文字の間は 10px |
+| AC-5 | PASS | 本番ビルドにスタブを入れて測った。P-01・P-02 は 320px で 139×53px、390・1280px で 174×53px、P-13 は 290×53px・360×53px・588×53px で、Google と Apple が同じ |
 | AC-6 | PASS | `authForm.dom.test.tsx`・`credentialList.dom.test.tsx`（読み上げ名でリンクを引く） |
 | AC-7 | PASS | [P-01](https://www.figma.com/design/bSOYdJ9MKO5JyqcRYE8Rjd/fog?node-id=2012-8773)・[P-02](https://www.figma.com/design/bSOYdJ9MKO5JyqcRYE8Rjd/fog?node-id=2012-9435)・[P-13](https://www.figma.com/design/bSOYdJ9MKO5JyqcRYE8Rjd/fog?node-id=2013-30897)・[部品](https://www.figma.com/design/bSOYdJ9MKO5JyqcRYE8Rjd/fog?node-id=2201-44804) のスクリーンショット。差し替えたのは 28 か所 |
 | AC-8 | PASS | `spec/pages/index.md` の共通の規則 |
-| AC-9 | PASS | `authForm.dom.test.tsx`・`credentialList.dom.test.tsx`。390px と 1280px の計算後のスタイル |
+| AC-9 | PASS | `authForm.dom.test.tsx`・`credentialList.dom.test.tsx`（段とロゴの有無）。320・390・1280px の計算後のスタイル |
 
-変異で赤になることを確かめた: 全 provider にロゴを出す／ロゴを消す／ロゴに名前を付ける／連携中の進行の印を消す／Google の段を `secondary` にする／ロゴの色を入れ替える
+変異で赤になることを確かめた: 全 provider にロゴを出す／ロゴを消す／ロゴに名前を付ける／連携中の進行の印を消す／Google の段を `secondary` にする／ロゴの色を入れ替える／Google のボタンに画面の段を使う／全 provider に Google の段を使う
 
 変更が届く箇所: `ButtonAnchor` を使っていた `SsoButtons` と `CredentialList`（上のテスト）、`buttonClassName` を使う `Button`・`ButtonAnchor`・`ButtonLink` のほかの段（`button.dom.test.tsx`）、`styles/` のトークン（`lint/designTokens.test.ts`）
 
