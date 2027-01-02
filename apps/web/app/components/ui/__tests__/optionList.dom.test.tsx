@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { type Option, OptionList } from "@/components/ui/OptionList";
 
 const OPTIONS: readonly Option<"all" | "cooking">[] = [
-  { value: "all", label: "すべて", icon: "grid" },
-  { value: "cooking", label: "料理", icon: "grid" },
+  { value: "all", label: "すべて", icon: "topic" },
+  { value: "cooking", label: "料理", icon: "topic" },
 ];
 
 const radio = (name: string) =>
@@ -57,10 +57,10 @@ describe("OptionList", () => {
       />
     );
     const { rerender } = render(list(false));
-    expect(glyphOf("料理")).toBe("grid");
+    expect(glyphOf("料理")).toBe("topic");
     rerender(list(true));
     expect(glyphOf("料理")).toBe("check");
-    expect(glyphOf("すべて")).toBe("grid");
+    expect(glyphOf("すべて")).toBe("topic");
   });
 
   it("takes no choice while disabled", () => {

@@ -69,7 +69,7 @@ export async function DocumentFeed({
         className="flex w-fit max-w-full items-center gap-sm rounded-sm text-control font-medium text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         <span className="flex shrink-0 text-ink">
-          <Icon name="grid" size="lg" />
+          <Icon name="topic" size="lg" />
         </span>
         <span className="min-w-[0] wrap-anywhere">{topic.topic.name}</span>
         <span className="flex shrink-0 text-ink">
