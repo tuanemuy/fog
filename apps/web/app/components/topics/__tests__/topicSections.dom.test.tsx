@@ -62,9 +62,7 @@ describe("TopicDocuments", () => {
   it("says that there is none yet, with one way to make the first", async () => {
     await draw(<TopicDocuments topicId="t1" documents={[]} />);
     const section = screen.getByRole("region", { name: "ドキュメント" });
-    expect(section.textContent).toContain(
-      "このトピックにはまだドキュメントがありません。",
-    );
+    expect(section.textContent).toContain("まだドキュメントがありません");
     expect(within(section).queryByRole("list")).toBeNull();
     const links = within(section).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([

@@ -18,7 +18,9 @@ import {
   useTransition,
 } from "react";
 import { useScreenScrollContainer } from "@/components/layout/ShellSlots";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { EmptyList } from "@/components/ui/EmptyList";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useLoadedAt } from "@/components/ui/Loaded";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -44,7 +46,6 @@ import {
   withChanges,
 } from "../changes";
 import { DraftCard } from "../DraftCard";
-import { FirstMemoCard } from "../FirstMemoCard";
 import { useMemoComposer } from "../MemoComposer";
 import { MemoEntry } from "../MemoEntry";
 import { MISSING_MEMO_TOAST } from "../missingMemo";
@@ -464,7 +465,15 @@ export function TimelineBoard({
         />
       )}
       {shown.length === 0 ? (
-        <FirstMemoCard onTry={composer.open} />
+        <EmptyList
+          action={
+            <Button variant="primary-pill" onClick={composer.open}>
+              メモを書く
+            </Button>
+          }
+        >
+          まだメモがありません
+        </EmptyList>
       ) : (
         groupByDay(shown).map(([day, entries], index) => (
           <section

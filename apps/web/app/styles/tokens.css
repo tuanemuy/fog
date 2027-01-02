@@ -93,6 +93,7 @@
   --space-header-end: 0.8125rem;
   --space-header-end-lg: 1.125rem;
   --space-rail-top: 2.625rem;
+  --space-blank: 6rem;
   --space-screen-end: 4rem;
   --space-dock-end: 8rem;
   /* 見出しの下に出た知らせの高さ（`ReloadNotice` が測って入れる）。貼り付いた

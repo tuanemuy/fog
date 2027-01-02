@@ -6,8 +6,8 @@ import type {
 } from "@repo/core/application/knowledge/view";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { EmptyList } from "@/components/ui/EmptyList";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { ResultCard } from "@/components/ui/ResultCard";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { TopicCard } from "../TopicCard";
@@ -73,16 +73,15 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
       aria-busy={deleting}
     >
       {shown.length === 0 ? (
-        <ResultCard
-          wide
-          title="トピックはまだありません"
-          description="最初のテーマを決めましょう。"
+        <EmptyList
           action={
-            <Button variant="primary-lg" onClick={openCreate}>
+            <Button variant="primary-pill" onClick={openCreate}>
               トピックを作成
             </Button>
           }
-        />
+        >
+          まだトピックがありません
+        </EmptyList>
       ) : null}
       {active.length === 0 ? null : (
         <section aria-labelledby={activeId}>

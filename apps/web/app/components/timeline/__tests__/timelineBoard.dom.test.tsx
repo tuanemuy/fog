@@ -332,24 +332,16 @@ describe("groupByDay", () => {
 });
 
 describe("TimelineBoard", () => {
-  it("invites a first memo with an example that opens in the editor, unsent", async () => {
+  it("says there is no memo yet and opens the editor", async () => {
     await renderBoard(page([]));
-    expect(screen.getByText("最初のメモを書いてみよう")).toBeTruthy();
-    expect(screen.queryAllByRole("heading", { level: 2 })).toEqual([]);
+    const list = screen.getByRole("region", { name: "メモ一覧" });
+    expect(list.textContent).toBe("まだメモがありませんメモを書く");
     expect(liveTargets()).toEqual([]);
 
-    fireEvent.click(screen.getByRole("button", { name: "この例文で試す" }));
+    fireEvent.click(within(list).getByRole("button", { name: "メモを書く" }));
     const editor = screen.getByRole("dialog", { name: "メモを書く" });
     const body = within(editor).getByRole("textbox") as HTMLTextAreaElement;
-    expect(body.value).toBe("朝8時に鴨川を散歩して、喫茶 水音で朝ごはん。");
-    expect(screen.getByText(body.value, { selector: "p" })).toBeTruthy();
-    expect(
-      (
-        within(editor).getByRole("button", {
-          name: "投稿する",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
+    expect(body.value).toBe("");
   });
 
   it("has the kept draft on top of the plain list, and not of a day or a memo's place", async () => {
@@ -401,7 +393,12 @@ describe("TimelineBoard", () => {
       "memo-m1",
       "memo-m0",
     ]);
-    expect(screen.queryByText("最初のメモを書いてみよう")).toBeNull();
+    expect(
+      within(screen.getByRole("region", { name: "メモ一覧" })).queryByRole(
+        "button",
+        { name: "メモを書く" },
+      ),
+    ).toBeNull();
   });
 
   it("takes a refetched window over the one it had", async () => {
@@ -737,12 +734,17 @@ describe("TimelineBoard: a memo edited", () => {
     },
   );
 
-  it("leaves the invitation of an empty timeline behind when it was the only one", async () => {
+  it("leaves the empty timeline behind when it was the only one", async () => {
     savesEdits(a);
     const { swap } = await renderSwappable(page([a]));
     await editTo("a", "夜の雨");
     swap(page([]));
-    expect(screen.getByText("最初のメモを書いてみよう")).toBeTruthy();
+    expect(
+      within(screen.getByRole("region", { name: "メモ一覧" })).getByRole(
+        "button",
+        { name: "メモを書く" },
+      ),
+    ).toBeTruthy();
     expect(bodies()).toEqual([]);
   });
 
