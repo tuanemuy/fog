@@ -54,7 +54,7 @@ export function TopicDocuments({
       {empty ? (
         <div className="mt-lg flex flex-col gap-lg font-base">
           <p className="text-meta font-regular text-muted">
-            このトピックにはまだドキュメントがありません。
+            まだドキュメントがありません
           </p>
           <ButtonLink
             variant="secondary"

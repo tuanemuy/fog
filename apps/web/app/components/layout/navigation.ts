@@ -23,7 +23,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   {
     to: "/topics",
     label: "トピック",
-    icon: "grid",
+    icon: "topic",
     match: (path) =>
       path.startsWith("/topics") || path.startsWith("/documents"),
   },
@@ -64,7 +64,7 @@ export const DOCK_TABS: Readonly<{
 }> = {
   before: [
     { to: "/", label: "タイムライン", icon: "home" },
-    { to: "/topics", label: "トピック", icon: "grid-outline" },
+    { to: "/topics", label: "トピック", icon: "topic-dock" },
   ],
   after: [{ to: "/settings", label: "設定", icon: "settings" }],
 };

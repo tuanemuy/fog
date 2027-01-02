@@ -46,7 +46,7 @@ Google で始めるボタンを、利用者が Google のものだと見分け�
 
 ## スコープ
 
-- 変える: 3 画面の Google のボタン、ボタンの段とトークン、ロゴの画像、書体の依存、`spec/pages/index.md`、`docs/test.md`、Figma
+- 変える: 3 画面の Google のボタン、ボタンの段とトークン、ロゴの画像、書体の依存、`spec/pages/index.md`、Figma
 - 変えない: Apple のボタン（#9）、ログイン方法の一覧の行、設定の一覧
 
 ## ユーザーの答え

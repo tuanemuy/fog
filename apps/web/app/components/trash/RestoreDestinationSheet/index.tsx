@@ -186,7 +186,7 @@ export function RestoreDestinationSheet({
               ...topics.map((topic) => ({
                 value: topic.id,
                 label: topicLabel(topic.name, topic.status === "archived"),
-                icon: "grid" as const,
+                icon: "topic" as const,
               })),
               { value: NEW_TOPIC, label: "トピックを作成", icon: "plus" },
             ]}

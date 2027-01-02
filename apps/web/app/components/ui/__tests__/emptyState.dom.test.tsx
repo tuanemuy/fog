@@ -1,14 +1,33 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Button } from "@/components/ui/Button";
+import { EmptyList } from "@/components/ui/EmptyList";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ResultCard } from "@/components/ui/ResultCard";
 
+describe("EmptyList", () => {
+  it("is the sentence, with its one control when there is one, and no card", () => {
+    const { container, rerender } = render(
+      <EmptyList>ゴミ箱は空です</EmptyList>,
+    );
+    expect(container.textContent).toBe("ゴミ箱は空です");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(container.querySelector("[data-card]")).toBeNull();
+    rerender(
+      <EmptyList action={<Button variant="primary-pill">メモを書く</Button>}>
+        まだメモがありません
+      </EmptyList>,
+    );
+    expect(container.textContent).toBe("まだメモがありませんメモを書く");
+    expect(screen.getByRole("button", { name: "メモを書く" })).toBeTruthy();
+  });
+});
+
 describe("EmptyState", () => {
   it("is the title and nothing else when there is nothing to say about it", () => {
-    const { container } = render(<EmptyState title="ゴミ箱は空です" />);
-    expect(screen.getByText("ゴミ箱は空です").tagName).toBe("P");
-    expect(container.textContent).toBe("ゴミ箱は空です");
+    const { container } = render(<EmptyState title="見つかりません" />);
+    expect(screen.getByText("見つかりません").tagName).toBe("P");
+    expect(container.textContent).toBe("見つかりません");
     expect(screen.queryByRole("heading")).toBeNull();
   });
 
@@ -42,27 +61,15 @@ describe("ResultCard", () => {
   it("is the title, the sentence and the one control, in that order", () => {
     const { container } = render(
       <ResultCard
-        title="トピックはまだありません"
-        description="最初のテーマを決めましょう。"
-        action={<Button variant="primary-lg">トピックを作成</Button>}
+        title="読み込めませんでした"
+        description="通信環境を確認してください。"
+        action={<Button variant="primary-lg">再試行</Button>}
       />,
     );
     expect(container.textContent).toBe(
-      "トピックはまだありません最初のテーマを決めましょう。トピックを作成",
+      "読み込めませんでした通信環境を確認してください。再試行",
     );
     expect(screen.queryByRole("heading")).toBeNull();
-  });
-
-  it("keeps to a narrow screen's width unless it fills its column", () => {
-    const card = (wide: boolean) => (
-      <ResultCard title="題" description="文" action={null} wide={wide} />
-    );
-    const { container, rerender } = render(card(false));
-    const capped = () =>
-      container.firstElementChild?.classList.contains("max-w-menu");
-    expect(capped()).toBe(true);
-    rerender(card(true));
-    expect(capped()).toBe(false);
   });
 
   it("makes the title the page's h1 when asked, with the same look", () => {

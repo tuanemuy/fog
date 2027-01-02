@@ -26,8 +26,8 @@ import { readMemoDraft, writeMemoDraft } from "./draftStore";
 export type MemoComposer = Readonly<{
   /** The memo kept for later, if there is one. */
   draft: string | null;
-  /** Opens 「メモを書く」 on the draft or, given a body, on that instead. */
-  open: (body?: string) => void;
+  /** Opens 「メモを書く」, on the draft if there is one. */
+  open: () => void;
 }>;
 
 const Composer = createContext<MemoComposer | null>(null);
@@ -67,9 +67,6 @@ export function MemoComposerProvider({
   const toast = useToast();
   const [draft, setDraft] = useState<string | null>(null);
   const [body, setBody] = useState<string | null>(null);
-  // The editor was opened on a body of its own while a draft was waiting:
-  // whatever becomes of that body, the draft stays.
-  const [besideDraft, setBesideDraft] = useState(false);
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ReactNode>(null);
@@ -85,19 +82,14 @@ export function MemoComposerProvider({
     if (draftOwner !== null) writeMemoDraft(draftOwner, next);
   };
 
-  const open = useCallback(
-    (initial?: string) => {
-      setError(null);
-      setBesideDraft(initial !== undefined && draft !== null);
-      setBody(initial ?? draft ?? "");
-    },
-    [draft],
-  );
+  const open = useCallback(() => {
+    setError(null);
+    setBody(draft ?? "");
+  }, [draft]);
 
   /** Closes the editor, keeping `unposted` for later if there is any. */
   const finish = (unposted: string | null) => {
-    if (!besideDraft) keepDraft(unposted);
-    else if (unposted !== null) keepDraft(`${draft}\n\n${unposted}`);
+    keepDraft(unposted);
     setAsking(false);
     setBody(null);
   };

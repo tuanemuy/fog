@@ -13,7 +13,6 @@ import { loadTimelinePageFn } from "@/components/timeline/actions";
 import { isTimelinePageResult } from "@/components/timeline/schema";
 import { Button } from "@/components/ui/Button";
 import { opensDialogOn } from "@/components/ui/Dialog/autofocus";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { SearchField } from "@/components/ui/SearchField";
 import { SheetDialog } from "@/components/ui/SheetDialog";
@@ -149,10 +148,7 @@ export function SourceMemoPicker({
           </InlineAlert>
         ) : null}
         {search.kind === "found" && found.length === 0 ? (
-          <EmptyState
-            title="見つかりません"
-            description="別の言葉で検索してください。"
-          />
+          <p className="text-body font-medium text-muted">見つかりません</p>
         ) : null}
         {found.length === 0 ? null : (
           <ul aria-label="候補のメモ" className="flex flex-col gap-md">

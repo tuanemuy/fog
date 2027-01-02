@@ -56,6 +56,9 @@ type Step = { fail: boolean };
  * defaults and not-found mode for everything else (no route declares a
  * not-found component — the first describe block holds that). Each layer's
  * guard or loader fails while its step says so.
+ *
+ * Limit: that a production route's own server function failure reaches these
+ * boundaries, and 再試行 against a real server, are browser checks.
  */
 function drawAt(
   path: string,

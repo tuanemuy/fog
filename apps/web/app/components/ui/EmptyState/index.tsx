@@ -19,8 +19,8 @@ export type EmptyStateProps = Readonly<{
 const TITLE_CLASS = "text-label font-medium wrap-anywhere";
 
 /**
- * An empty list, a missing target, a search without a hit: a card that says
- * so and, when there is somewhere to go, one control under the words.
+ * A missing target: a card that says so and, when there is somewhere to go,
+ * one control under the words. A list with nothing in it is an `EmptyList`.
  */
 export function EmptyState({
   title,
