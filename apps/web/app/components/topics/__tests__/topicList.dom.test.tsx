@@ -158,6 +158,7 @@ describe("TopicList: sections", () => {
   it("starts from one invitation when there is no topic, and only from it", async () => {
     await draw([]);
     expect(screen.getByText("トピックはまだありません")).toBeTruthy();
+    expect(screen.getByText("ドキュメントをまとめる場所です。")).toBeTruthy();
     expect(createButtons()).toHaveLength(0);
     expect(screen.queryByRole("heading")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "トピックを作成" }));

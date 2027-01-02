@@ -157,9 +157,10 @@ export function AiConnectionsList({
       ) : (
         <EmptyState
           title="接続中のAIアプリはありません"
+          description="AIアプリに次の接続先を登録し、アクセスを許可すると使えます。"
           action={
             <p className="text-meta font-regular text-muted wrap-anywhere">
-              AIアプリに登録する接続先: {mcpUrl}
+              接続先: {mcpUrl}
             </p>
           }
         />

@@ -18,7 +18,9 @@ import {
   useTransition,
 } from "react";
 import { useScreenScrollContainer } from "@/components/layout/ShellSlots";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useLoadedAt } from "@/components/ui/Loaded";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -55,7 +57,6 @@ import {
 } from "../schema";
 import { type TimelineSearch, timelineModeOf } from "../search";
 import { useRepeatedJumps } from "../TimelineJump";
-import { WriteRow } from "../WriteRow";
 
 export type TimelineTarget = Readonly<{
   memoId: string;
@@ -464,12 +465,15 @@ export function TimelineBoard({
         />
       )}
       {shown.length === 0 ? (
-        <section className={STACK_CLASS}>
-          <SectionHeading mark="new">
-            <DayHeading day={today} today={today} />
-          </SectionHeading>
-          <WriteRow onPress={composer.open} />
-        </section>
+        <EmptyState
+          title="メモはまだありません"
+          description="書いたメモは、日付ごとにここへ並びます。"
+          action={
+            <Button variant="quiet" onClick={composer.open}>
+              メモを書く
+            </Button>
+          }
+        />
       ) : (
         groupByDay(shown).map(([day, entries], index) => (
           <section

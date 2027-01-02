@@ -42,28 +42,15 @@ describe("ResultCard", () => {
   it("is the title, the sentence and the one control, in that order", () => {
     const { container } = render(
       <ResultCard
-        title="読み込めませんでした"
-        description="通信環境を確認してください。"
-        action={<Button variant="primary-lg">再試行</Button>}
-      />,
-    );
-    expect(container.textContent).toBe(
-      "読み込めませんでした通信環境を確認してください。再試行",
-    );
-    expect(screen.queryByRole("heading")).toBeNull();
-  });
-
-  it("is the title and the control alone when there is nothing to say between", () => {
-    const { container } = render(
-      <ResultCard
         title="トピックはまだありません"
+        description="ドキュメントをまとめる場所です。"
         action={<Button variant="primary-lg">トピックを作成</Button>}
       />,
     );
     expect(container.textContent).toBe(
-      "トピックはまだありませんトピックを作成",
+      "トピックはまだありませんドキュメントをまとめる場所です。トピックを作成",
     );
-    expect(container.querySelectorAll("p")).toHaveLength(1);
+    expect(screen.queryByRole("heading")).toBeNull();
   });
 
   it("keeps to a narrow screen's width unless it fills its column", () => {

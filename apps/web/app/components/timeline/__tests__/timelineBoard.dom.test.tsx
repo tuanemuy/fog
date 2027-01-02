@@ -332,10 +332,12 @@ describe("groupByDay", () => {
 });
 
 describe("TimelineBoard", () => {
-  it("has nothing but today and a line to write on while there is no memo", async () => {
+  it("says there is no memo, where one goes, and opens the editor, while there is none", async () => {
     await renderBoard(page([]));
     const list = screen.getByRole("region", { name: "メモ一覧" });
-    expect(list.textContent).toBe(`${JAN_2_HEADING}メモを書く`);
+    expect(list.textContent).toBe(
+      "メモはまだありません書いたメモは、日付ごとにここへ並びます。メモを書く",
+    );
     expect(liveTargets()).toEqual([]);
 
     fireEvent.click(within(list).getByRole("button", { name: "メモを書く" }));
@@ -734,7 +736,7 @@ describe("TimelineBoard: a memo edited", () => {
     },
   );
 
-  it("leaves the line to write on behind when it was the only one", async () => {
+  it("leaves the empty timeline behind when it was the only one", async () => {
     savesEdits(a);
     const { swap } = await renderSwappable(page([a]));
     await editTo("a", "夜の雨");
