@@ -157,10 +157,9 @@ export function AiConnectionsList({
       ) : (
         <EmptyState
           title="接続中のAIアプリはありません"
-          description="AIアプリでfogを選び、アクセスを許可してください。"
           action={
             <p className="text-meta font-regular text-muted wrap-anywhere">
-              fog の接続先: {mcpUrl}
+              AIアプリに登録する接続先: {mcpUrl}
             </p>
           }
         />

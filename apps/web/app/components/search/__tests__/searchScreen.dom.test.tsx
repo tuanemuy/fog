@@ -191,15 +191,13 @@ const rows = () =>
     .getAllByRole("listitem")
     .map((item) => item.firstElementChild as HTMLElement);
 
+const SCOPED = "選んだトピックの中だけを検索しました。";
+
 describe("before a search", () => {
-  it("says what can be searched, and never searches for nothing", async () => {
+  it("is the field and the filter alone, and never searches for nothing", async () => {
     const { router } = await draw();
-    expect(await screen.findByText("言葉から探す")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "メモとドキュメントをまとめて検索します。完了済みのトピックも含まれます。",
-      ),
-    ).toBeTruthy();
+    await waitFor(() => expect(chips()).toContain("＋ トピック"));
+    expect(globalThis.document.querySelector("[data-card]")).toBeNull();
     expect(field().placeholder).toBe("キーワードで検索");
     submit();
     type("   ");
@@ -210,22 +208,22 @@ describe("before a search", () => {
     await heading("朝");
     expect(router.state.location.search).toEqual({ q: "朝" });
     expect(field().value).toBe("朝");
-    expect(screen.queryByText("言葉から探す")).toBeNull();
   });
 
-  it("offers the guide while the topics are still loading, not a skeleton", async () => {
+  it("draws no skeleton while the topics are still loading", async () => {
     answer = () => new Promise(() => {});
     await draw();
-    expect(screen.getByText("言葉から探す")).toBeTruthy();
     expect(globalThis.document.querySelector("[data-skeleton]")).toBeNull();
     expect(chips()).toEqual(["すべて", "＋ トピック"]);
   });
 
-  it("goes back to the guide when the keyword is cleared, keeping the topic", async () => {
+  it("takes the results away when the keyword is cleared, keeping the topic", async () => {
     const { router } = await draw("q=朝&topic=t1");
     await heading("朝");
     fireEvent.click(screen.getByRole("button", { name: "検索語を消す" }));
-    expect(await screen.findByText("言葉から探す")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: /の検索結果$/ })).toBeNull(),
+    );
     expect(field().value).toBe("");
     expect(globalThis.document.activeElement).toBe(field());
     expect(router.state.location.search).toEqual({ topic: "t1" });
@@ -322,28 +320,19 @@ describe("the results", () => {
     ).toBeFalsy();
   });
 
-  it("says which words were not found, and how to go on", async () => {
+  it("says which words were not found, and where when it was narrowed", async () => {
     answer = answering(({ q = "" }) => results(q, []));
     const { unmount } = await draw("q=石畳");
     expect(
       await screen.findByText("「石畳」は見つかりませんでした"),
     ).toBeTruthy();
-    expect(
-      screen.getByText("別のキーワードで検索してみてください。"),
-    ).toBeTruthy();
+    expect(screen.queryByText(SCOPED)).toBeNull();
     expect(screen.queryByRole("heading", { name: /の検索結果$/ })).toBeNull();
     unmount();
     loads.clear();
 
     await draw("q=石畳&topic=t1");
-    expect(
-      await screen.findByText(
-        "別の言葉を試すか、「すべて」を選んで検索範囲を広げてください。",
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.queryByText("別のキーワードで検索してみてください。"),
-    ).toBeNull();
+    expect(await screen.findByText(SCOPED)).toBeTruthy();
   });
 
   it("takes the focus when what asked for them left with the results before", async () => {

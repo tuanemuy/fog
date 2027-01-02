@@ -428,9 +428,6 @@ describe("DocumentComposer: the memo picker", () => {
     await draw();
     const { sheet, field } = await openPicker();
     expect(await within(sheet).findByText("見つかりません")).toBeTruthy();
-    expect(
-      within(sheet).getByText("別の言葉で検索してください。"),
-    ).toBeTruthy();
     expect(within(sheet).queryByRole("button", { name: "追加" })).toBeNull();
     fireEvent.change(field, { target: { value: "設計" } });
     fireEvent.submit(field.closest("form") as HTMLFormElement);

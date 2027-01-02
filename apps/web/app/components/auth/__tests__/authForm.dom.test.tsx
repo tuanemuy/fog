@@ -303,6 +303,15 @@ describe("AuthForm — SSO and the entries around the form", () => {
   });
 });
 
+/** The sentence right under the screen's title. */
+const leadOf = (title: string) => {
+  const next = screen.getByRole("heading", {
+    level: 1,
+    name: title,
+  }).nextElementSibling;
+  return next?.tagName === "P" ? next.textContent : null;
+};
+
 describe("AuthForm", () => {
   it("signup names the requirement in the label and links to /login with the redirect", async () => {
     const { expectInternalHrefsToResolve } = await drawSignup({
@@ -311,7 +320,7 @@ describe("AuthForm", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "アカウント登録",
     );
-    expect(screen.getByText("ひとことから、始めましょう。")).toBeTruthy();
+    expect(leadOf("アカウント登録")).toBeNull();
     expect(screen.getByLabelText("パスワード（8文字以上）")).toBeTruthy();
     expect(screen.getByRole("button", { name: "登録する" })).toBeTruthy();
     const link = screen.getByRole("link", { name: "登録済みの方はログイン" });
@@ -325,9 +334,7 @@ describe("AuthForm", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "ログイン",
     );
-    expect(
-      screen.getByText("おかえりなさい。続きを書きましょう。"),
-    ).toBeTruthy();
+    expect(leadOf("ログイン")).toBeNull();
     expect(screen.getByLabelText("パスワード")).toBeTruthy();
     expect(
       screen
@@ -346,8 +353,7 @@ describe("AuthForm", () => {
     const { unmount } = await drawLogin({
       redirectTo: "/ai-clients/authorize?request=blob",
     });
-    expect(screen.getByText(note)).toBeTruthy();
-    expect(screen.queryByText(/おかえりなさい/)).toBeNull();
+    expect(leadOf("ログイン")).toBe(note);
     unmount();
     await drawLogin({ redirectTo: "/settings/ai-clients" });
     expect(screen.queryByText(note)).toBeNull();

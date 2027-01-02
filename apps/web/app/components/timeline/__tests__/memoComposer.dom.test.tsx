@@ -55,9 +55,6 @@ function Openers() {
       <button type="button" onClick={() => composer.open()}>
         書く
       </button>
-      <button type="button" onClick={() => composer.open("例文")}>
-        例文で試す
-      </button>
       <DraftCard />
     </>
   );
@@ -397,30 +394,6 @@ describe("MemoComposerProvider: the draft", () => {
     fireEvent.click(submit());
     await waitFor(() => expect(editor()).toBeNull());
     expect(readMemoDraft(OWNER)).toBeNull();
-  });
-
-  it.each(["破棄する", "投稿する"])(
-    "survives an example opened beside it and ended with %s",
-    async (end) => {
-      mocks.postMemoFn.mockResolvedValue({ memo: { id: "m1" } });
-      writeMemoDraft(OWNER, "書きかけ");
-      await draw();
-      click("例文で試す");
-      expect(field().value).toBe("例文");
-      if (end === "破棄する") click("キャンセル");
-      click(end);
-      await waitFor(() => expect(editor()).toBeNull());
-      expect(readMemoDraft(OWNER)).toBe("書きかけ");
-    },
-  );
-
-  it("takes an example kept for later in after the one already there", async () => {
-    writeMemoDraft(OWNER, "書きかけ");
-    await draw();
-    click("例文で試す");
-    click("キャンセル");
-    click("下書きに保存");
-    expect(readMemoDraft(OWNER)).toBe("書きかけ\n\n例文");
   });
 
   it("lasts for the visit alone when there is no account to keep it under", async () => {

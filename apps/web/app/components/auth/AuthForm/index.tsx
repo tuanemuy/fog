@@ -179,11 +179,10 @@ export function AuthForm({
   // Login makes room for its failure; signup only closes up to its button.
   // Both hold while the next attempt runs, so that nothing moves twice.
   const dense = !signup && failure !== null;
-  const lead = signup
-    ? "ひとことから、始めましょう。"
-    : target.startsWith(AUTHORIZE_PATH)
+  const lead =
+    !signup && target.startsWith(AUTHORIZE_PATH)
       ? "ログイン後に接続の許可を確認します。"
-      : "おかえりなさい。続きを書きましょう。";
+      : undefined;
   return (
     <section aria-labelledby={`${id}-title`} className="lg:h-auth-form">
       <AuthTitle id={`${id}-title`} lead={lead} dense={dense}>

@@ -17,7 +17,7 @@ import { toDisplayError } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
 import { formatDateTime } from "@/presentation/time";
 import { searchMoreFn } from "../actions";
-import { ResultsSection, SearchGuide, useOfferedTopics } from "../SearchScreen";
+import { ResultsSection, useOfferedTopics } from "../SearchScreen";
 import { isSearchOutput } from "../schema";
 import {
   compactSearch,
@@ -43,7 +43,7 @@ export function SearchResults({ topics, search, outcome }: SearchResultsProps) {
   useOfferedTopics(topics);
   switch (outcome.kind) {
     case "idle":
-      return <SearchGuide />;
+      return null;
     case "topicMissing":
       return (
         <div role="status">
@@ -88,11 +88,11 @@ function NothingFound({
       <p className="text-section font-medium wrap-anywhere">
         {`「${keyword}」は見つかりませんでした`}
       </p>
-      <p className="text-body font-medium text-muted">
-        {scoped
-          ? "別の言葉を試すか、「すべて」を選んで検索範囲を広げてください。"
-          : "別のキーワードで検索してみてください。"}
-      </p>
+      {scoped ? (
+        <p className="text-body font-medium text-muted">
+          選んだトピックの中だけを検索しました。
+        </p>
+      ) : null}
     </div>
   );
 }

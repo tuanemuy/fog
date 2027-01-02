@@ -149,10 +149,7 @@ export function SourceMemoPicker({
           </InlineAlert>
         ) : null}
         {search.kind === "found" && found.length === 0 ? (
-          <EmptyState
-            title="見つかりません"
-            description="別の言葉で検索してください。"
-          />
+          <EmptyState title="見つかりません" />
         ) : null}
         {found.length === 0 ? null : (
           <ul aria-label="候補のメモ" className="flex flex-col gap-md">

@@ -108,13 +108,12 @@ describe("AiConnectionsList", () => {
     expect(screen.queryByText("接続中のAIアプリはありません")).toBeNull();
   });
 
-  it("with no active connection, says how to connect one and where", async () => {
+  it("with no active connection, says where one connects", async () => {
     await drawList(connections.slice(2));
     expect(screen.getByText("接続中のAIアプリはありません")).toBeTruthy();
     expect(
-      screen.getByText("AIアプリでfogを選び、アクセスを許可してください。"),
+      screen.getByText(`AIアプリに登録する接続先: ${MCP_URL}`),
     ).toBeTruthy();
-    expect(screen.getByText(new RegExp(MCP_URL))).toBeTruthy();
     expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });

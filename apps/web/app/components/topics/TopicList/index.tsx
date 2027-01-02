@@ -76,7 +76,6 @@ export function TopicList({ initial }: Readonly<{ initial: TopicListView }>) {
         <ResultCard
           wide
           title="トピックはまだありません"
-          description="最初のテーマを決めましょう。"
           action={
             <Button variant="primary-lg" onClick={openCreate}>
               トピックを作成

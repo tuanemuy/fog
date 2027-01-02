@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 export type ResultCardProps = Readonly<{
   title: string;
-  description: string;
+  description?: string;
   /** The one control, as wide as the card (`primary-lg`). */
   action: ReactNode;
   /** The title is the page's `h1` (`usePageHeadingOwner`). */
@@ -34,10 +34,16 @@ export function ResultCard({
       ) : (
         <p className={TITLE_CLASS}>{title}</p>
       )}
-      <p className="mt-sm mb-result text-control font-regular text-muted wrap-anywhere">
-        {description}
-      </p>
-      {action}
+      {description === undefined ? null : (
+        <p className="mt-sm text-control font-regular text-muted wrap-anywhere">
+          {description}
+        </p>
+      )}
+      <div
+        className={`flex flex-col ${description === undefined ? "mt-xl" : "mt-result"}`}
+      >
+        {action}
+      </div>
     </div>
   );
 }
