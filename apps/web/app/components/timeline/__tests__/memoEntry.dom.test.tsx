@@ -39,11 +39,6 @@ const mocks = vi.hoisted(() => ({
     >(),
 }));
 
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-}));
-
 vi.mock("@/components/timeline/actions", () => ({
   postMemoFn: vi.fn(),
   loadTimelinePageFn: vi.fn(),

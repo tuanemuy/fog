@@ -20,11 +20,6 @@ const mocks = vi.hoisted(() => ({
   editDocumentFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
 }));
 
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-}));
-
 vi.mock("@/components/documents/actions", () => ({
   createDocumentFn: vi.fn(),
   editDocumentFn: mocks.editDocumentFn,

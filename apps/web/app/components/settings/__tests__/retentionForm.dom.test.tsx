@@ -18,11 +18,6 @@ const mocks = vi.hoisted(() => ({
     vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
 }));
 
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-}));
-
 vi.mock("@/components/settings/actions", () => ({
   changeTrashRetentionDaysFn: mocks.changeTrashRetentionDaysFn,
 }));

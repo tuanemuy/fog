@@ -31,11 +31,6 @@ const mocks = vi.hoisted(() => ({
   changePasswordFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
 }));
 
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-}));
-
 vi.mock("@/components/settings/actions", () => ({
   changePasswordFn: mocks.changePasswordFn,
 }));
