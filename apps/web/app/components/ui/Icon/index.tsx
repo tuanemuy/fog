@@ -8,6 +8,8 @@ const stroke = {
   strokeLinejoin: "round",
 } as const;
 
+const HASH = "M7.9 2.5L5.9 17.5M14.1 2.5L12.1 17.5M3.3 7.1H17.5M2.5 12.9H16.7";
+
 // The line art, one entry per drawing. Each glyph is drawn once and sized
 // by `IconSize`.
 const ICONS = {
@@ -189,24 +191,14 @@ const ICONS = {
       />
     ),
   },
-  grid: {
+  topic: {
     viewBox: "0 0 20 20",
-    body: (
-      <path
-        d="M3.1 1.7H7.7A1.4 1.4 0 0 1 9.2 3.1V7.7A1.4 1.4 0 0 1 7.7 9.2H3.1A1.4 1.4 0 0 1 1.7 7.7V3.1A1.4 1.4 0 0 1 3.1 1.7ZM12.2 1.7H16.9A1.4 1.4 0 0 1 18.3 3.1V7.7A1.4 1.4 0 0 1 16.9 9.2H12.2A1.4 1.4 0 0 1 10.8 7.7V3.1A1.4 1.4 0 0 1 12.2 1.7ZM3.1 10.8H7.7A1.4 1.4 0 0 1 9.2 12.2V16.9A1.4 1.4 0 0 1 7.7 18.3H3.1A1.4 1.4 0 0 1 1.7 16.9V12.2A1.4 1.4 0 0 1 3.1 10.8ZM12.2 10.8H16.9A1.4 1.4 0 0 1 18.3 12.2V16.9A1.4 1.4 0 0 1 16.9 18.3H12.2A1.4 1.4 0 0 1 10.8 16.9V12.2A1.4 1.4 0 0 1 12.2 10.8Z"
-        fill="currentColor"
-      />
-    ),
+    body: <path d={HASH} strokeWidth="1.5" {...stroke} />,
   },
-  "grid-outline": {
+  // The same hash at the weight of the dock's other tabs.
+  "topic-dock": {
     viewBox: "0 0 20 20",
-    body: (
-      <path
-        d="M2.5 2.5H8.3V8.3H2.5V2.5ZM11.7 2.5H17.5V8.3H11.7V2.5ZM2.5 11.7H8.3V17.5H2.5V11.7ZM11.7 11.7H17.5V17.5H11.7V11.7Z"
-        strokeWidth="1.25"
-        {...stroke}
-      />
-    ),
+    body: <path d={HASH} strokeWidth="1.25" {...stroke} />,
   },
   settings: {
     viewBox: "0 0 20 20",

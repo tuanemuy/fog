@@ -33,11 +33,11 @@ export function TopicFilterSheet({
           value={chosen}
           onChange={setChosen}
           options={[
-            { value: ALL, label: "すべて", icon: "grid" },
+            { value: ALL, label: "すべて", icon: "topic" },
             ...topics.map((topic) => ({
               value: topic.id,
               label: topicLabel(topic.name, topic.archived),
-              icon: "grid" as const,
+              icon: "topic" as const,
             })),
           ]}
         />
