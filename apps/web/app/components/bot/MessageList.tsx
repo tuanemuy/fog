@@ -55,7 +55,7 @@ export function MessageList({
         const next = messages[index + 1];
         return (
           <Fragment key={message.messageId}>
-            <li>
+            <li data-message={message.messageId}>
               {message.role === "user" ? (
                 <UserMessage
                   message={message}

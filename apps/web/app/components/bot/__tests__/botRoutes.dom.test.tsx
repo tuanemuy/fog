@@ -1,4 +1,5 @@
 import type { ToolCallStateView } from "@repo/core/application/bot/view";
+import { createBrowserHistory } from "@tanstack/react-router";
 import {
   act,
   cleanup,
@@ -19,6 +20,7 @@ import {
 } from "vitest";
 import { SCREEN_SCROLL_SELECTOR } from "@/components/layout/screen";
 import {
+  holdSession,
   open,
   type Router,
   serve,
@@ -1130,6 +1132,9 @@ describe("where a conversation is read", () => {
     fireEvent.scroll(frame());
   };
   let height: MockInstance<() => number>;
+  const MESSAGE = 300;
+  /** How high what stands above the messages is. */
+  let above: number;
   /** The screen grows, or the frame it is read in changes. */
   let resize: (to: number, what?: "screen" | "frame") => void;
 
@@ -1139,6 +1144,22 @@ describe("where a conversation is read", () => {
     height = vi
       .spyOn(Element.prototype, "scrollHeight", "get")
       .mockReturnValue(HEIGHT);
+    above = 0;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const row = [...document.querySelectorAll("[data-message]")].indexOf(
+          this,
+        );
+        return row < 0
+          ? new DOMRect()
+          : new DOMRect(
+              0,
+              above + row * MESSAGE - frame().scrollTop,
+              0,
+              MESSAGE,
+            );
+      },
+    );
     const watched: Readonly<{ element: Element; changed: () => void }>[] = [];
     resize = (to, what = "screen") => {
       height.mockReturnValue(to);
@@ -1166,9 +1187,15 @@ describe("where a conversation is read", () => {
       // A browser tells of a scroll only later.
       queueMicrotask(() => this.dispatchEvent(new Event("scroll")));
     } as never;
+    // The only thing an address names here is the whole of the screen.
+    Element.prototype.scrollIntoView = () => {
+      frame().scrollTop = 0;
+    };
   });
   afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
     height.mockRestore();
+    vi.mocked(Element.prototype.getBoundingClientRect).mockRestore();
     vi.unstubAllGlobals();
   });
 
@@ -1284,7 +1311,10 @@ describe("where a conversation is read", () => {
     await screen.findByText("最初の返事");
     readAt(200);
     fireEvent(window, new Event("pagehide"));
-    expect(keptPlace(visitOf(router.latestLocation))).toBe(200);
+    expect(keptPlace(visitOf(router.latestLocation))).toEqual({
+      message: backend.conversation.messages[0]?.messageId,
+      top: -200,
+    });
   });
 
   it("is its end when the browser keeps no place", async () => {
@@ -1297,6 +1327,12 @@ describe("where a conversation is read", () => {
     const router = await openFromTimeline();
     await screen.findByText("最初の返事");
     readAt(200);
+    press("会話の操作");
+    await waitFor(() => press("bot の設定"));
+    await waitFor(() => expect(document.querySelector("textarea")).toBeNull());
+    press("戻る");
+    await waitFor(() => expect(composer()).toBeDefined());
+    expect(frame().scrollTop).toBe(200);
     await go(router, "/trash");
     act(() => router.history.back());
     await waitFor(() => expect(composer()).toBeDefined());
@@ -1329,7 +1365,14 @@ describe("where a conversation is read", () => {
     await act(() => router.invalidate());
     await browserRead();
     expect(frame().scrollTop).toBe(HEIGHT + 500);
-    readAt(HEIGHT + 100);
+    // The browser tells of a scroll later.
+    frame().scrollTop = HEIGHT + 100;
+    backend.conversation.changeElsewhere(() => {
+      backend.conversation.title = "もう一度付けた名前";
+    });
+    await act(() => router.invalidate());
+    await browserRead();
+    expect(frame().scrollTop).toBe(HEIGHT + 100);
     resize(HEIGHT + 1000);
     expect(frame().scrollTop).toBe(HEIGHT + 100);
     readAt(HEIGHT + 1000);
@@ -1371,18 +1414,136 @@ describe("where a conversation is read", () => {
     height.mockReturnValue(HEIGHT + 900);
     press("以前のメッセージを表示");
     await screen.findByText("質問");
-    expect(frame().scrollTop).toBe(700);
+    expect(frame().scrollTop).toBe(200 + 2 * MESSAGE);
+    // The next visit begins without them.
+    await go(router, "/trash");
+    act(() => router.history.back());
+    await screen.findByText("はい");
+    expect(screen.queryByText("質問")).toBeNull();
+    expect(frame().scrollTop).toBe(200);
+    // What was read among them is not there to go back to.
+    press("以前のメッセージを表示");
+    await screen.findByText("質問");
+    readAt(100);
+    await go(router, "/trash");
+    act(() => router.history.back());
+    await screen.findByText("はい");
+    await browserRead();
+    expect(frame().scrollTop).toBe(HEIGHT + 900);
+    press("以前のメッセージを表示");
+    await screen.findByText("質問");
+    expect(frame().scrollTop).toBe(HEIGHT + 900);
   });
+
+  it("is where it was last scrolled to, also while the next screen loads", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(100);
+    const release = holdFeed("Trash");
+    act(() => void router.navigate({ to: "/trash" }));
+    readAt(200);
+    await act(async () => release());
+    await screen.findByText(/^Trash/);
+    act(() => router.history.back());
+    await waitFor(() => expect(composer()).toBeDefined());
+    await browserRead();
+    expect(frame().scrollTop).toBe(200);
+  });
+
+  it("stays on the same lines when what is above them changes its height", async () => {
+    await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(400);
+    above = 50;
+    resize(HEIGHT + 50);
+    expect(frame().scrollTop).toBe(450);
+    // A scroll is taken as it is, also one not told of yet, and is not ended.
+    frame().scrollTop = 500;
+    const puts = vi.spyOn(Element.prototype, "scrollTop", "set");
+    onTestFinished(() => puts.mockRestore());
+    resize(HEIGHT + 90);
+    expect(puts).not.toHaveBeenCalled();
+    above = 0;
+    resize(HEIGHT + 40);
+    expect(frame().scrollTop).toBe(450);
+  });
+
+  it("is a place under all of the messages, too", async () => {
+    await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(2 * MESSAGE + 50);
+    above = 50;
+    resize(HEIGHT + 50);
+    expect(frame().scrollTop).toBe(2 * MESSAGE + 100);
+  });
+
+  it("is where it was left near the end, before the notices there are drawn", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    resize(HEIGHT + 130);
+    readAt(HEIGHT - 50);
+    await go(router, "/trash");
+    height.mockReturnValue(HEIGHT);
+    act(() => router.history.back());
+    await waitFor(() => expect(composer()).toBeDefined());
+    await browserRead();
+    fireEvent.scroll(frame());
+    resize(HEIGHT + 130);
+    expect(frame().scrollTop).toBe(HEIGHT - 50);
+  });
+
+  it("is kept by visit when another of the same address comes in its place", async () => {
+    const router = await openFromTimeline();
+    await screen.findByText("最初の返事");
+    readAt(200);
+    await go(router, "/trash");
+    await go(router, "/bot/c1");
+    await screen.findByText("最初の返事");
+    readAt(100);
+    act(() => router.history.go(-2));
+    await browserRead();
+    expect(frame().scrollTop).toBe(200);
+    readAt(400);
+    await go(router, "/trash");
+    act(() => router.history.back());
+    await waitFor(() => expect(composer()).toBeDefined());
+    await browserRead();
+    expect(frame().scrollTop).toBe(400);
+  });
+
+  it.each([200, HEIGHT])(
+    "is where it was left (%i) by 「本文へ移動」, which the browser follows first",
+    async (place) => {
+      window.history.pushState(null, "", "/bot/c1");
+      const history = createBrowserHistory();
+      onTestFinished(() => {
+        history.destroy();
+        window.history.pushState(null, "", "/");
+      });
+      const router = await open("/", (router) =>
+        router.update({ ...router.options, history }),
+      );
+      await screen.findByText("最初の返事");
+      await browserRead();
+      readAt(place);
+      const answer = holdSession();
+      fireEvent.click(screen.getByText("本文へ移動"));
+      await waitFor(() => expect(router.latestLocation.hash).toBe("main"));
+      readAt(0);
+      await act(async () => answer());
+      await browserRead();
+      expect(frame().scrollTop).toBe(0);
+      readAt(300);
+      act(() => history.back());
+      await waitFor(() => expect(router.latestLocation.hash).toBe(""));
+      await browserRead();
+      expect(frame().scrollTop).toBe(place);
+    },
+  );
 
   it("is left alone when the address names a place in the screen", async () => {
     const router = await openFromTimeline();
     await screen.findByText("最初の返事");
-    Element.prototype.scrollIntoView = () => {
-      frame().scrollTop = 0;
-    };
-    onTestFinished(() => {
-      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
-    });
     const name = (hash: string) =>
       act(() => router.navigate({ to: "/bot/c1", hash } as never));
     readAt(200);
