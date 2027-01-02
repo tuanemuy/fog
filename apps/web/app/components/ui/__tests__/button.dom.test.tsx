@@ -15,6 +15,13 @@ const SIGNATURE: Record<ButtonVariant, readonly string[]> = {
   "primary-sm": ["bg-dock", "p-(--pad-btn-sm)", "min-w-submit"],
   "primary-pill": ["bg-dock", "p-(--pad-btn-pill)", "rounded-full"],
   secondary: ["bg-surface", "p-(--pad-btn)", "text-ink"],
+  google: [
+    "bg-google-fill",
+    "p-(--pad-google)",
+    "text-google-ink",
+    "font-google",
+    "inset-ring-google-line",
+  ],
   quiet: ["bg-canvas", "p-(--pad-btn)", "text-ink"],
   chip: ["bg-surface", "p-(--pad-chip)", "rounded-full"],
   "chip-current": ["bg-dock", "p-(--pad-chip)", "rounded-full"],

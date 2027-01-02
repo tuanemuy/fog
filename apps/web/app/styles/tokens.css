@@ -134,6 +134,23 @@
 }
 
 :root {
+  /* Google のボタン — 値は Figma ではなく Google のブランドガイドラインのライトの配色。
+     https://developers.google.com/identity/branding-guidelines
+     Google Sans に無い和文は Noto Sans JP で出る。上下の余白は、行の高さの違う
+     ほかのボタンと高さがそろう値 */
+  --color-google-fill: #ffffff;
+  --color-google-ink: #1f1f1f;
+  --color-google-line: #747775;
+  --font-google:
+    "Google Sans Variable", "Noto Sans JP Variable", "Noto Sans JP",
+    "Hiragino Sans", sans-serif;
+  --text-google: 0.875rem;
+  --leading-google: 1.25rem;
+  --space-google: 0.625rem;
+  --pad-google: 1.03125rem 0.75rem;
+}
+
+:root {
   --bp-sm: 640px;
   --bp-md: 768px;
   --bp-lg: 1024px;

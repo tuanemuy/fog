@@ -207,6 +207,26 @@ describe("AuthForm — SSO and the entries around the form", () => {
     expectInternalHrefsToResolve();
   });
 
+  // The logo is beside the words that name the button, so it has none itself.
+  // It may only stand on the ground Google sets, which is no other provider's.
+  it.each([
+    ["login", drawLogin, "Google で続行", "Apple で続行"],
+    ["signup", drawSignup, "Google で登録", "Apple で登録"],
+  ] as const)(
+    "draws Google's button in its own look with the logo first on %s, and another provider's in fog's",
+    async (_, drawForm, google, apple) => {
+      await drawForm();
+      const link = screen.getByRole("link", { name: google });
+      const logo = link.querySelector("img");
+      expect(link.firstChild).toBe(logo);
+      expect(logo?.getAttribute("alt")).toBe("");
+      expect(link.classList.contains("bg-google-fill")).toBe(true);
+      const other = screen.getByRole("link", { name: apple });
+      expect(other.querySelector("img, svg")).toBeNull();
+      expect(other.classList.contains("bg-surface")).toBe(true);
+    },
+  );
+
   // P-01: the form's own button first, the providers under it.
   it("puts the providers after the form's button", async () => {
     await drawLogin();

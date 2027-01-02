@@ -35,6 +35,7 @@
     "secrets:push": "tsx scripts/stage-secrets.ts push"
   },
   "dependencies": {
+    "@fontsource-variable/google-sans": "^6.0.2",
     "@fontsource-variable/manrope": "^6.0.0",
     "@fontsource-variable/noto-sans-jp": "^6.0.0",
     "@repo/core": "workspace:*",

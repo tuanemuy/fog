@@ -1,4 +1,4 @@
-import { ButtonAnchor } from "@/components/ui/ButtonAnchor";
+import { ProviderButton } from "../ProviderButton";
 import type { SsoErrorCode } from "../schema";
 
 const PROVIDER_NAMES: Readonly<Record<string, string>> = {
@@ -47,9 +47,7 @@ export function renderSsoError(code: SsoErrorCode): string {
 
 /**
  * The SSO half of P-01 / P-02: a white button per provider under 「または」.
- * They are `ButtonAnchor`s, because the round trip is a redirect chain the
- * bare handler owns — neither a server function nor a route the router
- * serves. Drawn from `AppConfig.ssoProviders` — only a provider with an
+ * Drawn from `AppConfig.ssoProviders` — only a provider with an
  * adapter is offered — and absent altogether when none is configured.
  */
 export function SsoButtons({
@@ -80,13 +78,14 @@ export function SsoButtons({
         aria-label="外部アカウント"
       >
         {providers.map((provider) => (
-          <ButtonAnchor
+          <ProviderButton
             key={provider}
+            provider={provider}
             variant="secondary"
             href={ssoStartHref(provider, mode, redirectTo)}
           >
             {ssoButtonLabel(provider, mode)}
-          </ButtonAnchor>
+          </ProviderButton>
         ))}
       </nav>
     </>

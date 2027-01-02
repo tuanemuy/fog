@@ -41,11 +41,15 @@
   --color-urgent: var(--color-urgent);
   --color-hover: var(--color-hover);
   --color-scrim: var(--color-scrim);
+  --color-google-fill: var(--color-google-fill);
+  --color-google-ink: var(--color-google-ink);
+  --color-google-line: var(--color-google-line);
   --color-focus: var(--color-focus);
   --color-focus-danger: var(--color-focus-danger);
 
   /* Typography */
   --font-base: var(--font-base);
+  --font-google: var(--font-google);
   --default-font-family: var(--font-base);
 
   --text-caption: var(--text-caption);
@@ -56,6 +60,8 @@
   --text-meta--line-height: var(--leading-meta);
   --text-body: var(--text-body);
   --text-body--line-height: var(--leading-body);
+  --text-google: var(--text-google);
+  --text-google--line-height: var(--leading-google);
   --text-label: var(--text-label);
   --text-label--line-height: var(--leading-label);
   --text-field: var(--text-field);
@@ -90,6 +96,7 @@
   --spacing-2xl: var(--space-2xl);
   --spacing-3xl: var(--space-3xl);
   --spacing-result: var(--space-result);
+  --spacing-google: var(--space-google);
   --spacing-gutter: var(--space-gutter);
   --spacing-edge: var(--space-edge);
   --spacing-back: var(--space-back);
