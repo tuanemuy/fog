@@ -14,6 +14,7 @@ import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { arriving } from "@/components/__tests__/arriving";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import { sessionEnded } from "@/components/__tests__/sessionEnded";
 import { toastRegion } from "@/components/__tests__/toastFrame";
 import { AppShell } from "@/components/layout/AppShell";
 import { SCREEN_SCROLL_SELECTOR } from "@/components/layout/screen";
@@ -49,11 +50,6 @@ const mocks = vi.hoisted(() => ({
     vi.fn<
       (input: { data: { memoId: string; body: string } }) => Promise<unknown>
     >(),
-}));
-
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
 }));
 
 vi.mock("@/components/timeline/actions", () => ({
@@ -516,6 +512,14 @@ describe("TimelineBoard infinite scroll", () => {
     await screen.findByText("older memo");
     expect(mocks.loadTimelinePageFn).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("goes to the login when the session ended before the next page", async () => {
+    mocks.loadTimelinePageFn.mockRejectedValueOnce(sessionEnded());
+    const { router } = await renderBoard(withOlderPage());
+    await waitFor(() => expect(sentinel("older")).toBeDefined());
+    intersect(sentinel("older") as Element);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
   });
 
   // The window is a fixed number of memos from the newest one, so a new memo
@@ -1281,6 +1285,18 @@ describe("TimelineBoard: delete is owned by the board", () => {
       expect(mocks.softDeleteMemoFn).toHaveBeenCalledTimes(2),
     );
     await waitFor(() => expect(document.getElementById("memo-m1")).toBeNull());
+  });
+
+  it("goes to the login when the session has ended", async () => {
+    mocks.softDeleteMemoFn.mockRejectedValueOnce(sessionEnded());
+    const { router } = await renderBoard(
+      page([memo("m1", "kept", JAN_1_LATE)]),
+    );
+    const dialog = await openDeleteDialog();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "ゴミ箱に移動" }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
   });
 
   it("says why when the reason is one to act on", async () => {

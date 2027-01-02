@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { writingFailure } from "@/components/auth/failure";
 import { KnowledgeBody } from "@/components/knowledge/KnowledgeBody";
 import { useRequiredText } from "@/components/knowledge/useRequiredText";
 import { HeaderBar } from "@/components/layout/PageHeader";
@@ -14,7 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { TextField } from "@/components/ui/TextField";
 import { useFocusKept } from "@/components/ui/useFocusKept";
-import { blankFieldMessage, displayFailure } from "@/presentation/errorDisplay";
+import { blankFieldMessage } from "@/presentation/errorDisplay";
 import { BodyField } from "../BodyField";
 
 export type DocumentDraft = Readonly<{ title: string; body: string }>;
@@ -66,7 +67,7 @@ export function DocumentForm({
 }: DocumentFormProps) {
   const title = useRequiredText(initial?.title ?? "");
   const [body, setBody] = useState(initial?.body ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const [phase, setPhase] = useState<"idle" | "pending" | "saved">("idle");
   const [refusals, setRefusals] = useState(0);
   const locked = useRef(false);
@@ -83,7 +84,7 @@ export function DocumentForm({
     try {
       outcome = await onSubmit({ title: title.value, body });
     } catch (failure) {
-      setError(displayFailure(failure, whatFailed));
+      setError(writingFailure(failure, whatFailed));
     }
     if (outcome === "held") setRefusals((count) => count + 1);
     locked.current = outcome === "saved";

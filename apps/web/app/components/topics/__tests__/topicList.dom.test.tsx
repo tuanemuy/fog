@@ -9,6 +9,10 @@ import {
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
 import { TopicList } from "@/components/topics/TopicList";
@@ -296,6 +300,16 @@ describe("TopicList: create", () => {
     expect(cardNames()).toEqual(["旅", "既存"]);
   });
 
+  it("keeps the sheet and the draft when the session has ended", async () => {
+    mocks.createTopicFn.mockRejectedValue(sessionEnded());
+    await draw([topic("a", "既存")]);
+    const { form, name } = openCreate();
+    fireEvent.change(name, { target: { value: "旅" } });
+    fireEvent.submit(form);
+    expectSessionEnded(await screen.findByRole("alert"));
+    expect(name.value).toBe("旅");
+  });
+
   it("gives the rule's own words when the name is refused for one", async () => {
     mocks.createTopicFn.mockRejectedValue(
       new AppServerError({
@@ -389,6 +403,17 @@ describe("TopicList: edit", () => {
     expect(alert.textContent).toBe("保存できませんでした。再試行");
     expect(name.value).toBe("後");
     expect(cardNames()).toEqual(["前"]);
+  });
+
+  it("keeps the sheet and the draft when the session has ended", async () => {
+    mocks.updateTopicFn.mockRejectedValue(sessionEnded());
+    await draw([topic("a", "前")]);
+    choose("前", "トピックを編集");
+    const { form, name } = sheet("トピックを編集");
+    fireEvent.change(name, { target: { value: "後" } });
+    fireEvent.submit(form);
+    expectSessionEnded(await screen.findByRole("alert"));
+    expect(name.value).toBe("後");
   });
 });
 

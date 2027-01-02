@@ -2,15 +2,13 @@
 
 import type { ConflictView, MemoView } from "@repo/core/application/memo/view";
 import { useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
+import { writingFailure } from "@/components/auth/failure";
 import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
-import {
-  displayFailure,
-  isOptimisticLockFailure,
-} from "@/presentation/errorDisplay";
+import { isOptimisticLockFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import { formatDateTime, formatPostedAt } from "@/presentation/time";
 import { editMemoFn } from "../actions";
 import { actorLabel } from "../actorLabel";
@@ -19,8 +17,8 @@ import { isEditMemoResult } from "../schema";
 
 export type MemoEditDialogProps = Readonly<{
   /**
-   * May be refetched while the editor is open: the body and the version the
-   * editor starts from are read once, when it opens.
+   * As it was when the editor opened, and not refetched under it: a later
+   * version would hide another writer from the save.
    */
   memo: MemoView;
   /** The saved memo, for an owner that holds a list of its own. */
@@ -44,13 +42,9 @@ export function MemoEditDialog({
   const router = useRouter();
   const toast = useToast();
   const today = useToday();
-  const edit = useServerFn(editMemoFn);
   const [body, setBody] = useState(memo.body);
-  // The OCC token the editor started from. Held apart from `memo.version`
-  // so a refetch while the editor is open cannot hide another writer.
-  const [startedVersion] = useState(memo.version);
   const [conflict, setConflict] = useState<ConflictView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
 
@@ -62,14 +56,16 @@ export function MemoEditDialog({
     setError(null);
     try {
       const result = readServerFnResult(
-        await edit({
-          data: {
-            memoId: memo.id,
-            body,
-            // 「上書き保存」 goes on top of the version the notice showed.
-            expectedVersion: conflict?.currentVersion ?? startedVersion,
-          },
-        }),
+        await stayingHere(
+          editMemoFn({
+            data: {
+              memoId: memo.id,
+              body,
+              // 「上書き保存」 goes on top of the version the notice showed.
+              expectedVersion: conflict?.currentVersion ?? memo.version,
+            },
+          }),
+        ),
         isEditMemoResult,
         "editMemoFn",
       );
@@ -85,7 +81,7 @@ export function MemoEditDialog({
       }
     } catch (failure) {
       setError(
-        displayFailure(
+        writingFailure(
           failure,
           "保存できませんでした。変更内容は残っています。",
         ),

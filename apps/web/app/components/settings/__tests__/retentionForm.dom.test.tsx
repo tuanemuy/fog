@@ -1,6 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { toastsShown, withToasts } from "@/components/__tests__/toastFrame";
 import {
   RETENTION_SAVED_MESSAGE,
@@ -12,11 +16,6 @@ import { AppServerError } from "@/presentation/errorResponse";
 const mocks = vi.hoisted(() => ({
   changeTrashRetentionDaysFn:
     vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
-}));
-
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
 }));
 
 vi.mock("@/components/settings/actions", () => ({
@@ -161,6 +160,23 @@ describe("RetentionForm", () => {
       expect(toastsShown()).toEqual([]);
     },
   );
+
+  it("keeps what was typed when the session has ended, and saves it after a login in another tab", async () => {
+    mocks.changeTrashRetentionDaysFn
+      .mockRejectedValueOnce(sessionEnded())
+      .mockResolvedValueOnce({ retentionDays: 5 });
+    await drawForm();
+    type("5");
+    fireEvent.submit(form());
+    expectSessionEnded(await screen.findByRole("alert"));
+    expect(input().value).toBe("5");
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.submit(form());
+    await waitFor(() =>
+      expect(toastsShown()).toEqual([RETENTION_SAVED_MESSAGE]),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 
   it("keeps what was typed on a failed save and tries it again from the message", async () => {
     mocks.changeTrashRetentionDaysFn

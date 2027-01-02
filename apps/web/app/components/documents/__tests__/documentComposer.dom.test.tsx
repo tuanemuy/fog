@@ -1,6 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
 import { DocumentComposer } from "@/components/documents/DocumentComposer";
@@ -15,11 +19,6 @@ import { DOCUMENT } from "./fixtures";
 const mocks = vi.hoisted(() => ({
   createDocumentFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
   loadTimelinePageFn: vi.fn<(input: { data: unknown }) => Promise<unknown>>(),
-}));
-
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
 }));
 
 vi.mock("@/components/documents/actions", () => ({
@@ -195,6 +194,26 @@ describe("DocumentComposer: the form", () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     expect(mocks.createDocumentFn).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the draft when the session has ended, and 再試行 posts it after a login in another tab", async () => {
+    mocks.createDocumentFn.mockRejectedValueOnce(sessionEnded());
+    mocks.createDocumentFn.mockResolvedValueOnce({
+      ...DOCUMENT,
+      id: "d-new",
+      sourceMemoIds: [],
+    });
+    const { form, title, body, navigate } = await draw();
+    fireEvent.change(title, { target: { value: "残る" } });
+    fireEvent.change(body, { target: { value: "残る本文" } });
+    fireEvent.submit(form);
+    const alert = await screen.findByRole("alert");
+    expectSessionEnded(alert);
+    expect(title.value).toBe("残る");
+    expect(body.value).toBe("残る本文");
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
   });
 
   it("gives the rule's own words when a value is refused for one", async () => {
@@ -424,6 +443,22 @@ describe("DocumentComposer: the memo picker", () => {
       await within(sheet).findByRole("button", { name: /見つかった/ }),
     ).toBeTruthy();
     expect(within(sheet).queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the document under it when the session ended before a search", async () => {
+    mocks.loadTimelinePageFn.mockRejectedValueOnce(sessionEnded());
+    mocks.loadTimelinePageFn.mockResolvedValueOnce(page(memo("m9", "候補")));
+    const { body, navigate } = await draw();
+    fireEvent.change(body, { target: { value: "残る本文" } });
+    const { sheet } = await openPicker();
+    const alert = await within(sheet).findByRole("alert");
+    expectSessionEnded(alert);
+    expect(body.value).toBe("残る本文");
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
+    expect(
+      await within(sheet).findByRole("button", { name: /候補/ }),
+    ).toBeTruthy();
   });
 
   it("shows the last search's answer when an earlier one comes in after it", async () => {

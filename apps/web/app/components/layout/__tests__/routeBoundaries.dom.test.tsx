@@ -24,11 +24,6 @@ import { RoutePendingFallback } from "@/components/ui/RoutePendingFallback";
 import { reportRouteError } from "@/presentation/errorDisplay";
 import { getRouter } from "@/router";
 
-vi.mock("@tanstack/react-start", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-start")>()),
-  useServerFn: (fn: unknown) => fn,
-}));
-
 const production = getRouter();
 
 function productionRoute(id: string): AnyRoute {

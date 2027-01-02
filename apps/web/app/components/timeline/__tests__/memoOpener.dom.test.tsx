@@ -14,13 +14,17 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithRouter } from "@/components/__tests__/renderWithRouter";
+import {
+  expectSessionEnded,
+  sessionEnded,
+} from "@/components/__tests__/sessionEnded";
 import { withShell } from "@/components/__tests__/shellFrame";
 import { toastsShown } from "@/components/__tests__/toastFrame";
 import { useLandingFocus } from "@/components/layout/useLandingFocus";
-import { useOpenMemo } from "@/components/timeline/MemoOpener";
+import { useEditMemo, useOpenMemo } from "@/components/timeline/MemoOpener";
 import { AppServerError } from "@/presentation/errorResponse";
 
 type Input<T> = { data: T };
@@ -81,9 +85,31 @@ function Row({ memoId = "m1" }: Readonly<{ memoId?: string }>) {
   );
 }
 
+/** Every save the held memo's list heard of. */
+const onSaved = vi.fn();
+
+/** A row of a list that holds the memo whole, as the timeline does. */
+function HeldRow() {
+  const edit = useEditMemo();
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        // What a browser does with the focus on a press; jsdom does not.
+        event.currentTarget.focus();
+        edit(MEMO, onSaved);
+      }}
+    >
+      m1の抜粋
+    </button>
+  );
+}
+
 /** Resolves once the page's own first load is over, as on a page in use. */
-async function draw() {
-  const drawn = await renderWithRouter(withShell(<Row />), { path: "/search" });
+async function draw(Pressed: ComponentType = Row) {
+  const drawn = await renderWithRouter(withShell(<Pressed />), {
+    path: "/search",
+  });
   await waitFor(() =>
     expect(drawn.router.state.resolvedLocation).toBeDefined(),
   );
@@ -285,10 +311,38 @@ describe("opening a memo named by another screen", () => {
     expect(document.activeElement).toBe(screen.getByRole("main"));
   });
 
-  it("refuses to run outside the shell", () => {
+  it("keeps what is written when the session has ended", async () => {
+    mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
+    mocks.editMemoFn.mockRejectedValue(sessionEnded());
+    const { router } = await draw();
+    press();
+    fireEvent.change(await editor(), { target: { value: "書きかけ" } });
+    fireEvent.click(submit());
+    expectSessionEnded(await screen.findByRole("alert"));
+    expect((await editor()).value).toBe("書きかけ");
+    expect(submit("再試行").disabled).toBe(false);
+    expect(router.state.location.pathname).toBe("/search");
+  });
+
+  it.each([
+    ["by its id", Row],
+    ["whole", HeldRow],
+  ])("refuses to run outside the shell, %s", (_, Pressed) => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(() => render(<Row />)).toThrow(/MemoOpenerProvider/);
+    expect(() => render(<Pressed />)).toThrow(/MemoOpenerProvider/);
     quiet.mockRestore();
+  });
+});
+
+describe("opening a memo its list holds whole", () => {
+  it("opens the editor at once, without reading the memo", async () => {
+    await draw(HeldRow);
+    press();
+    expect(
+      within(dialog() as HTMLElement).getByRole<HTMLTextAreaElement>("textbox")
+        .value,
+    ).toBe(MEMO.body);
+    expect(mocks.loadMemoToEditFn).not.toHaveBeenCalled();
   });
 });
 
@@ -450,7 +504,10 @@ describe("a memo that cannot be opened", () => {
   });
 });
 
-describe("leaving the screen the editor was opened over", () => {
+describe.each([
+  ["by its id", Row],
+  ["whole", HeldRow],
+])("leaving the screen over which a memo was opened %s", (how, Pressed) => {
   let arrive: () => void = () => {};
 
   function Root() {
@@ -483,7 +540,7 @@ describe("leaving the screen the editor was opened over", () => {
           component: () => (
             <>
               <h1>検索</h1>
-              <Row />
+              <Pressed />
             </>
           ),
         }),
@@ -519,16 +576,19 @@ describe("leaving the screen the editor was opened over", () => {
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
-  it("opens nothing over the next screen when the memo comes only then", async () => {
-    const answer = deferred<unknown>();
-    mocks.loadMemoToEditFn.mockReturnValue(answer.promise);
-    const router = await drawScreens();
-    press();
-    await back(router);
-    answer.resolve(FOUND);
-    await settle();
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
+  it.runIf(how === "by its id")(
+    "opens nothing over the next screen when the memo comes only then",
+    async () => {
+      const answer = deferred<unknown>();
+      mocks.loadMemoToEditFn.mockReturnValue(answer.promise);
+      const router = await drawScreens();
+      press();
+      await back(router);
+      answer.resolve(FOUND);
+      await settle();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
 
   /** jsdom knows no `inert`: behind a modal dialog nothing takes the focus. */
   const blockFocusBehindDialog = () => {
@@ -571,6 +631,8 @@ describe("leaving the screen the editor was opened over", () => {
     answer.resolve(SAVED);
     await waitFor(() => expect(toastsShown()).toEqual(["メモを保存しました"]));
     expect(dialog()).toBeNull();
+    // The list hears of it although it was left.
+    expect(onSaved.mock.calls).toEqual(how === "whole" ? [[SAVED.memo]] : []);
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole("heading", { name: "タイムライン" }),
@@ -615,7 +677,7 @@ describe("leaving the screen the editor was opened over", () => {
     mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
     const answer = deferred<unknown>();
     mocks.editMemoFn.mockReturnValueOnce(answer.promise);
-    const { router } = await draw();
+    const { router } = await draw(Pressed);
     press();
     fireEvent.change(await editor(), { target: { value: "書き直した" } });
     fireEvent.click(submit());
@@ -673,7 +735,7 @@ describe("leaving the screen the editor was opened over", () => {
   /** `/search` on its way to `/topics`, which it reaches on `release`. */
   async function drawOnItsWay() {
     mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
-    const { router } = await draw();
+    const { router } = await draw(Pressed);
     let release: () => void = () => {};
     const waiting = new Promise<void>((resolve) => {
       release = resolve;
@@ -740,7 +802,7 @@ describe("leaving the screen the editor was opened over", () => {
 
   it("closes when the same screen goes to another search, and not when it reloads", async () => {
     mocks.loadMemoToEditFn.mockResolvedValue(FOUND);
-    const { router } = await draw();
+    const { router } = await draw(Pressed);
     press();
     await editor();
     await act(() => router.invalidate());

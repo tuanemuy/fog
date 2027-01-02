@@ -10,7 +10,7 @@ Basic design principles:
 - **Keep data fetching, authorization, and usecase invocation entirely inside server components.** Treat the loader as "a thin proxy for pulling a server component in as an RSC payload".
 - **`throw` errors.** There is no need to convert them to status codes and return them via `data()`. Throwing `redirect({ to })` lets the router pick it up, and any other exception falls back to the router's default error component, drawn in the screen's frame (see "Error / Not Found"); if the screen was already there, it stays (see "When a reload fails"). Absence that is a screen state (a deleted document) is rendered by the server component itself, not thrown.
 - **Carve out only the parts that need client state with `"use client"`.** Make only the parts that hold forms or interactions into client components.
-- **When calling a server function from the client, wrap it with `useServerFn(fn)` and read what it resolves to through `readServerFnResult`.** The first makes `throw redirect({ to })` inside the usecase navigate automatically; the second turns a response of an unexpected shape into a system error instead of a phantom success.
+- **When calling a server function from the client, wrap it with `useServerFn(fn)` and read what it resolves to through `readServerFnResult`.** The first makes `throw redirect({ to })` inside the usecase navigate automatically; the second turns a response of an unexpected shape into a system error instead of a phantom success. A save of something typed is called through `stayingHere` instead of `useServerFn`, so that an ended session does not take the typed text off the screen (see "A session that ended while something is being written").
 - **The primitives are React 19's own** — `useActionState` for forms, `useTransition` + `useOptimistic` for inline actions, plain `<form>` elements, `router.invalidate()` to reconcile. No query cache, no form library, no toast library: none of these is a dependency of `apps/web`.
 
 ## RSC owner patterns
@@ -206,7 +206,7 @@ A loader-owned RSC list can reflect within-element state immediately via an item
 
 **Who calls the server function is determined by "the kind of operation"**:
 
-- In-item operations (an edit, a topic's 完了) have the leaf call the server function itself. Since the request itself doesn't change membership and the leaf survives it, its pending or optimistic state and its error display live there too (`MemoEditDialog`, which `MemoEntry` opens, and `editMemoFn`, `TopicDetail` and its `useOptimistic` 完了).
+- In-item operations (a topic's 完了) have the leaf call the server function itself. Since the request itself doesn't change membership and the leaf survives it, its pending or optimistic state and its error display live there too (`TopicDetail` and its `useOptimistic` 完了). A memo's edit is not among them: a move away from the timeline takes the leaf along while the save is on its way, so the shell hosts the editor and `MemoEntry` only opens it (`useEditMemo`).
 - Operations that change membership (add / remove) have the owner (the island) call the server function. In particular, **delete must be called by the owner**: with optimistic deletion the leaf unmounts before the request settles, so the error UI placed in the leaf would be discarded. **Add is not optimistic**: the editor stays open and pending until the server has confirmed, so a failure leaves what was written in its place, and the new item joins the list with the refetch (`MemoComposerProvider`) or from the confirmed answer (`TopicsBoard`).
 
 Every operation calls `router.invalidate()` once it settles, and the optimistic list is re-based onto the refetched latest value (it reverts automatically on failure). The reference implementation is `apps/web/app/components/timeline/TimelineBoard`; the worked example below is its shape. Where the header or a draft stands outside the list's error boundary (`TopicsBoard`), the owner stands there too: the boundary drops the list when its first load fails, and what was added and what was removed must not part ways with it.
@@ -372,7 +372,7 @@ The `import "@tanstack/react-start/server-only";` at the top of the file is a ma
 
 ## Server Function (mutation)
 
-Consolidate state-changing operations into `createServerFn({ method: "POST" })`. For reads, use `createServerFn({ method: "GET" })`, expressing whether there are side effects via the method. For both, always prepend `.middleware([errorResponseMiddleware, noStoreMiddleware])`, and have the first middleware catch throws from **both** `inputValidator` and the handler and convert them into the `AppServerError` envelope and an HTTP status. The client wraps it with `useServerFn(fn)`, reads the resolved value through `readServerFnResult`, and passes the call to React 19's **`useActionState` / `useTransition` / `useOptimistic`**. A generic hook (a `useServerAction`-style wrapper) is intentionally not provided.
+Consolidate state-changing operations into `createServerFn({ method: "POST" })`. For reads, use `createServerFn({ method: "GET" })`, expressing whether there are side effects via the method. For both, always prepend `.middleware([errorResponseMiddleware, noStoreMiddleware])`, and have the first middleware catch throws from **both** `inputValidator` and the handler and convert them into the `AppServerError` envelope and an HTTP status. The client wraps it with `useServerFn(fn)` (or, where something typed is saved, `stayingHere`), reads the resolved value through `readServerFnResult`, and passes the call to React 19's **`useActionState` / `useTransition` / `useOptimistic`**. A generic hook (a `useServerAction`-style wrapper) is intentionally not provided.
 
 ### Division of input-validation responsibility
 
@@ -409,8 +409,18 @@ export function isPostMemoResult(value: unknown): value is PostMemoResult {
 `errorResponseMiddleware` turns every failure it sees into a rejection, but a response that never reached it — a Worker that died before the handler ran, a platform 500 rendered as JSON, a proxy answering in the server function's place — **resolves** on the client with whatever body the transport parsed. A caller that went on to `router.invalidate()`, clear the form or navigate would be acting on a write that never happened. So every call site reads the resolved value through `readServerFnResult(value, guard, name)` (`apps/web/app/presentation/serverFnResult.ts`) and treats a shape it does not recognise as a system error (`UNEXPECTED_SERVER_FN_RESULT`, retryable): the draft stays, the message shows, the user retries.
 
 ```tsx
-readServerFnResult(await post({ data: { body } }), isPostMemoResult, "postMemoFn");
+readServerFnResult(
+  await stayingHere(postMemoFn({ data: { body } })),
+  isPostMemoResult,
+  "postMemoFn",
+);
 ```
+
+### A session that ended while something is being written
+
+`requireUserId` answers an ended session with a redirect to the login. Following it is right for a press or a screen that loads, and costs the reader the text when it is the save of something typed. So the save calls the server function through `stayingHere(answer)` (`apps/web/app/presentation/stayingHere.ts`), which turns that redirect into a failure, and the form words it with `writingFailure(error, whatFailed)` or `formFailure` (`apps/web/app/components/auth/failure.tsx`): the session ended, with a link that opens the login in a new tab. The cookie is shared between tabs, so the same form can save after that.
+
+A read made while a form is open over it (`SourceMemoPicker`) goes the same way. An operation with nothing typed (a delete, a topic's 完了, a restore) and a screen's own load keep `useServerFn`. Each form's suite holds its side. Where one server function serves both, the other side is held too (`topicDetail`, `trashBoard`, `timelineBoard`). Limit: nothing fails when a new form is written without `stayingHere`, or when another press or load is given it.
 
 ### Form submission uses `useActionState`
 
@@ -453,9 +463,13 @@ const submit = async () => {
   setPending(true);
   setError(null);
   try {
-    readServerFnResult(await post({ data: { body } }), isPostMemoResult, "postMemoFn");
+    readServerFnResult(
+      await stayingHere(postMemoFn({ data: { body } })),
+      isPostMemoResult,
+      "postMemoFn",
+    );
   } catch (failure) {
-    setError(displayFailure(failure, "投稿できませんでした。…"));
+    setError(writingFailure(failure, "投稿できませんでした。…"));
     return; // the editor stays open on what was written
   } finally {
     inFlight.current = false;
@@ -511,7 +525,7 @@ So a mutation that deletes what the screen is showing and then navigates away re
 
 Once the server has confirmed such a delete, a later failure belongs to the navigation and not to the delete: the `catch` closes the confirmation and reports nothing, so the dialog cannot be used to confirm a second delete of something already in the trash. Both halves are held by `renderWithReloadingRoutes` (see the DOM section of `docs/test.md`), which draws the two screens over real loaders at `staleTime: 0` and judges which loaders re-ran.
 
-The leaf (`MemoEntry`) only asks for the delete through a callback and owns nothing about it — the failure is drawn by the board next to the memo that came back, because the leaf would have been unmounted by the optimistic removal. An item-owned change stays in the leaf: the edit (`editMemoFn` with the OCC `expectedVersion`) keeps its editor open and pending until the server confirms it, and reports the saved memo back to the owner (`onSaved`) so the owner's copy of the list is current before `router.invalidate()` re-bases it. The search, a topic, a document and a memo's history open the same `MemoEditDialog` through the shell (`useOpenMemo`): none of them holds the version a save needs, and all but the history only an excerpt, so it reads the memo first, and it stands outside the screen, so the refetch cannot take away what is being written. A move to another address closes it, but not while a save is on its way: its failure would have nowhere to show. Whether the memo stays on the list — another tab or an AI client may have deleted it — is the refetched window's answer: what the window covers (from its first memo to its last, and on past an end without a cursor) and does not carry is dropped from what the owner holds beside it (`pruneToWindow`). Limit: pages scrolled in beyond the window are not refetched, so a memo deleted elsewhere stays there until the screen is loaded anew.
+The leaf (`MemoEntry`) only asks for the delete through a callback and owns nothing about it — the failure is drawn by the board next to the memo that came back, because the leaf would have been unmounted by the optimistic removal. The edit (`MemoEditDialog`, `editMemoFn` with the OCC `expectedVersion`) stands in the shell, outside the screen, so neither a refetch nor a move can take away what is being saved. It stays open and pending until the server confirms it. The timeline holds the whole memo and opens it at once (`useEditMemo`), and hears of the saved memo (`onSaved`) so that the owner's copy of the list is current before `router.invalidate()` re-bases it. The search, a topic, a document and a memo's history open it by id (`useOpenMemo`): none of them holds the version a save needs, and all but the history only an excerpt, so it reads the memo first. A move to another address closes the editor, but not while a save is on its way: its failure would have nowhere to show. Whether the memo stays on the list — another tab or an AI client may have deleted it — is the refetched window's answer: what the window covers (from its first memo to its last, and on past an end without a cursor) and does not carry is dropped from what the owner holds beside it (`pruneToWindow`). Limit: pages scrolled in beyond the window are not refetched, so a memo deleted elsewhere stays there until the screen is loaded anew.
 
 ### Failures such as Conflict
 
@@ -520,7 +534,7 @@ A conflict the usecase can describe is an answer, not an error: `editMemo` and `
 ```tsx
 // apps/web/app/components/timeline/MemoEditDialog/index.tsx (excerpt)
 } catch (failure) {
-  setError(displayFailure(failure, "保存できませんでした。…"));
+  setError(writingFailure(failure, "保存できませんでした。…"));
   if (isOptimisticLockFailure(failure)) await router.invalidate();
 }
 ```
@@ -529,7 +543,7 @@ For any other kind-specific branch, use `extractSerializedError(failure)` in the
 
 ### Points
 
-- `useServerFn(fn)` auto-detects `isRedirect` and converts it into a router navigation. This avoids falling through the client's try/catch when the usecase does `throw redirect({ to: "/login" })`.
+- `useServerFn(fn)` auto-detects `isRedirect` and converts it into a router navigation. This avoids falling through the client's try/catch when the usecase does `throw redirect({ to: "/login" })`. `stayingHere` does the opposite, on purpose.
 - A `useActionState` action may be async. State updates both before and after `await` enter the same transition. Passing it to `<form action={formAction}>` lets it progressively enhance even on a client where JS has not yet arrived.
 - When you want to update a loader-owned RSC on success, explicitly `await router.invalidate()` inside the action / transition. "When to invalidate" is the caller's responsibility. A delete that navigates away from the deleted subject is the one case that reconciles with `router.clearCache()` instead (above).
 - Per-field messages come from branching on `extractSerializedError(e)` (`kind` / `code`, and `fieldErrors` on a `validation` error). Validation is consolidated on the server-side Zod, so it arrives in the same envelope no matter which entry point (server function / route loader / test) calls it; there is no client-side form library and no duplicated schema on the client.
@@ -575,7 +589,7 @@ An exception thrown by `createServerFn`'s `handler` reaches the client, but if i
 
 (`apps/web/app/presentation/errorResponse.ts`).
 
-A failed operation is worded by `displayFailure(error, whatFailed)` (`apps/web/app/presentation/errorDisplay.ts`): the reason when it is one the user can act on, otherwise the sentence the screen passes. Under it `renderErrorMessage` is an exhaustive `switch` over `SerializedError.kind` with a `string` return type, so a new variant without a wording is a compile error.
+A failed operation is worded by `displayFailure(error, whatFailed)` (`apps/web/app/presentation/errorDisplay.ts`): the reason when it is one the user can act on, otherwise the sentence the screen passes. A form that keeps what was typed goes through `writingFailure` instead, which also words an ended session. Under it `renderErrorMessage` is an exhaustive `switch` over `SerializedError.kind` with a `string` return type, so a new variant without a wording is a compile error.
 
 ## Summary: must-haves for the current `@tanstack/react-start`
 
@@ -583,7 +597,7 @@ A failed operation is worded by `displayFailure(error, whatFailed)` (`apps/web/a
 - Server function validation: **`.inputValidator(...)`** (`.validator(...)` is the old API)
 - RSC high-level API in use: `renderServerComponent`, forwarded unresolved and resolved by `Deferred` under `<Suspense>`; every streaming route spreads `streamingRouteOptions`
 - server-only boundary: place `import "@tanstack/react-start/server-only";` at the top of the DI container and server helpers. Do not place it in server function definition files that client components import; enter the server-only side via a dynamic import inside the handler
-- Calling a server function from the client: **wrap it with `useServerFn(fn)`** (with automatic redirect handling) and **read the result with `readServerFnResult`**
+- Calling a server function from the client: **wrap it with `useServerFn(fn)`** (with automatic redirect handling), or with **`stayingHere`** where something typed is saved, and **read the result with `readServerFnResult`**
 - Consolidate the server-side entry points that call usecases on the **`serverData` / `loadServerDeps` helpers**. Only port-access helpers such as `currentUser.ts` call `getContainer()` directly (escape hatch)
 - Client state: React 19 primitives only (`useActionState` / `useTransition` / `useOptimistic`) with `router.invalidate()` to reconcile. No query cache, no form library, no toast library
 - Low-level APIs (`renderToReadableStream` / `createFromReadableStream` / `createFromFetch`) only when a custom transport is needed

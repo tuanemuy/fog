@@ -66,7 +66,7 @@ export type AppShellProps = Readonly<{
  *
  * The shell also hosts what outlives a screen or its data: the toasts, and the
  * memo editor, which opens over any screen for a new memo (`useMemoComposer`)
- * and for one the screen names (`useOpenMemo`).
+ * and for one the screen names (`useOpenMemo`) or holds (`useEditMemo`).
  */
 export function AppShell({ account, today, children }: AppShellProps) {
   const scroller = useRef<HTMLDivElement>(null);

@@ -5,7 +5,6 @@ import type {
   DocumentView,
 } from "@repo/core/application/knowledge/view";
 import { useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useId, useState } from "react";
 import { actorLabel } from "@/components/timeline/actorLabel";
 import { FormGroup } from "@/components/ui/FormGroup";
@@ -15,6 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
 import { isOptimisticLockFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import { formatDateTime } from "@/presentation/time";
 import { editDocumentFn } from "../actions";
 import { DocumentForm } from "../DocumentForm";
@@ -33,7 +33,6 @@ export function DocumentEditor({
   const router = useRouter();
   const toast = useToast();
   const today = useToday();
-  const edit = useServerFn(editDocumentFn);
   const { cancel, openSaved } = useDocumentExit();
   const noteId = useId();
   const [changeReason, setChangeReason] = useState("");
@@ -71,14 +70,16 @@ export function DocumentEditor({
       onSubmit={async (draft) => {
         try {
           const result = readServerFnResult(
-            await edit({
-              data: {
-                documentId: document.id,
-                ...draft,
-                changeReason: reason === "" ? null : reason,
-                expectedVersion: conflict?.currentVersion ?? openedVersion,
-              },
-            }),
+            await stayingHere(
+              editDocumentFn({
+                data: {
+                  documentId: document.id,
+                  ...draft,
+                  changeReason: reason === "" ? null : reason,
+                  expectedVersion: conflict?.currentVersion ?? openedVersion,
+                },
+              }),
+            ),
             isEditDocumentResult,
             "editDocumentFn",
           );

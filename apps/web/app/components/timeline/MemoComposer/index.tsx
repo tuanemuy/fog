@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import {
   createContext,
   type ReactNode,
@@ -13,11 +12,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { writingFailure } from "@/components/auth/failure";
 import { isFormScreen } from "@/components/layout/navigation";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import { postMemoFn } from "../actions";
 import { MemoEditor } from "../MemoEditor";
 import { isPostMemoResult } from "../schema";
@@ -65,7 +65,6 @@ export function MemoComposerProvider({
 }: MemoComposerProviderProps) {
   const router = useRouter();
   const toast = useToast();
-  const post = useServerFn(postMemoFn);
   const [draft, setDraft] = useState<string | null>(null);
   const [body, setBody] = useState<string | null>(null);
   // The editor was opened on a body of its own while a draft was waiting:
@@ -73,7 +72,7 @@ export function MemoComposerProvider({
   const [besideDraft, setBesideDraft] = useState(false);
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   // A second submit in the same frame arrives before `pending` renders.
   const inFlight = useRef(false);
 
@@ -119,13 +118,13 @@ export function MemoComposerProvider({
     setError(null);
     try {
       readServerFnResult(
-        await post({ data: { body } }),
+        await stayingHere(postMemoFn({ data: { body } })),
         isPostMemoResult,
         "postMemoFn",
       );
     } catch (failure) {
       setError(
-        displayFailure(
+        writingFailure(
           failure,
           "投稿できませんでした。接続を確認して、もう一度お試しください。",
         ),

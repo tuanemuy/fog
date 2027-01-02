@@ -1,8 +1,14 @@
 "use client";
 
 import { snippetOf } from "@repo/core/lib/text";
-import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { writingFailure } from "@/components/auth/failure";
 import { loadTimelinePageFn } from "@/components/timeline/actions";
 import { isTimelinePageResult } from "@/components/timeline/schema";
 import { Button } from "@/components/ui/Button";
@@ -14,8 +20,8 @@ import { SheetDialog } from "@/components/ui/SheetDialog";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { useToday } from "@/components/ui/Today";
 import { useFocusKept } from "@/components/ui/useFocusKept";
-import { displayFailure } from "@/presentation/errorDisplay";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import { formatDateTime } from "@/presentation/time";
 
 /** A memo chosen as a source, as the form keeps it until the save. */
@@ -30,7 +36,7 @@ export const PICKER_PAGE_LIMIT = 20;
 
 type Search =
   | Readonly<{ kind: "loading" }>
-  | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "failed"; message: ReactNode }>
   | Readonly<{ kind: "found"; memos: readonly PickedMemo[] }>;
 
 /**
@@ -49,7 +55,6 @@ export function SourceMemoPicker({
   onClose: () => void;
 }>) {
   const today = useToday();
-  const fetchPage = useServerFn(loadTimelinePageFn);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<Search>({ kind: "loading" });
   const [chosen, setChosen] = useState<readonly PickedMemo[]>([]);
@@ -58,17 +63,18 @@ export function SourceMemoPicker({
   // later one found.
   const latest = useRef(0);
 
-  const run = useCallback(
-    async (keyword: string) => {
-      latest.current += 1;
-      const current = latest.current;
-      const answer = (next: Search) => {
-        if (latest.current === current) setSearch(next);
-      };
-      setSearch({ kind: "loading" });
-      try {
-        const page = readServerFnResult(
-          await fetchPage({
+  const run = useCallback(async (keyword: string) => {
+    latest.current += 1;
+    const current = latest.current;
+    const answer = (next: Search) => {
+      if (latest.current === current) setSearch(next);
+    };
+    setSearch({ kind: "loading" });
+    try {
+      const page = readServerFnResult(
+        // The document is being written under the sheet.
+        await stayingHere(
+          loadTimelinePageFn({
             data: {
               cursor: null,
               direction: "older",
@@ -76,26 +82,25 @@ export function SourceMemoPicker({
               keyword: keyword === "" ? null : keyword,
             },
           }),
-          isTimelinePageResult,
-          "loadTimelinePageFn",
-        );
-        answer({
-          kind: "found",
-          memos: page.items.map((memo) => ({
-            memoId: memo.id,
-            snippet: snippetOf(memo.body),
-            postedAt: memo.postedAt,
-          })),
-        });
-      } catch (failure) {
-        answer({
-          kind: "failed",
-          message: displayFailure(failure, "メモを読み込めませんでした。"),
-        });
-      }
-    },
-    [fetchPage],
-  );
+        ),
+        isTimelinePageResult,
+        "loadTimelinePageFn",
+      );
+      answer({
+        kind: "found",
+        memos: page.items.map((memo) => ({
+          memoId: memo.id,
+          snippet: snippetOf(memo.body),
+          postedAt: memo.postedAt,
+        })),
+      });
+    } catch (failure) {
+      answer({
+        kind: "failed",
+        message: writingFailure(failure, "メモを読み込めませんでした。"),
+      });
+    }
+  }, []);
   useEffect(() => {
     void run("");
   }, [run]);

@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { CARD_META_CLASS } from "@/components/ui/Card";
@@ -10,6 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useToday } from "@/components/ui/Today";
 import { useFocusKept } from "@/components/ui/useFocusKept";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import { formatDateTime } from "@/presentation/time";
 import { createDocumentFn } from "../actions";
 import { DocumentForm } from "../DocumentForm";
@@ -27,7 +27,6 @@ export function DocumentComposer({
   const router = useRouter();
   const toast = useToast();
   const today = useToday();
-  const create = useServerFn(createDocumentFn);
   const { cancel, openSaved } = useDocumentExit();
   const sourcesId = useId();
   const [picked, setPicked] = useState<readonly PickedMemo[]>([]);
@@ -45,13 +44,15 @@ export function DocumentComposer({
         whatFailed="作成できませんでした。"
         onSubmit={async (draft) => {
           const created = readServerFnResult(
-            await create({
-              data: {
-                topicId,
-                ...draft,
-                sourceMemoIds: picked.map((memo) => memo.memoId),
-              },
-            }),
+            await stayingHere(
+              createDocumentFn({
+                data: {
+                  topicId,
+                  ...draft,
+                  sourceMemoIds: picked.map((memo) => memo.memoId),
+                },
+              }),
+            ),
             isCreateDocumentResult,
             "createDocumentFn",
           );

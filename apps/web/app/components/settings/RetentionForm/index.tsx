@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useRef, useState } from "react";
 import { type FormFailure, formFailure } from "@/components/auth/failure";
 import { Button } from "@/components/ui/Button";
@@ -14,6 +13,7 @@ import { useFocusKept } from "@/components/ui/useFocusKept";
 import { toDisplayError } from "@/presentation/errorDisplay";
 import { type MadeHere, useMadeHere } from "@/presentation/madeHere";
 import { readServerFnResult } from "@/presentation/serverFnResult";
+import { stayingHere } from "@/presentation/stayingHere";
 import { changeTrashRetentionDaysFn } from "../actions";
 import {
   isRetentionSavedResult,
@@ -57,7 +57,6 @@ const SAVED: MadeHere<Readonly<{ retentionDays: number; at: number }>> = {
  */
 export function RetentionForm({ retentionDays }: { retentionDays: number }) {
   const router = useRouter();
-  const change = useServerFn(changeTrashRetentionDaysFn);
   const toast = useToast();
   const loadedAt = useLoadedAt();
   const [saved, setSaved] = useMadeHere(SAVED);
@@ -78,7 +77,11 @@ export function RetentionForm({ retentionDays }: { retentionDays: number }) {
     setError(null);
     try {
       readServerFnResult(
-        await change({ data: { retentionDays: Number(draft) } }),
+        await stayingHere(
+          changeTrashRetentionDaysFn({
+            data: { retentionDays: Number(draft) },
+          }),
+        ),
         isRetentionSavedResult,
         "changeTrashRetentionDaysFn",
       );
